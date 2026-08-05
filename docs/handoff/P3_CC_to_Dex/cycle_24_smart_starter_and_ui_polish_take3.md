@@ -59,7 +59,7 @@ Aが成功したため、指示どおりB（`type`による外部日本語メッ
 ## 6. commit / バージョン
 
 - `app.version=v2.8.0`（変更なし。バッチのみの修正のためバージョンアップ不要）
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `c8447f4`
 
 ## 7. Dexへの申し送り事項
 
