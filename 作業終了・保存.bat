@@ -1,17 +1,16 @@
 @echo off
 setlocal EnableExtensions
-chcp 65001 >nul
 pushd "%~dp0"
 
 echo =========================================
-echo アイスホッケー収支報告システム - 作業終了・保存
+echo �A�C�X�z�b�P�[���x�񍐃V�X�e�� - ��ƏI���E�ۑ�
 echo =========================================
 echo.
 
-rem ===== 1. Docker CLIの場所を決める（PATH優先、無ければ既定フルパス） =====
-rem "where docker"は拡張子なしファイル(WSL連携用シム等)を先にマッチし、
-rem クォート付き呼び出し時にPATHEXT解決が働かず誤ったファイルを実行することがあるため、
-rem 必ず docker.exe を明示的に探す。
+rem ===== 1. Docker CLI�̏ꏊ�����߂�(PATH�D��A������Ί���t���p�X) =====
+rem "where docker"�͊g���q�Ȃ��t�@�C��(WSL�A�g�p�V����)���Ƀ}�b�`���A
+rem �N�H�[�g�t���Ăяo������PATHEXT������������������t�@�C�������s���邱�Ƃ����邽�߁A
+rem �K�� docker.exe �𖾎��I�ɒT���B
 set "DOCKER_CLI="
 where docker.exe >nul 2>nul
 if not errorlevel 1 (
@@ -23,29 +22,29 @@ if not errorlevel 1 (
 )
 
 if not defined DOCKER_CLI (
-    echo [エラー] Dockerコマンドが見つかりませんでした。
-    echo Docker Desktopがインストールされているか確認してください。
+    echo [�G���[] Docker�R�}���h��������܂���ł����B
+    echo Docker Desktop���C���X�g�[������Ă��邩�m�F���Ă��������B
     goto :fail
 )
 
-rem ===== 2. Engineに到達できない場合は、停止対象を確認できないため中止する =====
+rem ===== 2. Engine�ɓ��B�ł��Ȃ��ꍇ�́A��~�Ώۂ��m�F�ł��Ȃ����ߒ��~���� =====
 "%DOCKER_CLI%" version >nul 2>nul
 if errorlevel 1 (
-    echo [エラー] Docker Engineへ接続できません。
-    echo Docker Desktopが起動しているか確認してから、もう一度実行してください。
+    echo [�G���[] Docker Engine�֐ڑ��ł��܂���B
+    echo Docker Desktop���N�����Ă��邩�m�F���Ă���A������x���s���Ă��������B
     goto :fail
 )
 
-rem ===== 3. データを残したまま停止する（-v等は絶対に付けない） =====
-echo データを残したまま、システムを停止しています...
+rem ===== 3. �f�[�^���c�����܂ܒ�~����(-v���͐�΂ɕt���Ȃ�) =====
+echo �f�[�^���c�����܂܁A�V�X�e�����~���Ă��܂�...
 "%DOCKER_CLI%" compose down
 if errorlevel 1 (
-    echo [エラー] 停止処理に失敗しました。
+    echo [�G���[] ��~�����Ɏ��s���܂����B
     goto :fail
 )
 
 echo.
-echo 停止しました。データは次回も残ります。
+echo ��~���܂����B�f�[�^�͎�����c��܂��B
 timeout /t 5 /nobreak >nul
 popd
 endlocal
@@ -53,7 +52,7 @@ exit /b 0
 
 :fail
 echo.
-echo 画面を閉じずに表示を確認し、必要なら担当者へこの画面の写真を送ってください。
+echo ��ʂ�����ɕ\�����m�F���A�K�v�Ȃ�S���҂ւ��̉�ʂ̎ʐ^�𑗂��Ă��������B
 pause
 popd
 endlocal

@@ -1,21 +1,20 @@
 # CURRENT STATUS
 
-## Cycle 23 完了: Dockerローカル試運転・本人お披露目を許可（2026-08-06）
+## Cycle 24 Take2待ち: バッチ文字コード不具合をP4が差し戻し（2026-08-06）
 
-- **P4判定**: OK。`app.version=v2.7.1`。Docker Engine再起動後も、専用DB・非root・3306非公開・schema・volume・主要HTTP・ログ・禁止領域DIFFをDexが実機再確認。
-- **Kazumax決定**: ホストDBの旧パスワードを聞かない・入力しない・変更しない。ローテーションはCycle 23の停止条件ではない。
-- **本人お披露目**: 指定本人への直接お披露目を許可。registry push・一般公開・第三者配布は引き続き禁止。
-- **手渡し範囲**: `.env`、`.git`、`docs/handoff`、ログ、`target`、一時ファイルを含めない。受取人が`.env.example`からpilot専用`.env`を作る。
-- **P4記録**: `docs/handoff/P4_Dex_Review/cycle_23_docker_pilot_environment_take2.md`
-- **将来保留**: Git履歴の旧ホストDB認証情報は外部共有・公開前に別危険タスクで判断する。`docs/proposals/Dex_cycle_23_credential_history_followup.md`
+- **P4判定**: NG。Cycle 24のUTF-8 BOMなしbatを標準CP932の`cmd.exe`で実行すると、日本語行をコマンドとして誤読する。開始・終了とも実運用不可。
+- **差し戻し範囲**: `作業開始.bat` と `作業終了・保存.bat` の文字コードをCP932へ統一し、`chcp 65001`を除去する最小修正のみ。Java／DB／Excel／Mapper／Docker設定は変更禁止。
+- **P4記録**: `docs/handoff/P4_Rollback/cycle_24_smart_starter_and_ui_polish.md`
+- **確認済みOK**: `where docker.exe`分岐、印刷バッジAJAXの既存原子的Service経由、無効IDのHTTP 400、行内出力ⓘ0・ヘッダーⓘ1、`/export`・`/activity/export/year`のHTTP 200。
+- **Docker状態**: P4検証後に`docker compose down`（`-v`なし）で停止。`budget-pilot-db-data` volume保持済み。ホストDBには未接続。
 
 ## Current Cycle
 
-- Cycle 24: スマート全自動バッチ（作業開始/作業終了・保存）＆ UIツールチップ極上洗練化・ワンタッチトグルバッジ開通（P3完了・P4待ち）
+- Cycle 24 Take2: バッチCP932化完了・実機ダブルクリック確認は未達のままP4へ再提出（P4待ち）
 
 ## 次の担当
 
-- **Dex (P4)**: CC(P3)の実装報告 `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish.md` を読み、事後レビューを行う。バッチのダブルクリック実機確認は本セッションのツール制約により未達（報告書2.3参照）。
+- **Dex (P4 Take2)**: CC(P3 Take2)の報告 `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish_take2.md` を読み、対象PCでの実機ダブルクリック確認を最優先で行う。CC側はこのセッションのツール制約により、デタッチプロセス実行を含む複数手法で試したが成功を確認できていない（報告書2節に詳細）。
 
 ## 今回読むべきファイル
 
@@ -25,8 +24,7 @@
 4. `docs/handoff/WORKFLOW_RULES.md`
 5. `manuals/AI_TEAM_WORKFLOW.md`
 6. `manuals/WORKFLOW_RULES.md`
-7. `docs/handoff/P2_Dex_to_CC/cycle_24_smart_starter_and_ui_polish_instructions.md`
-8. `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish.md`
+7. `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish_take2.md`
 
 ## Stop Conditions
 

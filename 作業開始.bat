@@ -1,17 +1,16 @@
 @echo off
 setlocal EnableExtensions
-chcp 65001 >nul
 pushd "%~dp0"
 
 echo =========================================
-echo アイスホッケー収支報告システム - 作業開始
+echo �A�C�X�z�b�P�[���x�񍐃V�X�e�� - ��ƊJ�n
 echo =========================================
 echo.
 
-rem ===== 1. Docker CLIの場所を決める（PATH優先、無ければ既定フルパス） =====
-rem "where docker"は拡張子なしファイル(WSL連携用シム等)を先にマッチし、
-rem クォート付き呼び出し時にPATHEXT解決が働かず誤ったファイルを実行することがあるため、
-rem 必ず docker.exe を明示的に探す。
+rem ===== 1. Docker CLI�̏ꏊ�����߂�(PATH�D��A������Ί���t���p�X) =====
+rem "where docker"�͊g���q�Ȃ��t�@�C��(WSL�A�g�p�V����)���Ƀ}�b�`���A
+rem �N�H�[�g�t���Ăяo������PATHEXT������������������t�@�C�������s���邱�Ƃ����邽�߁A
+rem �K�� docker.exe �𖾎��I�ɒT���B
 set "DOCKER_CLI="
 where docker.exe >nul 2>nul
 if not errorlevel 1 (
@@ -23,19 +22,19 @@ if not errorlevel 1 (
 )
 
 if not defined DOCKER_CLI (
-    echo [エラー] Dockerコマンドが見つかりませんでした。
-    echo Docker Desktopがインストールされているか確認してください。
+    echo [�G���[] Docker�R�}���h��������܂���ł����B
+    echo Docker Desktop���C���X�g�[������Ă��邩�m�F���Ă��������B
     goto :fail
 )
 
-rem ===== 2. Docker Engineへ到達できるか確認する（最大60秒まで待つ） =====
+rem ===== 2. Docker Engine�֓��B�ł��邩�m�F����(�ő�60�b�܂ő҂�) =====
 "%DOCKER_CLI%" version >nul 2>nul
 if not errorlevel 1 goto :engine_ready
 
-echo Docker Engineへ接続できません。起動を試みます...
+echo Docker Engine�֐ڑ��ł��܂���B�N�������݂܂�...
 if not exist "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe" (
-    echo [エラー] Docker Desktop本体が見つかりませんでした。
-    echo Docker Desktopを起動してからもう一度実行してください。
+    echo [�G���[] Docker Desktop�{�̂�������܂���ł����B
+    echo Docker Desktop���N�����Ă��������x���s���Ă��������B
     goto :fail
 )
 start "" "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
@@ -47,49 +46,49 @@ timeout /t 3 /nobreak >nul
 "%DOCKER_CLI%" version >nul 2>nul
 if not errorlevel 1 goto :engine_ready
 if %ENGINE_WAIT_COUNT% GEQ 20 (
-    echo [エラー] Docker Desktopを起動してからもう一度実行してください。
+    echo [�G���[] Docker Desktop���N�����Ă��������x���s���Ă��������B
     goto :fail
 )
 goto :engine_wait_loop
 
 :engine_ready
-echo Docker Engineへ接続できました。
+echo Docker Engine�֐ڑ��ł��܂����B
 
-rem ===== 3. .env が無ければ .env.example からコピーする（既存.envは上書きしない） =====
+rem ===== 3. .env ��������� .env.example ����R�s�[����(����.env�͏㏑�����Ȃ�) =====
 if exist ".env" goto :env_ready
 if not exist ".env.example" (
-    echo [エラー] .env.example が見つかりません。
+    echo [�G���[] .env.example ��������܂���B
     goto :fail
 )
 copy /y ".env.example" ".env" >nul
 if errorlevel 1 (
-    echo [エラー] .env の作成に失敗しました。
+    echo [�G���[] .env �̍쐬�Ɏ��s���܂����B
     goto :fail
 )
-echo .env を作成しました（初回のみ）。
+echo .env ���쐬���܂���(����̂�)�B
 
 :env_ready
 
-rem ===== 4. Compose設定の検証 =====
+rem ===== 4. Compose�ݒ�̌��� =====
 "%DOCKER_CLI%" compose config --quiet
 if errorlevel 1 (
-    echo [エラー] Docker Composeの設定確認に失敗しました。.envの記入漏れがないか確認してください。
+    echo [�G���[] Docker Compose�̐ݒ�m�F�Ɏ��s���܂����B.env�̋L���R�ꂪ�Ȃ����m�F���Ă��������B
     goto :fail
 )
 
-rem ===== 5. 起動（healthy/起動完了まで待つ） =====
-echo コンテナを起動しています。しばらくお待ちください...
+rem ===== 5. �N��(healthy/�N�������܂ő҂�) =====
+echo �R���e�i���N�����Ă��܂��B���΂炭���҂���������...
 "%DOCKER_CLI%" compose up -d --build --wait
 if errorlevel 1 (
-    echo [エラー] システムの起動に失敗しました。
+    echo [�G���[] �V�X�e���̋N���Ɏ��s���܂����B
     goto :fail
 )
 
-rem ===== 6. 起動完了後だけブラウザを開く =====
+rem ===== 6. �N�������ゾ���u���E�U���J�� =====
 start "" "http://localhost:18080"
 
 echo.
-echo 起動が完了しました。ブラウザで画面が開きます。
+echo �N�����������܂����B�u���E�U�ŉ�ʂ��J���܂��B
 timeout /t 3 /nobreak >nul
 popd
 endlocal
@@ -97,7 +96,7 @@ exit /b 0
 
 :fail
 echo.
-echo 画面を閉じずに表示を確認し、必要なら担当者へこの画面の写真を送ってください。
+echo ��ʂ�����ɕ\�����m�F���A�K�v�Ȃ�S���҂ւ��̉�ʂ̎ʐ^�𑗂��Ă��������B
 pause
 popd
 endlocal
