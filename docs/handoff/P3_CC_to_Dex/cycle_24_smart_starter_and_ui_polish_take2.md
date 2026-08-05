@@ -63,7 +63,7 @@ CP932化自体はDexのP4診断どおりの標準的な対処であり、バイ�
 ## 6. commit / バージョン
 
 - `app.version=v2.8.0`（変更なし。バッチのみの修正のためバージョンアップ不要）
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `bfa71e8`
 
 ## 7. Dexへの申し送り事項
 
