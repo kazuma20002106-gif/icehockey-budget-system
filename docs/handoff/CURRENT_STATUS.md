@@ -1,24 +1,21 @@
 # CURRENT STATUS
 
-## Cycle 23 Take2 P4待ち: 秘密値マスク・healthcheck・PATH案内 修正完了（2026-08-04）
+## Cycle 23 完了: Dockerローカル試運転・本人お披露目を許可（2026-08-06）
 
-- **CC Take2完了**: P4差し戻し3点を修正し再検証。`app.version=v2.7.1`。P3 Take2報告は `docs/handoff/P3_CC_to_Dex/cycle_23_docker_pilot_environment_take2.md`。
-- **秘密値マスク**: Cycle 21文書の2か所を`-p[REDACTED]`へ置換。作業ツリーのtracked file完全一致検索で**0件**（CCクルーも独立確認）。新規の持ち込みなし（追加行0・削除行のみ）。
-- **DB healthcheck**: `mysqladmin ping`（誤認証でもexit 0）を廃止し、`mysql --protocol=TCP ... -e "SELECT 1"`へ変更。実測で**誤パスワード=exit 1／誤ユーザー=exit 1／正資格情報=exit 0**を確認。Docker側health logも`exit=1`→`exit=0`と遷移し、実際に状態を識別。
-- **PATH案内**: `DOCKER_QUICKSTART.md`にWindows PowerShell向け手順を追記（新ターミナル再確認／セッション限定PATH追加／システムPATH不変の明示／`copy`がWindows用）。
-- **再検証**: `config --quiet`・`build`・`up -d --wait`成功、db healthy、主要5画面200、volumeと`C23_DOCKER_TEST_`データ保持、非root(uid=999)、接続先`db`/`budget_pilot`/`pilot_user`/8.4.11、3306非公開、業務データ0件、ログエラーなし、`clean compile`成功、source/targetとも`v2.7.1`、image内JARに旧秘密値なし。
-- **未達1件**: 受入条件1「Kazumaxのローテーション完了の合図」は**未受領**。CCはホスト実DBへ未接続、新旧パスワードをどこにも記載していない。
-- **CCクルー3観点**: A=5項目PASS（総合「要修正」の理由はpush済み履歴の残存＝要ローテーション、および当時未commitだった点）、B=OK、C=7項目PASS（総合「要修正」の理由は当時Take2報告書が未作成だった点。本報告で解消）。
-- **配布境界**: registry push・本人手渡し・配布用フォルダ作成は引き続き禁止。Take2 P4 OK **かつ** ローテーション完了後に再判断する。
+- **P4判定**: OK。`app.version=v2.7.1`。Docker Engine再起動後も、専用DB・非root・3306非公開・schema・volume・主要HTTP・ログ・禁止領域DIFFをDexが実機再確認。
+- **Kazumax決定**: ホストDBの旧パスワードを聞かない・入力しない・変更しない。ローテーションはCycle 23の停止条件ではない。
+- **本人お披露目**: 指定本人への直接お披露目を許可。registry push・一般公開・第三者配布は引き続き禁止。
+- **手渡し範囲**: `.env`、`.git`、`docs/handoff`、ログ、`target`、一時ファイルを含めない。受取人が`.env.example`からpilot専用`.env`を作る。
+- **P4記録**: `docs/handoff/P4_Dex_Review/cycle_23_docker_pilot_environment_take2.md`
+- **将来保留**: Git履歴の旧ホストDB認証情報は外部共有・公開前に別危険タスクで判断する。`docs/proposals/Dex_cycle_23_credential_history_followup.md`
 
 ## Current Cycle
 
-- Cycle 23: Dockerローカル試運転・本人手渡し（P4 Take2レビュー待ち）
+- Cycle 24: スマート全自動バッチ（作業開始/作業終了・保存）＆ UIツールチップ極上洗練化・ワンタッチトグルバッジ開通（P3完了・P4待ち）
 
 ## 次の担当
 
-- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_23_docker_pilot_environment_take2.md` を読み、秘密値マスク・healthcheck認証判定・PATH案内・再検証結果を確認してOK/NGを判定する。あわせて`origin/main`の現在snapshotで旧実値0件を再確認すること。
-- **Kazumax**: ホストMySQL該当アカウントのパスワードローテーションを実施し、値を示さず完了だけを伝える（受入条件1、未達）。
+- **Dex (P4)**: CC(P3)の実装報告 `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish.md` を読み、事後レビューを行う。バッチのダブルクリック実機確認は本セッションのツール制約により未達（報告書2.3参照）。
 
 ## 今回読むべきファイル
 
@@ -28,8 +25,8 @@
 4. `docs/handoff/WORKFLOW_RULES.md`
 5. `manuals/AI_TEAM_WORKFLOW.md`
 6. `manuals/WORKFLOW_RULES.md`
-7. `docs/handoff/P3_CC_to_Dex/cycle_23_docker_pilot_environment.md`
-8. `docs/handoff/P4_Rollback/cycle_23_docker_pilot_environment.md`
+7. `docs/handoff/P2_Dex_to_CC/cycle_24_smart_starter_and_ui_polish_instructions.md`
+8. `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish.md`
 
 ## Stop Conditions
 
@@ -40,8 +37,9 @@
 - ホスト上の実本番データベース・データへの侵入・改ざん禁止
 - 無関係な第三者や一般Webレジストリ(公開Docker Hub)へのコンテナ無謀大放流の禁止
 - Docker CLI/Engine未確認のまま、Docker実機検証成功と報告しない
-- P4 OK前に本人へフォルダ・imageを手渡さない
-- 新旧ホストDBパスワードをチャット・Git・handoff・Docker `.env`へ書かない
+- ホストMySQLの認証情報を聞かない・入力しない・接続しない
+- Docker `.env`へホストDBの値を入れない
+- registry push・一般公開・第三者配布は禁止
 - Git履歴書換え・force pushは別途明示承認なしに実行しない
 
 ## 履歴アーカイブ

@@ -125,7 +125,11 @@
                                     title="個人の交通費・宿泊費、施設その他経費、旅行雑費の合計です。個人雑費は含みません。">&#9432;</button>
                         </th>
                         <th class="text-center">印刷</th>
-                        <th class="text-center">操作</th>
+                        <th class="text-center">操作
+                            <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 操作"
+                                    data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+                                    title="この活動の帳票は「出力▼」から確認・作成できます。年度末のまとめファイルは、画面上部の「提出データ出力・集計」から作成します。">&#9432;</button>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -145,10 +149,14 @@
                         <td class="text-end"><span th:text="${row.participantCount}">1</span> 名</td>
                         <td class="text-end fw-bold"><span th:text="${#numbers.formatInteger(row.expenseTotal, 0, 'COMMA')}">0</span> 円</td>
                         <td class="text-center">
-                            <span class="badge rounded-pill"
-                                  th:classappend="${row.project.isPrinted == true} ? 'text-bg-success' : 'text-bg-secondary'"
-                                  th:text="${row.project.isPrinted == true} ? '印刷済' : '未印刷'"
-                                  title="印刷状態の変更は出力・帳票管理ページで行います">未印刷</span>
+                            <button type="button" class="badge rounded-pill border-0 print-status-toggle-btn"
+                                    th:classappend="${row.project.isPrinted == true} ? 'text-bg-success' : 'text-bg-secondary'"
+                                    th:text="${row.project.isPrinted == true} ? '印刷済' : '未印刷'"
+                                    th:data-project-id="${row.project.id}"
+                                    th:data-is-printed="${row.project.isPrinted == true}"
+                                    th:aria-pressed="${row.project.isPrinted == true}"
+                                    aria-label="クリックで印刷状態を切り替える"
+                                    title="クリックで印刷状態を切り替える。実際の印刷・確認後に変更してください。">未印刷</button>
                         </td>
                         <td class="text-center text-nowrap">
                             <a th:href="@{/activity/{id}/edit(id=${row.project.id})}"
@@ -157,9 +165,6 @@
                                     data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
                                     title="事業の基本情報と参加者をひな形としてコピーします。コピー後は、日付・会場・金額を必ず確認してから保存してください。"
                                     th:onclick="|confirmDuplicate(${row.project.id})|">複製</button>
-                            <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 出力"
-                                    data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
-                                    title="この活動の帳票を確認・出力します。年度末のまとめファイルは「提出データ出力・集計」から作成します。">&#9432;</button>
                             <div class="btn-group btn-group-sm">
                                 <button type="button" class="btn btn-outline-success dropdown-toggle" title="Excel出力"
                                         data-bs-toggle="dropdown" aria-expanded="false">出力</button>
@@ -331,6 +336,44 @@
                 }
             });
         }
+
+        // 一覧の印刷バッジ1件トグル（Cycle 24）。
+        // 成功レスポンスを受け取るまで見た目を変えない（非楽観的更新）。
+        // Excelダウンロードでは自動更新されないという業務ルールは維持し、ここは利用者の明示クリックのみで動く。
+        function applyPrintStatusView(btn, isPrinted) {
+            btn.dataset.isPrinted = isPrinted ? 'true' : 'false';
+            btn.setAttribute('aria-pressed', isPrinted ? 'true' : 'false');
+            btn.classList.toggle('text-bg-success', isPrinted);
+            btn.classList.toggle('text-bg-secondary', !isPrinted);
+            btn.textContent = isPrinted ? '印刷済' : '未印刷';
+        }
+
+        function handlePrintStatusToggle(btn) {
+            if (btn.disabled) return;
+            const projectId = btn.dataset.projectId;
+            const nextIsPrinted = btn.dataset.isPrinted !== 'true';
+            btn.disabled = true;
+            fetch('/activity/print-status', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'projectId=' + encodeURIComponent(projectId) + '&isPrinted=' + encodeURIComponent(nextIsPrinted)
+            }).then(function(res) {
+                if (!res.ok) throw new Error('failed');
+                return res.json();
+            }).then(function(data) {
+                applyPrintStatusView(btn, data.isPrinted === true);
+                btn.disabled = false;
+            }).catch(function() {
+                btn.disabled = false;
+                Swal.fire('更新できませんでした', '通信に失敗したか、対象データが見つかりませんでした。表示は変更していません。', 'error');
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('.print-status-toggle-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() { handlePrintStatusToggle(btn); });
+            });
+        });
     </script>
 </div>
 </body>

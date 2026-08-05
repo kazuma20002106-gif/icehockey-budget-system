@@ -194,7 +194,9 @@ select.form-select {
 }
 
 /* Cycle 22: 案内ツールチップの共通トリガーボタン（ⓘ）。
-   見出し・ラベル・table headerなど狭い場所でも崩れないよう最小限の見た目にする。 */
+   見出し・ラベル・table headerなど狭い場所でも崩れないよう最小限の見た目にする。
+   Cycle 24: 通常色を濃いインディゴ系へ変更し、明るい背景での視認性・コントラストを改善。
+   ナビ内(.text-white-50併用箇所)はBootstrapの!important指定が優先されるため従来どおり白系のまま。 */
 .help-tip-btn {
     background: none;
     border: none;
@@ -202,13 +204,20 @@ select.form-select {
     margin-left: 4px;
     line-height: 1;
     font-size: 1rem;
-    color: #0dcaf0;
+    font-weight: 700;
+    color: #1e40af;
+    text-shadow: 0 0 1px rgba(30, 64, 175, 0.25);
     cursor: help;
     vertical-align: middle;
 }
 .help-tip-btn:hover,
 .help-tip-btn:focus {
-    color: #0b8fae;
+    color: #1d4ed8;
+}
+.help-tip-btn:focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+    border-radius: 2px;
 }
 
 /* Cycle 22 Take2/Take3/Take4: 360px幅でナビ右側(？使い方・操作ユーザーヘルプ・操作ユーザー)が

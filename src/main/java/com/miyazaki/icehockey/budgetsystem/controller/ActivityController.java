@@ -10,6 +10,7 @@ import com.miyazaki.icehockey.budgetsystem.model.*;
 import com.miyazaki.icehockey.budgetsystem.service.ExcelExportService;
 import com.miyazaki.icehockey.budgetsystem.service.ProjectService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -189,6 +190,25 @@ public class ActivityController {
     public String delete(@PathVariable("id") int id) {
         projectMapper.delete(id); // participants/expenses/summary は ON DELETE CASCADE
         return "redirect:/activity";
+    }
+
+    // ===== 一覧：印刷ステータス1件トグル（Cycle 24, AJAX） =====
+    // 既存の一括更新(bulkStatus)と同じ ProjectService#updatePrintedStatusAtomic を1件IDで再利用する。
+    // projectMapper.updatePrinted を直呼びせず、ID存在確認・更新件数確認・@Transactionalロールバックを
+    // 必ず経由させることで、一覧と一括更新画面の更新経路を分岐させない。
+    @PostMapping("/print-status")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> togglePrintStatus(@RequestParam("projectId") int projectId,
+                                                                  @RequestParam("isPrinted") boolean isPrinted) {
+        if (projectId <= 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "invalid_project_id"));
+        }
+        try {
+            projectService.updatePrintedStatusAtomic(List.of(projectId), isPrinted);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "update_failed"));
+        }
+        return ResponseEntity.ok(Map.of("projectId", projectId, "isPrinted", isPrinted));
     }
 
     // ===== 一括：印刷ステータス変更 =====
