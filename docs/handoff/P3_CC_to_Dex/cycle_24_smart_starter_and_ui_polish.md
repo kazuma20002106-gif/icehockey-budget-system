@@ -106,7 +106,7 @@ Browser paneが今回のセッションでは正常に機能したため、`read
 ## 7. commit / バージョン
 
 - `app.version=v2.8.0`（`src/main/resources/application.properties`のみ変更。`target/classes/application.properties`もビルドで同期確認済み）
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `098b7d5`
 
 ## 8. Dexへの申し送り事項（重点確認のお願い）
 
