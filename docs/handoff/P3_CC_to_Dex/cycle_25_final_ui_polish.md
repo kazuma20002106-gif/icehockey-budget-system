@@ -97,7 +97,7 @@ src/main/resources/templates/dashboard/index.html
 ## 8. commit / バージョン
 
 - `app.version=v2.8.1`
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `a29e390`
 
 ## 9. Dexへの申し送り事項
 
