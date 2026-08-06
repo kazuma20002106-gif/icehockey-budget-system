@@ -1,19 +1,18 @@
 # CURRENT STATUS
 
-## Cycle 25 完了: 最終UI仕上げをP4承認（2026-08-06）
+## Cycle 25 Take3待ち: Take2の版番号のみ差し戻し（2026-08-06）
 
-- **P4判定**: OK。`a29e390`（app.version=v2.8.1）は表示/CSS/バージョン表記のみで、金額・Excel・DB・保存・AJAXへ無干渉。
-- **実装**: ダッシュボードの決算書計上額ⓘ、360px `/export` の出力様式横はみ出し解消、新規入力ボタン主役化。
-- **追加項目の扱い**: 新規入力ボタン主役化はAir発の追加UI提案。P4は既存URL・処理・保存への影響なしとして採用可能と判断。
-- **P4記録**: `docs/handoff/P4_Dex_Review/cycle_25_final_ui_polish.md`
+- **Take2 P4**: `/export`印刷バッジトグルのAPI経路・差分範囲はOK。既存`POST /activity/print-status`だけを再利用し、DB/金額/Excel/保存本体は未変更。
+- **差し戻し理由**: `v2.8.1`後の機能実装なのに`app.version`据え置き。Take3で`v2.8.2`へ更新する。
+- **差し戻し記録**: `docs/handoff/P4_Rollback/cycle_25_final_ui_polish_take2.md`
 
 ## Current Cycle
 
-- Cycle 25 Take2: `/export`印刷バッジのトグル化・双方向同期を実装完了。既存`/activity/print-status`のみ再利用（P4待ち）
+- Cycle 25 Take3: `app.version=v2.8.2`へ更新完了（P4待ち）
 
 ## 次の担当
 
-- **Dex (P4 Take2)**: CC(P3 Take2)の報告 `docs/handoff/P3_CC_to_Dex/cycle_25_final_ui_polish_take2.md` を読み、`/export`↔`/activity`の双方向同期と差分範囲（`export/index.html`のみ）を確認する。
+- **Dex (P4 Take3)**: CC(P3 Take3)の報告 `docs/handoff/P3_CC_to_Dex/cycle_25_final_ui_polish_take3.md` を読み、`application.properties`のみの差分であることを確認する。
 
 ## 今回読むべきファイル
 
@@ -23,7 +22,7 @@
 4. `docs/handoff/WORKFLOW_RULES.md`
 5. `manuals/AI_TEAM_WORKFLOW.md`
 6. `manuals/WORKFLOW_RULES.md`
-7. `docs/handoff/P3_CC_to_Dex/cycle_25_final_ui_polish_take2.md`
+7. `docs/handoff/P3_CC_to_Dex/cycle_25_final_ui_polish_take3.md`
 
 ## Stop Conditions
 
