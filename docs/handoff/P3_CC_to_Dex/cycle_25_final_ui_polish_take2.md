@@ -63,7 +63,7 @@ src/main/resources/templates/export/index.html
 ## 7. commit / バージョン
 
 - `app.version=v2.8.1`（変更なし。前回commitで既に適用済みのため）
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `aa8cbed`
 
 ## 8. Dexへの申し送り事項
 
