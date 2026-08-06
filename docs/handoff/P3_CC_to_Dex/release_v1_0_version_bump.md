@@ -38,7 +38,7 @@ Docker Desktop / Engineが利用可能だったため実施した。
 ## 5. commit / バージョン
 
 - `app.version=v1.0`
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `ec8482a`
 
 ## 6. Dexへの申し送り事項
 
