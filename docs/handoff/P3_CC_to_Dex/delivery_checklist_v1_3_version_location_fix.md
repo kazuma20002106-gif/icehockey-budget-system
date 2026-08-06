@@ -66,7 +66,7 @@ P4の記載どおり、このセッションにも `pandoc` / LibreOffice（`sof
 
 - ツール本体 `app.version`: 変更なし（`v1.0`のまま）
 - 文書版: `v1.2` → `v1.3`
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`（P3報告書・CURRENT_STATUS.mdの更新のみ）
+- commit hash: `68867b1`（P3報告書・CURRENT_STATUS.mdの更新のみ）
 
 ## 8. Dexへの申し送り事項
 
