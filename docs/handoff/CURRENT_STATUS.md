@@ -1,19 +1,19 @@
 # CURRENT STATUS
 
-## 配布先PC 初回確認チェックリスト v1.2 の厳格レビュー中（2026-08-06）
+## 配布先PC 初回確認チェックリスト v1.3 修正待ち（2026-08-06）
 
-- **対象**: `配布先PC_初回確認チェックリスト_v1.2_GoogleDocs取込用.docx`
-- **目的**: 内容、白黒印刷デザイン、改ページ、手書きやすさ、確認順をCCが独立監査する。
-- **不変**: ツール本体v1.0、金額、Excel、DB、保存、Docker設定・データは変更しない。
-- **指示書**: `docs/handoff/P2_Dex_to_CC/delivery_checklist_v1_2_strict_review.md`
+- **P4判定**: v1.2の必須指摘1件を採用。「画面右上」を実際の表示位置（左上または右下）へ訂正する。
+- **範囲**: チェックリスト文言と文書版v1.3のみ。ツール本体v1.0、金額、Excel、DB、保存、Dockerは不変。
+- **レンダリング**: P4環境もLibreOffice/Wordなし。実描画は未実施として記録する。
+- **指示書**: `docs/handoff/P4_Rollback/delivery_checklist_v1_2_version_location.md`
 
 ## Current Cycle
 
-- チェックリスト v1.2: CC厳格レビュー完了。必須修正1件を検出（P4待ち）
+- チェックリスト v1.3: 版表示位置の誤記を修正し文書・GoogleDocs取込用を再生成完了（P4待ち）
 
 ## 次の担当
 
-- **Dex (P4)**: CCのレビュー報告 `docs/handoff/P3_CC_to_Dex/delivery_checklist_v1_2_strict_review.md` を読み、必須修正1件（バージョン表示位置の記述誤り）の対応要否を判断する。DOCXはCC未変更。
+- **Dex (P4)**: CCの報告 `docs/handoff/P3_CC_to_Dex/delivery_checklist_v1_3_version_location_fix.md` を読み、修正文言・静的確認結果を確認する。文書はGit管理外のためプロジェクトルートに直接生成済み。
 
 ## 今回読むべきファイル
 
@@ -23,7 +23,7 @@
 4. `docs/handoff/WORKFLOW_RULES.md`
 5. `manuals/AI_TEAM_WORKFLOW.md`
 6. `manuals/WORKFLOW_RULES.md`
-7. `docs/handoff/P3_CC_to_Dex/delivery_checklist_v1_2_strict_review.md`
+7. `docs/handoff/P3_CC_to_Dex/delivery_checklist_v1_3_version_location_fix.md`
 
 ## Stop Conditions
 
