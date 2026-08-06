@@ -84,7 +84,24 @@ if errorlevel 1 (
     goto :fail
 )
 
-rem ===== 6. Open the browser only after a successful start =====
+rem ===== 6. Wait until the app answers HTTP 200 before opening the browser =====
+rem compose --wait only waits for the container healthcheck, not for Spring
+rem Boot to finish accepting HTTP requests, so we poll the app URL ourselves.
+echo Waiting for the application to respond...
+set "APP_WAIT_COUNT=0"
+:app_wait_loop
+powershell.exe -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:18080/activity' -TimeoutSec 3 -ErrorAction Stop; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
+if not errorlevel 1 goto :app_ready
+set /a APP_WAIT_COUNT+=1
+if %APP_WAIT_COUNT% GEQ 30 (
+    echo [ERROR] The application did not become ready within 60 seconds.
+    goto :fail
+)
+timeout /t 2 /nobreak >nul
+goto :app_wait_loop
+
+:app_ready
+rem ===== 7. Open the browser only after a successful HTTP 200 =====
 start "" "http://localhost:18080"
 
 echo.
