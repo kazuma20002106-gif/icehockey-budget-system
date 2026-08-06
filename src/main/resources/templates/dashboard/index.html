@@ -42,7 +42,11 @@
         <div class="col-12 col-md-6">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body text-center">
-                    <div class="text-muted small">決算書計上額合計</div>
+                    <div class="text-muted small">決算書計上額合計
+                        <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 決算書計上額合計"
+                                data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+                                title="保存済み活動の、交通費・宿泊費・施設その他経費・旅行雑費の合計です。個人雑費は含みません。年度末の様式2-2・2-2-1に使う金額と同じ基準です。">&#9432;</button>
+                    </div>
                     <div class="fs-3 fw-bold text-primary"><span th:text="${#numbers.formatInteger(grandTotal, 0, 'COMMA')}">0</span> 円</div>
                 </div>
             </div>

@@ -248,3 +248,48 @@ select.form-select {
         justify-content: flex-end;
     }
 }
+
+/* Cycle 25: /export の出力様式セレクトが360px幅で横はみ出しする問題の解消。
+   通常幅ではBootstrapの w-auto によるコンパクトな横並びを維持し、
+   狭い幅だけ幅可変固定を解除してコンテナ幅内へ収める（最小差分）。 */
+@media (max-width: 575.98px) {
+    #exportForm select[name="exportType"].w-auto {
+        width: 100% !important;
+        max-width: 100%;
+    }
+}
+
+/* Cycle 25: 活動一覧の「＋ 新規入力」を第一のアクションとして視覚的に格上げする。
+   既存の btn btn-primary btn-lg に上乗せする追加クラスで、他画面のprimaryボタンには影響しない。 */
+.btn-hero-primary {
+    padding: 0.85rem 2rem;
+    font-size: 1.15rem;
+    font-weight: 700;
+    border-radius: 0.6rem;
+    background: linear-gradient(135deg, #2563eb 0%, #1741a6 100%);
+    border: none;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.btn-hero-primary:hover,
+.btn-hero-primary:focus {
+    background: linear-gradient(135deg, #1d4ed8 0%, #142f7a 100%);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45);
+    transform: translateY(-1px);
+    color: #fff;
+}
+
+/* Cycle 25: 新規入力ボタンとの主従関係を明確にするため、出力導線ボタンを
+   塗りつぶしの btn-success から控えめなアウトライン調へトーンダウンする。 */
+.btn-outline-success-muted {
+    color: #15803d;
+    background-color: transparent;
+    border: 1px solid #86efac;
+    font-weight: 500;
+}
+.btn-outline-success-muted:hover,
+.btn-outline-success-muted:focus {
+    color: #14532d;
+    background-color: #ecfdf5;
+    border-color: #4ade80;
+}

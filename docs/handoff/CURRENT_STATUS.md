@@ -1,20 +1,19 @@
 # CURRENT STATUS
 
-## Cycle 24 Take4待ち: 初回ブラウザ表示が早すぎるためP4が差し戻し（2026-08-06）
+## Cycle 25 開始待ち: 最終UI仕上げの要件を確定（2026-08-06）
 
-- **P4判定**: NG。`compose up --wait`後でもSpring BootのHTTP応答前にブラウザを開き、初回に`ERR_EMPTY_RESPONSE`が出る。
-- **差し戻し範囲**: `作業開始.bat`だけにHTTP 200待機（最大60秒）を追加。HTTP 200前はブラウザを開かない。bat本文ASCII-onlyを維持。
-- **P4記録**: `docs/handoff/P4_Rollback/cycle_24_smart_starter_and_ui_polish_take4.md`
-- **確認済みOK**: `where docker.exe`分岐、印刷バッジAJAXの既存原子的Service経由、無効IDのHTTP 400、行内出力ⓘ0・ヘッダーⓘ1、`/export`・`/activity/export/year`のHTTP 200。
-- **Docker状態**: P4検証後もapp/dbは停止。`budget-pilot-db-data` volume保持済み。ホストDBには未接続。
+- **Cycle 24**: P4 OK。開始batのHTTP 200待機、印刷バッジAJAX、出力導線は承認済み。
+- **全体再監査**: 決算書計上額は一覧・ダッシュボード・年度末プレビューで12,180円一致。通常出力ブックの数式エラー0件。
+- **Cycle 25候補**: ダッシュボード金額ⓘを1個追加、360pxの出力様式横はみ出しを解消。金額・Excel・DB・保存は完全非変更。
+- **要件**: `docs/handoff/cycle_25_kazumax_final_ui_polish_requirements.md`
 
 ## Current Cycle
 
-- Cycle 24 Take4: 開始batへHTTP 200待機を追加。実機で成功判定時に実際に200であることを確認済み（P4待ち）
+- Cycle 25: 最終UI仕上げ実装完了。要件3はKazumax要件メモに無い項目だった旨を申し送り済み（P4待ち）
 
 ## 次の担当
 
-- **Dex (P4 Take4)**: CC(P3 Take4)の報告 `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish_take4.md` を読み、対象PCでのダブルクリックでブラウザ初回表示に`ERR_EMPTY_RESPONSE`が出ないことを確認する。
+- **Dex (P4)**: CC(P3)の報告 `docs/handoff/P3_CC_to_Dex/cycle_25_final_ui_polish.md` を読み、実装内容と差分範囲を確認する。特に要件3（新規入力ボタン主役化）がKazumax要件メモに元々なかった追加項目である点を確認いただきたい。
 
 ## 今回読むべきファイル
 
@@ -24,7 +23,7 @@
 4. `docs/handoff/WORKFLOW_RULES.md`
 5. `manuals/AI_TEAM_WORKFLOW.md`
 6. `manuals/WORKFLOW_RULES.md`
-7. `docs/handoff/P3_CC_to_Dex/cycle_24_smart_starter_and_ui_polish_take4.md`
+7. `docs/handoff/P3_CC_to_Dex/cycle_25_final_ui_polish.md`
 
 ## Stop Conditions
 

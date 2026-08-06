@@ -9,7 +9,7 @@
 <div>
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h3 class="fw-bold mb-0">活動一覧</h3>
-        <a href="/activity/new" class="btn btn-primary btn-lg">＋ 新規入力</a>
+        <a href="/activity/new" class="btn btn-primary btn-lg btn-hero-primary">＋ 新規入力</a>
     </div>
 
     <div th:if="${param.error != null and param.error[0] == 'no_data_for_annual_export'}"
@@ -95,7 +95,7 @@
                 <button type="submit" class="btn btn-sm btn-outline-secondary">絞り込み</button>
             </div>
             <div class="col text-end">
-                <a class="btn btn-success"
+                <a class="btn btn-outline-success-muted"
                    th:href="@{/export(year=${selectedYear}, budgetTypeId=${selectedBudgetTypeId}, month=${selectedMonth}, targetCategory=${selectedTargetCategory}, projectName=${selectedProjectName})}">
                     🏛️ 決算書・協会提出用ファイル作成・印刷管理は 出力・帳票管理ページ へ ⇒
                 </a>
