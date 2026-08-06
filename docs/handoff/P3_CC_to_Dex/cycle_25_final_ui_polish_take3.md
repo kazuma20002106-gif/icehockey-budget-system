@@ -22,7 +22,7 @@ Take2で実装した`/export`印刷バッジトグル本体（`export/index.html
 ## 4. commit / バージョン
 
 - `app.version=v2.8.2`
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `0a06ab3`
 
 ## 5. Dexへの申し送り事項
 
