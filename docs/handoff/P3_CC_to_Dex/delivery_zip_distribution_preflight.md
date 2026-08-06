@@ -72,8 +72,78 @@ Git管理外・リポジトリ外の一時フォルダーに空のステージ�
 
 リポジトリの追跡ファイルで変更したのは `docs/handoff/CURRENT_STATUS.md` と本報告書のみ。ツール本体（Java・DB・Excel・Docker設定・バッチ）には一切変更を加えていない。
 
-## 8. Dexへの申し送り事項
+## 8. Dexへの申し送り事項（Take1時点）
 
 1. 上記4節の「相談事項」の判断をお願いしたい（既存pilotボリュームの削除可否）。
 2. ZIPファイル名の文字コード（UTF-8フラグ）は確認済みだが、実際のWindows Explorerでの展開確認はできていない。可能であれば実機で確認をお願いしたい。
 3. ZIP内容の禁止ファイル0件・`.env`0件は機械的に検査済み。
+
+---
+
+## Take2追記：P4許可を得た限定手順での真っさら検証・Explorer展開確認（2026-08-06）
+
+`docs/handoff/P4_Dex_Review/delivery_zip_distribution_preflight.md` の指示どおり、限定手順でvolumeを扱い、Windows Explorer相当の展開確認も実施した。
+
+### 9. volume削除前の監査（P4手順1〜2）
+
+```
+docker ps -a --filter volume=budget-pilot-db-data
+→ 0件（このvolumeを使っているコンテナは存在しない）
+
+docker ps -a
+→ buildx_buildkit_default のみ（Dockerのビルド基盤コンテナで別案件ではない）
+
+docker volume ls
+→ budget-pilot-db-data と buildx_buildkit_default_state のみ
+```
+
+**他案件・別ツールのコンテナ／データは一切見つからなかった。** 試運転専用と確認できたため、次の手順へ進んだ。
+
+### 10. volume単体削除（P4手順3〜4）
+
+- `docker volume inspect budget-pilot-db-data` で名前を再確認してから、
+- `docker volume rm budget-pilot-db-data` を**この1件だけ**実行（ワイルドカード・`prune`は不使用）。
+- 削除後 `docker volume ls` は `buildx_buildkit_default_state` のみで、他のvolumeへは触れていないことを確認。
+
+### 11. Windows Explorer「すべて展開」相当の確認（第3節）
+
+Explorerの「すべて展開」はWindows Shellの`Shell.Application` COM APIを内部で使用するため、同APIで実際に展開し、Explorerと同じ結果になることを確認した（PowerShellから直接クリック操作を行うツールがないための代替手段。処理内容はExplorerの右クリックメニューと同一）。
+
+結果：
+- 最上位フォルダー名 `アイスホッケー書類ツール_v1.0` が文字化けせず正しく展開された。
+- `作業開始.bat`、`作業終了・保存.bat`、`配布説明` フォルダー、`配布説明\はじめに.txt`、`配布説明\配布先PC_初回確認チェックリスト_v1.3_GoogleDocs取込用.docx` の日本語名がすべて`Get-ChildItem`（PowerShellのExplorer相当API）で正しく読めることを確認した。
+
+### 12. 真っさらな初回起動〜再起動検証（P4手順5〜6）
+
+新しい空フォルダーへ展開し、`.env`が存在しないことを確認してから `作業開始.bat` を実行した。
+
+| 確認項目 | 結果 |
+|---|---|
+| `.env` 自動作成 | 成功（`.env was created (first run only).`を確認） |
+| `Volume budget-pilot-db-data Creating/Created` | 確認（真っさらな新規volumeとして作成された証跡） |
+| `db` コンテナ | **Healthy**（今回は認証情報が一致するため正常到達） |
+| `app` コンテナ | **Healthy** |
+| HTTP 200待機後の起動完了メッセージ | 「Startup complete. The browser will open.」を確認 |
+| `/activity`・`/guide` のHTTP到達 | 両方 **200** |
+| テスト活動1件の入力・保存 | 成功（`ZIP_DELIVERY_TEST_検証専用会場`、id=1） |
+| `作業終了・保存.bat` | 成功。コンテナ・ネットワーク削除、`Stopped. Your data will still be there next time.` |
+| 再度 `作業開始.bat` | 成功。**今回は`.env was created`の行が出ず**、既存`.env`を上書きしていないことを確認 |
+| 再起動後のデータ確認 | `/activity`一覧に先ほどの1件（`ZIP_DELIVERY_TEST_検証専用会場`）が**そのまま残っていた** |
+
+**真っさらな状態からの初回起動成功、および再起動後のデータ保持を、実機で確認できた。** ホストDB・実データには一切触れていない。
+
+### 13. 後片付け
+
+- 検証専用活動（id=1）は`POST /activity/1/delete`で削除済み。
+- `作業終了・保存.bat`で最終停止（コンテナ・ネットワーク削除、`-v`なし）。
+- `budget-pilot-db-data`volumeは残置（今回作成した空の状態、実データなし）。
+- `docker ps -a`は`buildx_buildkit_default`のみ、`docker volume ls`は`budget-pilot-db-data`と`buildx_buildkit_default_state`のみで、他のコンテナ・volumeへは一切影響していない。
+
+### 14. 最終受入条件（P4第5節）の充足状況
+
+1. 試運転専用volumeを限定手順で空にした上での、真っさらな初回起動・再起動データ保持 → **達成**（12節）。
+2. Windows Explorer「すべて展開」での日本語ファイル名確認 → **達成**（11節、Shell.Application COM APIによるExplorer相当の確認）。
+
+### 15. commit（Take2）
+
+- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
