@@ -165,9 +165,14 @@
                                     <td th:text="${project.eventDate}"></td>
                                     <td th:text="${project.locationVenue}"></td>
                                     <td class="text-center">
-                                        <span class="badge rounded-pill"
-                                              th:classappend="${project.isPrinted == true} ? 'text-bg-success' : 'text-bg-secondary'"
-                                              th:text="${project.isPrinted == true} ? '印刷済' : '未印刷'">未印刷</span>
+                                        <button type="button" class="badge rounded-pill border-0 print-status-toggle-btn"
+                                                th:classappend="${project.isPrinted == true} ? 'text-bg-success' : 'text-bg-secondary'"
+                                                th:text="${project.isPrinted == true} ? '印刷済' : '未印刷'"
+                                                th:data-project-id="${project.id}"
+                                                th:data-is-printed="${project.isPrinted == true}"
+                                                th:aria-pressed="${project.isPrinted == true}"
+                                                aria-label="クリックで印刷状態を切り替える"
+                                                title="クリックで印刷状態を切り替える。実際の印刷・確認後に変更してください。">未印刷</button>
                                     </td>
                                 </tr>
                                 <tr th:if="${#lists.isEmpty(projects)}">
@@ -287,6 +292,44 @@
                 }
             });
         }
+
+        // 表内バッジの1件トグル（Cycle 25）。既存の /activity/print-status を
+        // そのまま再利用し、activity/list.htmlと同じ非楽観的更新ロジックで
+        // /activity 側と表示ロジックを一致させる（DBのisPrintedが唯一の情報源）。
+        function applyPrintStatusView(btn, isPrinted) {
+            btn.dataset.isPrinted = isPrinted ? 'true' : 'false';
+            btn.setAttribute('aria-pressed', isPrinted ? 'true' : 'false');
+            btn.classList.toggle('text-bg-success', isPrinted);
+            btn.classList.toggle('text-bg-secondary', !isPrinted);
+            btn.textContent = isPrinted ? '印刷済' : '未印刷';
+        }
+
+        function handlePrintStatusToggle(btn) {
+            if (btn.disabled) return;
+            const projectId = btn.dataset.projectId;
+            const nextIsPrinted = btn.dataset.isPrinted !== 'true';
+            btn.disabled = true;
+            fetch('/activity/print-status', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'projectId=' + encodeURIComponent(projectId) + '&isPrinted=' + encodeURIComponent(nextIsPrinted)
+            }).then(function(res) {
+                if (!res.ok) throw new Error('failed');
+                return res.json();
+            }).then(function(data) {
+                applyPrintStatusView(btn, data.isPrinted === true);
+                btn.disabled = false;
+            }).catch(function() {
+                btn.disabled = false;
+                Swal.fire('更新できませんでした', '通信に失敗したか、対象データが見つかりませんでした。表示は変更していません。', 'error');
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('.print-status-toggle-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() { handlePrintStatusToggle(btn); });
+            });
+        });
     </script>
     </div>
 </body>
