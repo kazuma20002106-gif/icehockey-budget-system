@@ -146,4 +146,4 @@ Explorerの「すべて展開」はWindows Shellの`Shell.Application` COM API�
 
 ### 15. commit（Take2）
 
-- commit hash: `<COMMIT_HASH_PLACEHOLDER>`
+- commit hash: `60cad47`
