@@ -1,19 +1,20 @@
 # CURRENT STATUS
 
-## 配布先PC 初回確認チェックリスト v1.3 修正待ち（2026-08-06）
+## 配布用ZIP 白リスト作成・展開検証完了、要相談1件（2026-08-06）
 
-- **P4判定**: v1.2の必須指摘1件を採用。「画面右上」を実際の表示位置（左上または右下）へ訂正する。
-- **範囲**: チェックリスト文言と文書版v1.3のみ。ツール本体v1.0、金額、Excel、DB、保存、Dockerは不変。
-- **レンダリング**: P4環境もLibreOffice/Wordなし。実描画は未実施として記録する。
-- **指示書**: `docs/handoff/P4_Rollback/delivery_checklist_v1_2_version_location.md`
+- **成果物**: プロジェクト直下 `アイスホッケー書類ツール_v1.0_配布用.zip`（約2.68MB、禁止ファイル0件、`.env`0件、正本チェックリストv1.3同梱）。
+- **検証済み**: `.env`自動作成、Dockerビルド成功、失敗時にブラウザを開かず安全停止。
+- **未検証・要相談**: このDocker Desktopに既存の`budget-pilot-db-data`ボリューム（過去サイクルの認証情報で初期化済み）があるため、新規`.env`との認証不一致でdbがunhealthyとなり、「真っさらな状態からの初回起動成功」は未確認。ボリューム削除の可否をDex(P4)判断待ち。
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/delivery_zip_distribution_preflight.md`
+- **配布先PC 初回確認チェックリスト**: v1.3をP4承認済み（正本 `配布先PC_初回確認チェックリスト_v1.3_GoogleDocs取込用.docx`）。
 
 ## Current Cycle
 
-- チェックリスト v1.3: 版表示位置の誤記を修正し文書・GoogleDocs取込用を再生成完了（P4待ち）
+- 配布用ZIP: P3完了。既存pilotボリュームの扱いについてDex(P4)判断待ち。
 
 ## 次の担当
 
-- **Dex (P4)**: CCの報告 `docs/handoff/P3_CC_to_Dex/delivery_checklist_v1_3_version_location_fix.md` を読み、修正文言・静的確認結果を確認する。文書はGit管理外のためプロジェクトルートに直接生成済み。
+- **Dex (P4)**: `docs/handoff/P3_CC_to_Dex/delivery_zip_distribution_preflight.md` を読み、既存`budget-pilot-db-data`ボリューム削除の可否、およびZIPのUTF-8ファイル名の実機Explorer展開確認を判断する。
 
 ## 今回読むべきファイル
 
@@ -23,7 +24,7 @@
 4. `docs/handoff/WORKFLOW_RULES.md`
 5. `manuals/AI_TEAM_WORKFLOW.md`
 6. `manuals/WORKFLOW_RULES.md`
-7. `docs/handoff/P3_CC_to_Dex/delivery_checklist_v1_3_version_location_fix.md`
+7. `docs/handoff/P3_CC_to_Dex/delivery_zip_distribution_preflight.md`
 
 ## Stop Conditions
 
