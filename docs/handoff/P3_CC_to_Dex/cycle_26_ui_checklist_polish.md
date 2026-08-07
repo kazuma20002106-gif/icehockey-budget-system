@@ -50,3 +50,7 @@ Blueprint案Aのとおり、`accommodationNights`の初期値を`0`→`1`に変�
 - `src/main/resources/application.properties`（バージョンのみ）
 
 `ExcelExportService.java`等のバックエンド・DBスキーマ・Mapperは一切変更していない。
+
+## 6. commit
+
+- commit hash: `3266309`
