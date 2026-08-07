@@ -108,8 +108,13 @@
             </div>
         </form>
 
-        <div th:if="${selectedPrintedStatus == 'unprinted'}" class="text-muted small mb-2">
-            <i class="bi bi-funnel"></i> 未印刷のみ表示中です（印刷済みが消えたわけではありません）。印刷済みの活動も見る場合は「印刷ステータス」で「すべて」を選んでください。
+        <div th:if="${selectedPrintedStatus == 'unprinted'}" class="alert alert-warning py-2 px-3 mb-3 d-flex justify-content-between align-items-center">
+            <div>
+                <i class="bi bi-funnel-fill text-warning"></i>
+                <strong>未印刷のみ表示中です</strong>
+                <span class="small ms-2">（印刷済みの活動が消えたわけではありません）</span>
+            </div>
+            <a th:href="@{/export(printedStatus='all')}" class="btn btn-sm btn-outline-dark">すべての活動を表示する</a>
         </div>
 
         <!-- 蓄積状況のサマリー -->

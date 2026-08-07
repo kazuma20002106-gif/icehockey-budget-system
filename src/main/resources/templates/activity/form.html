@@ -110,11 +110,11 @@
                     <div class="col-md-4">
                         <label class="form-label text-nowrap">宿泊設定 <small class="text-muted">※単価は1泊分・最大3泊</small></label>
                         <div class="input-group">
-                            <input type="number" id="accommodationRate" class="form-control text-end" value="0" min="0" oninput="recalculateAccommodationCosts()">
+                            <input type="number" id="accommodationRate" class="form-control text-end cost-input" value="0" min="0" oninput="recalculateAccommodationCosts()" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
                             <span class="input-group-text">円</span>
                             <span class="input-group-text">×</span>
-                            <input type="number" name="project.accommodationNights" id="accommodationNights" class="form-control text-end" min="0" max="3" value="0"
-                                   th:value="${activityForm.project.accommodationNights != null ? activityForm.project.accommodationNights : 0}"
+                            <input type="number" name="project.accommodationNights" id="accommodationNights" class="form-control text-end" min="0" max="3" value="1"
+                                   th:value="${activityForm.project.accommodationNights != null ? activityForm.project.accommodationNights : 1}"
                                    oninput="recalculateAccommodationCosts()">
                             <span class="input-group-text">泊</span>
                         </div>
@@ -266,9 +266,9 @@
                         <tfoot class="table-light fw-bold text-end">
                             <tr>
                                 <td colspan="5" class="text-center text-muted small">旅費合計</td>
+                                <td></td>
                                 <td id="totalTransport">0</td>
                                 <td id="totalAccommodation">0</td>
-                                <td></td>
                             </tr>
                             <tr>
                                 <td colspan="7" class="text-center fs-5 fw-bold text-primary">総合計</td>
