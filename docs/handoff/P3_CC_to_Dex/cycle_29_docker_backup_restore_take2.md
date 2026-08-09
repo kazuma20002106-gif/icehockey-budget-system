@@ -43,4 +43,4 @@ Java・Mapper・schema・Excelテンプレート・compose.yaml・バックア�
 
 ## commit
 
-（コミットハッシュはこの後追記）
+- commit hash: `8d1dd80`
