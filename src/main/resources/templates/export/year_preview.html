@@ -15,6 +15,12 @@
         提出日: 令和<span th:text="${submitYear}"></span>年<span th:text="${submitMonth}"></span>月<span th:text="${submitDay}"></span>日
     </div>
 
+    <div th:if="${scope == 'all_year'}" class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <strong>現在の絞り込みを無視し、年度の全活動を出力します。</strong>
+        補助金区分・種別・月・事業名の条件はすべて対象外です（印刷状態も対象外）。
+    </div>
+
     <div th:if="${!#lists.isEmpty(preview.warnings)}" class="alert alert-danger">
         <strong>⚠ 警告</strong>
         <ul class="mb-0">
@@ -188,6 +194,7 @@
             <input type="hidden" name="month" th:value="${month}">
             <input type="hidden" name="targetCategory" th:value="${targetCategory}">
             <input type="hidden" name="projectName" th:value="${projectName}">
+            <input type="hidden" name="scope" th:value="${scope}">
             <input type="hidden" name="submitYear" th:value="${submitYear}">
             <input type="hidden" name="submitMonth" th:value="${submitMonth}">
             <input type="hidden" name="submitDay" th:value="${submitDay}">

@@ -285,6 +285,7 @@ public class ExportController {
                               @RequestParam(value = "month", required = false) Integer month,
                               @RequestParam(value = "targetCategory", required = false) String targetCategory,
                               @RequestParam(value = "projectName", required = false) String projectName,
+                              @RequestParam(value = "scope", required = false, defaultValue = "filtered") String scope,
                               @RequestParam("submitYear") int submitYear,
                               @RequestParam("submitMonth") int submitMonth,
                               @RequestParam("submitDay") int submitDay,
@@ -292,7 +293,12 @@ public class ExportController {
                               @RequestParam("organizationNamePart2") String organizationNamePart2,
                               @RequestParam("representativeTitleAndName") String representativeTitleAndName,
                               Model model) throws Exception {
-        List<Project> projects = projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
+        // Cycle 28 Take1: "all_year"は年度以外の4条件(補助金区分・月・種別・事業名)を無視して年度内全活動を対象にする。
+        // 通常の"filtered"（既定値）は従来どおり現在の絞り込み条件を維持する。印刷状態はどちらも対象外（既存どおりnull）。
+        boolean allYear = "all_year".equals(scope);
+        List<Project> projects = allYear
+                ? projectMapper.findFiltered(year, null, null, null, null, null)
+                : projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         if (projects.isEmpty()) {
             return "redirect:" + noDataRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
@@ -309,6 +315,7 @@ public class ExportController {
         model.addAttribute("month", month);
         model.addAttribute("targetCategory", targetCategory);
         model.addAttribute("projectName", projectName);
+        model.addAttribute("scope", scope);
         model.addAttribute("submitYear", submitYear);
         model.addAttribute("submitMonth", submitMonth);
         model.addAttribute("submitDay", submitDay);
@@ -325,6 +332,7 @@ public class ExportController {
                              @RequestParam(value = "month", required = false) Integer month,
                              @RequestParam(value = "targetCategory", required = false) String targetCategory,
                              @RequestParam(value = "projectName", required = false) String projectName,
+                             @RequestParam(value = "scope", required = false, defaultValue = "filtered") String scope,
                              @RequestParam("submitYear") int submitYear,
                              @RequestParam("submitMonth") int submitMonth,
                              @RequestParam("submitDay") int submitDay,
@@ -332,7 +340,10 @@ public class ExportController {
                              @RequestParam("organizationNamePart2") String organizationNamePart2,
                              @RequestParam("representativeTitleAndName") String representativeTitleAndName,
                              HttpServletResponse response) throws Exception {
-        List<Project> projects = projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
+        boolean allYear = "all_year".equals(scope);
+        List<Project> projects = allYear
+                ? projectMapper.findFiltered(year, null, null, null, null, null)
+                : projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         if (projects.isEmpty()) {
             response.sendRedirect(noDataRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName));

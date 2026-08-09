@@ -114,13 +114,41 @@
             </div>
         </div>
 
+        <input type="hidden" name="scope" id="yearSetupScope" value="filtered">
+
         <div class="text-center mb-5">
             <button type="submit" class="btn btn-lg btn-primary shadow-sm px-5">
                 プレビューへ進む
             </button>
-            <p class="text-muted small mt-2 mb-0">まずプレビューで対象件数と表紙の記載を確認してからExcelを作成します。</p>
+            <p class="text-muted small mt-2 mb-0">まずプレビューで対象件数と表紙の記載を確認してからExcelを作成します。上の絞り込み条件（補助金区分・種別・月・事業名）に一致する事業だけが対象です。</p>
+        </div>
+
+        <div class="text-center mb-5 pt-3 border-top">
+            <button type="button" class="btn btn-outline-danger" onclick="confirmAllYearScope()">
+                現在の絞り込みを無視し、年度の全活動を出力する
+            </button>
+            <p class="text-muted small mt-2 mb-0">補助金区分・種別・月・事業名の絞り込みをすべて無視し、選択した年度に属する全活動を対象にします（印刷状態も対象外）。</p>
         </div>
     </form>
+
+    <script th:inline="javascript">
+        function confirmAllYearScope() {
+            Swal.fire({
+                title: '年度の全活動を対象にしますか？',
+                text: '補助金区分・種別・月・事業名の絞り込みをすべて無視し、選択した年度に属する全活動が年度末ファイルの対象になります。',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'はい、全活動を対象にする',
+                cancelButtonText: 'キャンセル',
+                confirmButtonColor: '#dc3545'
+            }).then(function(result) {
+                if (result.isConfirmed) {
+                    document.getElementById('yearSetupScope').value = 'all_year';
+                    document.querySelector('form[action="/export/year/preview"]').submit();
+                }
+            });
+        }
+    </script>
 </div>
 </body>
 </html>

@@ -677,6 +677,7 @@ public class ExcelExportService {
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
+            disableFitToPage(workbook, SHEET_26);
 
             int idx24 = workbook.getSheetIndex(SHEET_24);
             int idx25 = workbook.getSheetIndex(SHEET_25);
@@ -833,6 +834,9 @@ public class ExcelExportService {
         try (InputStream is = resource.getInputStream()) {
             workbook = WorkbookFactory.create(is);
         }
+        disableFitToPage(workbook, SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26);
+        Sheet sheet22Overview = workbook.getSheet(SHEET_22_OVERVIEW);
+        if (sheet22Overview != null) clearForm22OverviewResidualValues(sheet22Overview);
 
         AnnualPreviewData preview = new AnnualPreviewData();
 
@@ -1500,10 +1504,56 @@ public class ExcelExportService {
         void populate(Sheet sheet, Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants);
     }
 
+    /**
+     * Cycle 28 Take1: 原本の一部シートは pageSetUpPr fitToPage="1" が立っているのに
+     * pageSetup に fitToWidth/fitToHeight の明示指定がない（OOXML仕様上どちらも既定値1として扱われる＝
+     * 実質 FitHeight=1 と同じ）。行数・内容量に関わらず縦1ページへ強制圧縮され、
+     * 内容が多いと文字が potentially 判読不能なレベルまで縮小される「致命的バグ」の原因になるため、
+     * 該当シートのfitToPageを明示的に無効化し、既存の手動scale%（原本作成者が調整済みの値）へ戻す。
+     * scale値自体は一切変更しない。対象外のシート名は無視する（存在しなければ何もしない）。
+     */
+    /**
+     * Cycle 28 Take1: 様式２－２（SHEET_22_OVERVIEW）は現行コードで一切書き込みを行っておらず、
+     * 印刷範囲(A1:AK42)の外側にあるAN〜AP列(16〜32行)に原本作成時の具体的な決算例（14,110円等、
+     * 特定年度の実データそのまま）が値としてそのまま残っている。印刷には出ないが、Excelを開いて
+     * 元データを確認する担当者を混乱させ、DBと無関係な数字が残置される事故を避けるため、
+     * 3.1で実測確定した値セルのアドレスだけをclearCell（値のみ空欄化、スタイル・結合・数式は保持）
+     * する。AQ/AN35等の合計式セル自体は削除しない（空欄セルを参照すれば自然に0になるため）。
+     */
+    private void clearForm22OverviewResidualValues(Sheet sheet) {
+        // {0-indexed row, 0-indexed col} のペア。AN=39, AO=40, AP=41列。
+        int[][] coords = {
+            {15, 39}, {15, 41},               // AN16, AP16
+            {16, 39}, {16, 41},               // AN17, AP17
+            {17, 39}, {17, 41},               // AN18, AP18
+            {18, 39}, {18, 41},               // AN19, AP19
+            {19, 39}, {19, 41},               // AN20, AP20
+            {20, 39}, {20, 41},               // AN21, AP21
+            {21, 39}, {21, 40}, {21, 41},     // AN22, AO22, AP22
+            {22, 39}, {22, 40}, {22, 41},     // AN23, AO23, AP23
+            {23, 39}, {23, 41},               // AN24, AP24
+            {27, 39}, {27, 41},               // AN28, AP28
+            {29, 39}, {29, 41},               // AN30, AP30
+            {30, 39}, {30, 41},               // AN31, AP31
+            {31, 39}, {31, 41},               // AN32, AP32
+        };
+        for (int[] c : coords) {
+            clearCell(sheet, c[0], c[1]);
+        }
+    }
+
+    private void disableFitToPage(Workbook workbook, String... sheetNames) {
+        for (String name : sheetNames) {
+            Sheet s = workbook.getSheet(name);
+            if (s != null) s.setFitToPage(false);
+        }
+    }
+
     private void exportMultiSheet(String prefix, String templateName, List<Integer> projectIds, OutputStream outputStream, SheetPopulator populator) throws Exception {
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
+            disableFitToPage(workbook, SHEET_26);
 
             int templateIndex = workbook.getSheetIndex(templateName);
             if (templateIndex == -1) throw new IllegalArgumentException("Template sheet not found: " + templateName);
