@@ -243,7 +243,9 @@ Docker pilot実機で、`schema.sql`の自動適用（テーブル新規作成�
 
 ## commit
 
-（コミットハッシュはこの後追記）
+- Take1: `d903b05`
+- Take2: `c38dc6d`
+- Take3・最終まとめ: `77610b3`
 
 ---
 
