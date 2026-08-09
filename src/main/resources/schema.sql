@@ -223,3 +223,17 @@ SET @add_uq_expenses_sql = IF(@expenses_has_duplicates = 0 AND @uq_expenses_exis
 PREPARE add_uq_expenses_stmt FROM @add_uq_expenses_sql;
 EXECUTE add_uq_expenses_stmt;
 DEALLOCATE PREPARE add_uq_expenses_stmt;
+
+-- Cycle 28 Take3: 年度×補助金区分ごとの負担金・その他収入。対象区分(成年男子等)単位にはしない。
+-- 既存年度には行を自動生成しない（初めて保存した区分だけupsertされる）。
+CREATE TABLE IF NOT EXISTS yearly_budget_income (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fiscal_year INT NOT NULL,
+    budget_type_id INT NOT NULL,
+    burden_charge BIGINT NULL,
+    other_income BIGINT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_yearly_budget_income_year_type (fiscal_year, budget_type_id),
+    FOREIGN KEY (budget_type_id) REFERENCES budget_types(id)
+);

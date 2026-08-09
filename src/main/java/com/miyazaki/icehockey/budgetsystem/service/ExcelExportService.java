@@ -5,12 +5,14 @@ import com.miyazaki.icehockey.budgetsystem.mapper.ExpenseMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectParticipantMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectSummaryExpenseMapper;
+import com.miyazaki.icehockey.budgetsystem.mapper.YearlyBudgetIncomeMapper;
 import com.miyazaki.icehockey.budgetsystem.model.BudgetAllocation;
 import com.miyazaki.icehockey.budgetsystem.model.Expense;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
 import com.miyazaki.icehockey.budgetsystem.model.ProjectParticipant;
 import com.miyazaki.icehockey.budgetsystem.model.ProjectSummaryExpense;
 import com.miyazaki.icehockey.budgetsystem.model.User;
+import com.miyazaki.icehockey.budgetsystem.model.YearlyBudgetIncome;
 import com.miyazaki.icehockey.budgetsystem.service.UserSettingService;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -42,6 +44,7 @@ public class ExcelExportService {
     @Autowired private ExpenseMapper expenseMapper;
     @Autowired private UserSettingService userSettingService;
     @Autowired private BudgetAllocationMapper budgetAllocationMapper;
+    @Autowired private YearlyBudgetIncomeMapper yearlyBudgetIncomeMapper;
 
     // ===== 令和変換・日付 helper =====
 
@@ -1115,11 +1118,48 @@ public class ExcelExportService {
         writeSafeNumericIfPresent(workbook, SHEET_22, 6, 9, training);
         writeSafeNumericIfPresent(workbook, SHEET_22_1_TOP, 6, 9, top);
         writeSafeNumericIfPresent(workbook, SHEET_22_1_FURUSATO, 6, 9, furusato);
+
+        // Cycle 28 Take3: 様式2-2 J8/J9=全区分合計、各2-2-1 J8/J9=該当区分の値。
+        // NULL（未入力）は必ず空欄へクリアし、0は数値0として区別して書き込む（テンプレート残値は残さない）。
+        Map<Integer, YearlyBudgetIncome> incomeByType = new LinkedHashMap<>();
+        for (YearlyBudgetIncome inc : yearlyBudgetIncomeMapper.findByFiscalYear(fiscalYear)) {
+            incomeByType.put(inc.getBudgetTypeId(), inc);
+        }
+        Long burden1 = incomeByType.containsKey(1) ? incomeByType.get(1).getBurdenCharge() : null;
+        Long other1 = incomeByType.containsKey(1) ? incomeByType.get(1).getOtherIncome() : null;
+        Long burden2 = incomeByType.containsKey(2) ? incomeByType.get(2).getBurdenCharge() : null;
+        Long other2 = incomeByType.containsKey(2) ? incomeByType.get(2).getOtherIncome() : null;
+        Long burden3 = incomeByType.containsKey(3) ? incomeByType.get(3).getBurdenCharge() : null;
+        Long other3 = incomeByType.containsKey(3) ? incomeByType.get(3).getOtherIncome() : null;
+
+        long totalBurden = nzLong(burden1) + nzLong(burden2) + nzLong(burden3);
+        long totalOther = nzLong(other1) + nzLong(other2) + nzLong(other3);
+
+        writeSafeNumericIfPresent(workbook, SHEET_22_OVERVIEW, 7, 9, totalBurden);
+        writeSafeNumericIfPresent(workbook, SHEET_22_OVERVIEW, 8, 9, totalOther);
+
+        writeNullableNumeric(workbook, SHEET_22, 7, 9, burden1);
+        writeNullableNumeric(workbook, SHEET_22, 8, 9, other1);
+        writeNullableNumeric(workbook, SHEET_22_1_TOP, 7, 9, burden2);
+        writeNullableNumeric(workbook, SHEET_22_1_TOP, 8, 9, other2);
+        writeNullableNumeric(workbook, SHEET_22_1_FURUSATO, 7, 9, burden3);
+        writeNullableNumeric(workbook, SHEET_22_1_FURUSATO, 8, 9, other3);
+    }
+
+    private long nzLong(Long v) {
+        return v == null ? 0L : v;
     }
 
     private void writeSafeNumericIfPresent(Workbook workbook, String sheetName, int row, int col, long value) {
         Sheet sheet = workbook.getSheet(sheetName);
         if (sheet != null) writeSafeNumeric(sheet, row, col, value);
+    }
+
+    private void writeNullableNumeric(Workbook workbook, String sheetName, int row, int col, Long value) {
+        Sheet sheet = workbook.getSheet(sheetName);
+        if (sheet == null) return;
+        if (value == null) clearCell(sheet, row, col);
+        else writeSafeNumeric(sheet, row, col, value);
     }
 
     private Map<String, CostTotals> populateAnnual221(Workbook workbook, List<Project> allProjects, AnnualPreviewData preview, int fiscalYear) {

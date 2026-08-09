@@ -139,6 +139,114 @@ Controller・Mapper・schema・テンプレートは変更していない。
 
 ---
 
+---
+
+## Take 3 — 負担金・その他収入
+
+### 5.1 DB（実装）
+
+`schema.sql`末尾に、新規テーブル`yearly_budget_income`を`CREATE TABLE IF NOT EXISTS`（冪等）で追加した。既存の`budget_allocations`と同じ設計方針を踏襲している。
+
+```sql
+CREATE TABLE IF NOT EXISTS yearly_budget_income (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    fiscal_year INT NOT NULL,
+    budget_type_id INT NOT NULL,
+    burden_charge BIGINT NULL,
+    other_income BIGINT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_yearly_budget_income_year_type (fiscal_year, budget_type_id),
+    FOREIGN KEY (budget_type_id) REFERENCES budget_types(id)
+);
+```
+
+- `target_category`列は持たない（P2確定仕様どおり、年度×補助金区分単位。対象区分単位にはしない）。
+- `burden_charge`・`other_income`とも`BIGINT NULL`（未入力を明示的にNULLとして区別できるようにするため、`budget_allocations.allocated_amount`の`NOT NULL DEFAULT 0`とは異なる設計にした）。
+- 既存テーブルへの`ALTER`は一切行っていない。既存年度への行の自動生成もしていない（保存操作をした区分だけがupsertされる）。
+- 実行結果: Docker pilotで`docker compose up`（`spring.sql.init.mode=always`により毎起動時にschema.sqlが実行される）した際、エラーなくテーブルが作成されることを確認。実データ0件から開始し、保存前後の行数は「Take3受入確認」の表を参照。
+
+### 5.2 保存・画面（実装）
+
+- 既存の`/budget-allocations`画面（予算管理）に、既存の内示額テーブルとは別に「負担金・その他収入」テーブルを追加した。補助金区分は実績の有無にかかわらず常に3区分（選手強化費／トップチーム活用事業／ふるさと選手活動支援）を表示する（内示額テーブルとは異なり、対象区分に紐付かないため実績フィルタは不要）。
+- `POST /budget-allocations/save-income`を新設。金額は0以上の整数のみ許可し、負数・小数・数値変換不可・未知の補助金区分・重複行は保存前にエラーとし、**1件でも不正なら3区分とも保存しない**（`redirect`でエラー表示、DB書込みは一切行わない）。
+- 空欄はNULLのまま保存し、明示的な`0`は`0`として保存する（`parseNullableAmount`で区別）。
+- `YearlyBudgetIncomeService.saveAll()`に`@Transactional`を付与し、3区分の保存を1トランザクションにまとめた。途中で例外が発生すれば全区分ロールバックする。
+- 既存の内示額（`/budget-allocations/save`）の入力・保存・表示条件は一切変更していない。
+
+### 5.3 Excel（実装）
+
+`ExcelExportService.populateBudgetAllocationIncome()`をTake2から拡張し、以下を追加した。
+
+- 様式２－２ J8/J9 = 全補助金区分の負担金／その他収入の合計（NULLは0として合算。合計セル自体は常に数値）。
+- 各様式２－２－１ J8/J9 = 該当補助金区分の値。NULL（未登録・未入力）は`clearCell`で空欄へ、`0`は数値`0`として区別して書き込む。テンプレート原本の残存値（1系:15,309円、他:0円）は必ず上書きする。
+
+### 5.4 Take3 受入確認
+
+Docker pilot実機で、`schema.sql`の自動適用（テーブル新規作成）を確認したのち、予算管理画面から以下を保存した。
+
+| 補助金区分 | 負担金 | その他 |
+|---|---|---|
+| 選手強化費 | 15,000円 | 空欄（NULL） |
+| トップチーム活用事業 | 0円 | 2,000円 |
+| ふるさと選手活動支援 | 空欄（NULL） | 空欄（NULL） |
+
+保存後、画面を再読込して値が正しく復元されることをDOM経由で確認（`15000, "", 0, 2000, "", ""`）。DB（`yearly_budget_income`）を直接確認し、NULL/0/正数が意図どおり区別されて保存されていることも確認した。
+
+年度末ファイルをダウンロードし、以下を確認した。
+
+| セル | 期待値 | 実測値 |
+|---|---|---|
+| 様式２－２ J8 | 15,000+0+0=15,000 | 15,000 ✅ |
+| 様式２－２ J9 | 0（NULL扱い）+2,000+0（NULL扱い）=2,000 | 2,000 ✅ |
+| 様式２－２ J10（収入合計） | J7(0)+J8(15,000)+J9(2,000)=17,000 | 17,000 ✅ |
+| 様式２－２－１選手強化 J8/J9 | 15,000 / 空欄 | 15000.0 / None ✅ |
+| 様式２－２－１トップ J8/J9 | 0 / 2,000 | 0.0 / 2000.0 ✅ |
+| 様式２－２－１ふるさと J8/J9 | 空欄 / 空欄 | None / None ✅ |
+
+**自動テスト（ロールバック確認）**: `YearlyBudgetIncomeServiceTest`を新規追加し、以下2件を実装。
+
+1. `saveAll_allValid_savesAllThreeTypes`: 3区分とも正常に保存されることを確認。
+2. `saveAll_thirdRowFails_rollsBackFirstTwoRowsToo`: budgetTypeId=3の保存だけをMockitoで意図的に失敗させ、既に成功していたはずのbudgetTypeId=1・2の行も含めて**1件も残らない**（全件ロールバック）ことを確認。
+
+検証後、テストデータは全区分とも空欄へ戻して原状復帰済み。
+
+### compile / test
+
+- `.\mvnw.cmd -q -DskipTests compile`: 成功。
+- `mvnw.cmd test`: 全件成功（exit code 0、新規`YearlyBudgetIncomeServiceTest`含む）。
+
+### Take3 差分ファイル
+
+- `src/main/resources/schema.sql`（新規テーブル追加のみ）
+- `src/main/java/com/miyazaki/icehockey/budgetsystem/model/YearlyBudgetIncome.java`（新規）
+- `src/main/java/com/miyazaki/icehockey/budgetsystem/mapper/YearlyBudgetIncomeMapper.java`（新規）
+- `src/main/resources/mapper/YearlyBudgetIncomeMapper.xml`（新規）
+- `src/main/java/com/miyazaki/icehockey/budgetsystem/service/YearlyBudgetIncomeService.java`（新規）
+- `src/main/java/com/miyazaki/icehockey/budgetsystem/controller/BudgetAllocationController.java`
+- `src/main/resources/templates/budget_allocations/index.html`
+- `src/main/java/com/miyazaki/icehockey/budgetsystem/service/ExcelExportService.java`（追記）
+- `src/test/java/com/miyazaki/icehockey/budgetsystem/service/YearlyBudgetIncomeServiceTest.java`（新規）
+
+既存の`budget_allocations`関連コード・`/budget-allocations/save`エンドポイント・既存の`ExcelExportService`ロジック（Take1/2以外）は変更していない。
+
+---
+
+## 最終まとめ
+
+- `app.version`: `v1.0.2` → `v1.0.3`
+- `.\mvnw.cmd -q -DskipTests compile`・`mvnw.cmd test`（Take1〜3すべて含む最終形）: いずれも成功。
+- `git diff --name-only` / `git status --short`: 許可されたJava／Mapper／schema／template／報告書ファイルのみ。ホストDB・実データ・`.env`・Docker設定・print_status・金額計算の既存ロジックには一切触れていない。
+- **未実施・要確認事項（Dexへの申し送り）**:
+  1. 2-4テンプレートの不審な図形8個（付録参照）。「1個だけ削除」という指示と実測結果（8個）が一致しないため、推測での削除を保留した。
+  2. 実際のExcel/LibreOfficeでの印刷プレビュー目視確認（3.2「API設定の確認だけで合格にしない」要件）は、このサンドボックス環境にExcel/LibreOfficeが存在しないため実施できなかった。印刷設定（fitToPage・scale・印刷範囲）はプログラムで構造検証済みだが、実際の見た目（文字サイズ・改ページ位置等）の目視確認はKazumax実機での確認をお願いしたい。
+
+## commit
+
+（コミットハッシュはこの後追記）
+
+---
+
 ## 付録: 2-4テンプレート図形の実測データ（Dex確認用）
 
 様式２－４①②（drawing1.xml）の全12楕円のうち、`classifyTemplateEllipse24`の判定範囲外（列4〜17／21〜34の外）にあり常に残存する8個:
