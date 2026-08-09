@@ -114,7 +114,7 @@
                 <strong>未印刷のみ表示中です</strong>
                 <span class="small ms-2">（印刷済みの活動が消えたわけではありません）</span>
             </div>
-            <a th:href="@{/export(printedStatus='all')}" class="btn btn-sm btn-outline-dark">すべての活動を表示する</a>
+            <a th:href="@{/export(year=${selectedYear}, budgetTypeId=${selectedBudgetTypeId}, month=${selectedMonth}, targetCategory=${selectedTargetCategory}, projectName=${selectedProjectName}, printedStatus='all')}" class="btn btn-sm btn-outline-dark">すべての活動を表示する</a>
         </div>
 
         <!-- 蓄積状況のサマリー -->

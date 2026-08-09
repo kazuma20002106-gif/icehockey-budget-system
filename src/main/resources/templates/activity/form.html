@@ -466,7 +466,7 @@
         function closeDigitSpinner(){ const s=document.getElementById('digitSpinner'); if(s) s.style.display='none'; }
         function openDistanceSpinner(el){ if(el.disabled) return; closeDigitSpinner(); currentSpinnerTarget = el; const s=document.getElementById('distanceSpinner'); s.style.display='block'; const r=el.getBoundingClientRect(); const sh=s.offsetHeight; s.style.top=(window.scrollY+r.top-sh-4)+'px'; let leftX=window.scrollX+r.left-30; if(leftX<0) leftX=10; s.style.left=leftX+'px'; }
         function closeDistanceSpinner(){ const s=document.getElementById('distanceSpinner'); if(s) s.style.display='none'; }
-        function spinDigit(amount, dir){ if(!currentSpinnerTarget) return; let v=parseInt(currentSpinnerTarget.value,10); if(isNaN(v)) v=0; v+=amount*dir; if(v<0) v=0; currentSpinnerTarget.value=v; if(currentSpinnerTarget.classList.contains('distance-input')) recalculateTransportCosts(); else calculateTotals(); }
+        function spinDigit(amount, dir){ if(!currentSpinnerTarget) return; let v=parseInt(currentSpinnerTarget.value,10); if(isNaN(v)) v=0; v+=amount*dir; if(v<0) v=0; currentSpinnerTarget.value=v; if(currentSpinnerTarget.classList.contains('distance-input')) recalculateTransportCosts(); else if(currentSpinnerTarget.id==='accommodationRate') recalculateAccommodationCosts(); else calculateTotals(); }
         document.addEventListener('click', function(e){
             const sp=document.getElementById('digitSpinner'), dp=document.getElementById('distanceSpinner');
             if(sp && sp.style.display==='block' && !sp.contains(e.target) && !e.target.classList.contains('cost-input')) closeDigitSpinner();
