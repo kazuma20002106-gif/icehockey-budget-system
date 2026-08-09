@@ -58,3 +58,7 @@ function spinDigit(amount, dir){
 - `src/main/resources/templates/export/index.html`（リンクの`th:href`のみ）
 
 `/activity/print-status`、Controller、Service、Repository、Mapper、Excel、DB、Docker設定への変更はなし。
+
+## commit
+
+- commit hash: `efebdf3`
