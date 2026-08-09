@@ -75,6 +75,19 @@ public class ProjectService {
                     "この活動は1人の参加者に対する支出データ（レシート）が複数登録されているため、安全のため保存できません。");
         }
 
+        // Cycle 27: 活動日を様式2-4・2-5・2-6の期日・受領日の唯一の正とする。
+        // 明示的な保存時にだけ、保存対象の参加者のexpenseDate/receiptDateを活動日へ正規化する
+        // （画面を開いただけ・Excel出力だけではDBを書き換えない）。
+        if (project.getEventDate() == null) {
+            throw new IllegalArgumentException("活動日は必須です。");
+        }
+        if (expenses != null) {
+            for (Expense e : expenses) {
+                e.setExpenseDate(project.getEventDate());
+                e.setReceiptDate(project.getEventDate());
+            }
+        }
+
         if (isNew) {
             projectMapper.insert(project);
         } else {

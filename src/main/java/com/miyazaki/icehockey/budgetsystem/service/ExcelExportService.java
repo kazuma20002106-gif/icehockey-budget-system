@@ -428,10 +428,8 @@ public class ExcelExportService {
             clearColumnsAcrossRows(sheet, r, r + 2, 2, 9, 19, 23, 27, 31);
             writeSafe(sheet, r, 2, p.getMemberName());
 
-            // 期日: M/d 形式
-            LocalDate expDate = (e != null && e.getExpenseDate() != null)
-                    ? e.getExpenseDate()
-                    : project.getEventDate();
+            // 期日: M/d 形式（Cycle 27: 活動日を唯一の正とする。個別expenseDateは参照しない）
+            LocalDate expDate = project.getEventDate();
             writeSafe(sheet, r, 9, formatMonthDay(expDate));
 
             String method = (e != null) ? e.getTransportMethod() : null;
@@ -453,10 +451,8 @@ public class ExcelExportService {
             totalAccommodation += ac;
             totalMisc += mc;
 
-            // 受領日: M/d 形式
-            LocalDate receiptDate = (e != null && e.getReceiptDate() != null)
-                    ? e.getReceiptDate()
-                    : project.getEventDate();
+            // 受領日: M/d 形式（Cycle 27: 活動日を唯一の正とする。個別receiptDateは参照しない）
+            LocalDate receiptDate = project.getEventDate();
             writeSafe(sheet, r, 31, formatMonthDay(receiptDate));
         }
 
