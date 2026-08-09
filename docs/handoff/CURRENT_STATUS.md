@@ -1,32 +1,40 @@
 # CURRENT STATUS
 
-## Cycle 28 Take3: バージョン規則差し戻し対応完了、P4最終レビュー待ち
+## Cycle 29: Dockerデータのバックアップ／復元（実装・検証完了、P4レビュー待ち）
 
-- **状態**: CC(P3)がNG-3（バージョン未更新）を修正。`app.version`をv1.0.4へ更新し、`[v1.0.4]`commitを作成済み。
-- **app.version**: `v1.0.3` → `v1.0.4`
-- **P3 Take3報告**: `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take3.md`
-- **申し送り継続**: 2-4の不審な図形8個は削除せず、印刷プレビュー目視確認はKazumax実機での必須確認待ち。
-- **次担当**: Dex (P4)。最終DIFFレビューとKazumax向け印刷確認項目の提示。
+- **状態**: CC(P3)が実装・専用volume検証・CCクルー3観点セルフレビューを完了。
+- **対象**: ホスト・DBパスワードを露出させないダンプ・復元バッチ、復元前の強制バックアップ、Git／ZIPからのSQL除外、専用volume検証。
+- **app.version**: `v1.0.4` → `v1.0.5`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore.md`
+- **CCクルー結果**: 秘密情報露出=検出なし、復元ガード=問題なし、専用volume検証=合格（networksの`!override`漏れをCCクルーCが発見、修正・再検証済み）。
+- **次担当**: Dex (P4)。パスワード非露出・復元ガード・専用volume検証をレビューする。
+
+## Cycle 28: 年度末Excelの金額整合性と印刷品質の抜本的改善（並行確認中）
+
+- **状態**: 実機での出力・印刷確認待ち。
+- **次担当**: Kazumax様。実機で4項目の印刷・出力品質を確認する。
 
 ## Current Cycle
 
-- Cycle 28 (Excel Amount & Print) Take3 - Dex(P4) 最終レビュー待ち
+- Cycle 29 (Docker Backup & Restore) - Dex(P4) レビュー待ち
+- Cycle 28 (Excel Amount & Print) - Kazumax様 実機確認中
 
 ## 次の担当
 
-- **Dex (P4)**: `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take3.md` を読み、最終DIFFレビューとOK/NG判定、Kazumax向け印刷確認項目を出す。
+- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore.md` を読み、パスワード非露出・復元ガード・専用volume検証をレビューする。
 
 ## 今回読むべきファイル
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
-4. `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take3.md`
+4. `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore.md`
 
 ## Stop Conditions
 
-- `mapper/*.xml` 等のDBスキーマ変更は、影響範囲が大きいためDexの監査とKazumax様の承認が下りるまで絶対に行わない（`yearly_budget_income`新規テーブルはP2 5.1で既に明示許可済み・実施済み）。
-- 様式2-6等の印刷設定で `setFitHeight(1)` を設定することの絶対禁止（縦方向の圧縮事故防止）。
+- 復元時に `backup_before_restore_...` の自動取得が失敗した場合、**絶対に**復元処理へ進んではならない。
+- バックアップファイルの保存先 `backups/` をGitやZIPに含めてはならない。
+- `docker compose` の `db` コンテナ以外に対してコマンドを発行してはならない（ホストDBへの接続禁止）。
 - `git reset --hard` / `git restore .` / `git clean` の自動実行禁止
 - ホストMySQLの認証情報を聞かない・入力しない・接続しない
 - Git履歴書換え・force pushは別途明示承認なしに実行しない

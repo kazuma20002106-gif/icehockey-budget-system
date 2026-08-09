@@ -1,0 +1,38 @@
+# Cycle 29: バックアップ／復元バッチの受入試験専用オーバーレイ。
+# 既存の budget-pilot-db-data / budget-pilot-net / 既定ポートには一切触れず、
+# 別名のvolume・network・ポートで完全に隔離した使い捨て検証環境を作る。
+#
+# 使い方（プロジェクト直下で実行。-p でCompose上のプロジェクト名も分離し、
+# 本物のpilotスタックが同時稼働していても誤って上書き・再作成しないようにする）:
+#   docker compose -p budget-backup-verify -f compose.yaml -f compose.backup-verify.override.yaml up -d --build --wait
+#   docker compose -p budget-backup-verify -f compose.yaml -f compose.backup-verify.override.yaml down
+#
+# 検証が終わったら、対象名（budget-backup-verify-db-data / budget-backup-verify-net）を
+# 明示的に確認したうえで、その専用volume・networkだけを削除する。既存pilot名には触れない。
+#
+# 注意（CCクルーC指摘・Take1で修正済み）: db/appの networks には必ず !override を付けること。
+# !override を付けないと、基底compose.yamlのnetworksリストとマージ（結合）され、
+# 検証用コンテナが budget-pilot-net にも同時接続してしまう（volumeは別名のため実データへの
+# 影響はないが、networkは完全な隔離にならないため、意図せずpilot-netを起動・停止時削除の
+# 対象に巻き込む）。
+
+services:
+  db:
+    volumes:
+      - db-backup-verify-data:/var/lib/mysql
+    networks: !override
+      - backup-verify-net
+
+  app:
+    networks: !override
+      - backup-verify-net
+    ports: !override
+      - "127.0.0.1:${BACKUP_VERIFY_APP_PORT:-18098}:8080"
+
+networks:
+  backup-verify-net:
+    name: budget-backup-verify-net
+
+volumes:
+  db-backup-verify-data:
+    name: budget-backup-verify-db-data

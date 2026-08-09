@@ -45,6 +45,9 @@ docs/manual_legacy/
 .env.*
 !.env.example
 
+# Cycle 29: DBバックアップ（実データを含むためコミット対象外・配布ZIPにも含めない）
+backups/
+
 # Maestro Runner runtime files
 docs/handoff/maestro/*.log
 docs/handoff/maestro/*.txt
