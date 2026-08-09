@@ -1,27 +1,27 @@
 # CURRENT STATUS
 
-## Cycle 28 Take2: NG-1・NG-2局所修正完了、P4再レビュー待ち
+## Cycle 28 Take3: バージョン規則差し戻し対応完了、P4最終レビュー待ち
 
-- **状態**: CC(P3)がDex差し戻しのNG-1（ロールバックテストの実DB検証化）・NG-2（様式2-2 J8/J9の全NULL時clearCell化）を局所修正。`mvnw test`全件成功、Docker pilot実機で3ケース（全NULL／明示0のみ／正数＋NULL）を確認済み。
-- **app.version**: `v1.0.3`のまま（局所バグ修正のみのため変更なし）。
-- **P3 Take2報告**: `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take2.md`
-- **申し送り継続**: 2-4の不審な図形8個は前回どおり削除せず、印刷プレビュー目視確認は引き続き未実施（Kazumax実機でのリリースゲート確認待ち）。
-- **次担当**: Dex (P4)。上記Take2報告書の再レビューとOK/NG判定。
+- **状態**: CC(P3)がNG-3（バージョン未更新）を修正。`app.version`をv1.0.4へ更新し、`[v1.0.4]`commitを作成済み。
+- **app.version**: `v1.0.3` → `v1.0.4`
+- **P3 Take3報告**: `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take3.md`
+- **申し送り継続**: 2-4の不審な図形8個は削除せず、印刷プレビュー目視確認はKazumax実機での必須確認待ち。
+- **次担当**: Dex (P4)。最終DIFFレビューとKazumax向け印刷確認項目の提示。
 
 ## Current Cycle
 
-- Cycle 28 (Excel Amount & Print) Take2 - Dex(P4) 再レビュー待ち
+- Cycle 28 (Excel Amount & Print) Take3 - Dex(P4) 最終レビュー待ち
 
 ## 次の担当
 
-- **Dex (P4)**: `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take2.md` を読み、NG-1・NG-2の修正内容を再レビューし、OK/NG判定を行う。
+- **Dex (P4)**: `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take3.md` を読み、最終DIFFレビューとOK/NG判定、Kazumax向け印刷確認項目を出す。
 
 ## 今回読むべきファイル
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
-4. `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take2.md`
+4. `docs/handoff/P3_CC_to_Dex/cycle_28_excel_amount_and_print_integrity_take3.md`
 
 ## Stop Conditions
 
