@@ -1,13 +1,12 @@
 # CURRENT STATUS
 
-## Cycle 29: Dockerデータのバックアップ／復元（実装・検証完了、P4レビュー待ち）
+## Cycle 29 Take2: 配布ZIP同梱設計の是正完了、P4最終レビュー待ち
 
-- **状態**: CC(P3)が実装・専用volume検証・CCクルー3観点セルフレビューを完了。
-- **対象**: ホスト・DBパスワードを露出させないダンプ・復元バッチ、復元前の強制バックアップ、Git／ZIPからのSQL除外、専用volume検証。
-- **app.version**: `v1.0.4` → `v1.0.5`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore.md`
-- **CCクルー結果**: 秘密情報露出=検出なし、復元ガード=問題なし、専用volume検証=合格（networksの`!override`漏れをCCクルーCが発見、修正・再検証済み）。
-- **次担当**: Dex (P4)。パスワード非露出・復元ガード・専用volume検証をレビューする。
+- **状態**: CC(P3)が配布ZIP白リストへバックアップ/復元関連6ファイルを追加し、空ステージングで構成確認済み。
+- **対象**: 配布ZIP白リスト・禁止リストの同梱設計のみ（DB・Docker volume・Java・Excel・バックアップ/復元本体は無変更）。
+- **app.version**: `v1.0.5`のまま（設計変更のみのため変更なし）。
+- **P3 Take2報告**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore_take2.md`
+- **次担当**: Dex (P4)。配布ZIP同梱設計の是正内容を最終レビューする。
 
 ## Cycle 28: 年度末Excelの金額整合性と印刷品質の抜本的改善（並行確認中）
 
@@ -16,19 +15,19 @@
 
 ## Current Cycle
 
-- Cycle 29 (Docker Backup & Restore) - Dex(P4) レビュー待ち
+- Cycle 29 (Docker Backup & Restore) Take2 - Dex(P4) 最終レビュー待ち
 - Cycle 28 (Excel Amount & Print) - Kazumax様 実機確認中
 
 ## 次の担当
 
-- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore.md` を読み、パスワード非露出・復元ガード・専用volume検証をレビューする。
+- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore_take2.md` を読み、配布ZIP同梱設計の是正内容を最終レビューする。
 
 ## 今回読むべきファイル
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
-4. `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore.md`
+4. `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore_take2.md`
 
 ## Stop Conditions
 

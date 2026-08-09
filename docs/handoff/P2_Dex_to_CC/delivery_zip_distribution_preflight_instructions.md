@@ -30,6 +30,9 @@ ZIPの最上位フォルダー名は `アイスホッケー書類ツール_v1.0`
 | `.env.example` | 同名 | `作業開始.bat` が `.env` 不在時にコピーする種。 |
 | `作業開始.bat` / `作業終了・保存.bat` | 同名 | 利用者の開始・安全な終了導線。 |
 | `batch-messages-start.txt` / `batch-messages-stop.txt` | 同名 | バッチの案内表示。 |
+| `データのバックアップ.bat` / `データを復元.bat` | 同名 | Cycle 29で追加したDBバックアップ・復元導線。 |
+| `batch-messages-backup.txt` / `batch-messages-restore.txt` | 同名 | 上記バッチの案内表示（CP932）。 |
+| `scripts/db-dump.sh` / `scripts/db-restore.sh` | 同名 | 上記バッチが実行時に`docker compose cp`でコンテナへ送る必須スクリプト。この2ファイルだけを`scripts/`から個別コピーする（`scripts/`フォルダーごとの同梱ではない）。 |
 | `mvnw` / `mvnw.cmd` / `.mvn/` | 同名 | Docker実行だけには不要だが、Maven Wrapperを残すという配布方針なら同梱可。 |
 | `配布説明/はじめに.txt` | 新規作成 | 初回起動の前提・手順・問い合わせ時に渡す情報を一枚にまとめる。 |
 | `配布説明/配布先PC_初回確認チェックリスト_v1.3_GoogleDocs取込用.docx` | プロジェクト直下の正本 | 配布先の確認用。正本はこれ1件だけに限定する。 |
@@ -45,7 +48,9 @@ ZIPの最上位フォルダー名は `アイスホッケー書類ツール_v1.0`
 - `docs/handoff/`、`docs/proposals/`、`manuals/`、`AGENTS.md`、`HELP.md`
 - `tmp/`、`tmp_cycle12_check/`、`test_unzip/`、`target/`、`logs/`
 - `*.log`、`app_run*`、`startup_test.log`、`nul`
-- `scripts/`、`generate_code.py`、`generate_mappers.py`、`予算システム起動.bat`
+- `scripts/`は丸ごと禁止（ただし`db-dump.sh`・`db-restore.sh`の2ファイルだけは上記白リストの個別例外としてコピーする。他の開発用script（`generate_code.py`、`generate_mappers.py`等）は同梱しない）
+- `generate_code.py`、`generate_mappers.py`、`予算システム起動.bat`
+- `backups/`、`*.sql`（バックアップの実ダンプファイル）
 - 旧版を含む、正本以外の `配布先PC_初回確認チェックリスト*.docx`
 
 `nul` はWindowsの予約名に見える既存ファイルであり、ZIP展開時の事故を避けるため明示的に除外する。
@@ -99,9 +104,11 @@ ZIPの最上位フォルダー名は `アイスホッケー書類ツール_v1.0`
 
 Cycle 29で追加した `データのバックアップ.bat`・`データを復元.bat`・`scripts/db-dump.sh`・`scripts/db-restore.sh`・`backups/`について、既存の白リスト・禁止リストへの影響を確認した。
 
-- `scripts/` は第3節の禁止リストに既に含まれており、`db-dump.sh`・`db-restore.sh`も自動的に除外対象（配布ZIPに含めない）。
-- `backups/` はそもそも第2節の白リストに存在しないため、配布ZIPには含まれない（`.gitignore`にも追加済み）。
-- `データのバックアップ.bat`・`データを復元.bat`は現時点では白リストに未追加。配布先PCへバックアップ機能を渡すかどうかはKazumax様の判断事項のため、今回のCycleでは白リストへの追加・ZIPの再作成は行わない（意図的なスコープ限定）。同梱する場合は、次回の配布ZIP作成時に第2節へ追加することを検討する。
+**Take2（P4差し戻し対応、最終）**: 第2節の白リストへ、バックアップ／復元バッチ2本・案内メッセージ2本・必須スクリプト2本（計6ファイル）を追加した。バッチは実行時に`scripts/db-dump.sh`・`scripts/db-restore.sh`を`docker compose cp`でコンテナへ送るため必須であり、バッチだけを同梱してもこの2ファイルがなければ機能しない（Dex P4指摘）。第3節の禁止リストは、`scripts/`丸ごと禁止を維持しつつ、この2ファイルだけを個別例外としてコピーする方式へ変更した（他の開発用scriptは引き続き同梱しない）。
+
+- `backups/`・`*.sql`（実ダンプファイル）は引き続き白リストに存在せず、禁止リストにも明記し、配布ZIPには含めない（`.gitignore`にも追加済み）。
+- `.env`・`.env.*`（`.env.example`以外）も引き続き第3節の禁止リストのまま。
+- 空ステージングでの構成確認結果は `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore_take2.md` を参照。実際の配布ZIP（`アイスホッケー書類ツール_v1.0_配布用.zip`）の再作成は、Cycle 28の人手Excel確認完了後に行う（今回はステージング構成確認のみ）。
 
 ## 9. P2 受入判定
 
