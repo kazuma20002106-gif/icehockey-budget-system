@@ -73,4 +73,4 @@ Take1・Take2（J7）・Take3の他の実装、Controller・Mapper・schema・te
 
 ## commit
 
-（コミットハッシュはこの後追記）
+- commit hash: `809c33e`
