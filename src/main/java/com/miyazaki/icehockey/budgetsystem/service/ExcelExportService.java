@@ -1132,11 +1132,10 @@ public class ExcelExportService {
         Long burden3 = incomeByType.containsKey(3) ? incomeByType.get(3).getBurdenCharge() : null;
         Long other3 = incomeByType.containsKey(3) ? incomeByType.get(3).getOtherIncome() : null;
 
-        long totalBurden = nzLong(burden1) + nzLong(burden2) + nzLong(burden3);
-        long totalOther = nzLong(other1) + nzLong(other2) + nzLong(other3);
-
-        writeSafeNumericIfPresent(workbook, SHEET_22_OVERVIEW, 7, 9, totalBurden);
-        writeSafeNumericIfPresent(workbook, SHEET_22_OVERVIEW, 8, 9, totalOther);
+        // P4差し戻し(Take2) NG-2対応: 3区分すべてNULLなら総括セルもNULL（空欄）のまま。
+        // 1区分でも非NULL（明示0を含む）があれば「入力済み」として合計値を書く。
+        writeNullableNumeric(workbook, SHEET_22_OVERVIEW, 7, 9, sumIfAnyPresent(burden1, burden2, burden3));
+        writeNullableNumeric(workbook, SHEET_22_OVERVIEW, 8, 9, sumIfAnyPresent(other1, other2, other3));
 
         writeNullableNumeric(workbook, SHEET_22, 7, 9, burden1);
         writeNullableNumeric(workbook, SHEET_22, 8, 9, other1);
@@ -1148,6 +1147,15 @@ public class ExcelExportService {
 
     private long nzLong(Long v) {
         return v == null ? 0L : v;
+    }
+
+    /**
+     * P4差し戻し(Take2) NG-2対応: 3区分のうち1つでも非NULL（明示0を含む）があれば合計値(nullを0扱いで加算)、
+     * 全区分がNULLならnullを返す（呼び出し元でclearCellされ、様式2-2総括セルも空欄になる）。
+     */
+    private Long sumIfAnyPresent(Long v1, Long v2, Long v3) {
+        if (v1 == null && v2 == null && v3 == null) return null;
+        return nzLong(v1) + nzLong(v2) + nzLong(v3);
     }
 
     private void writeSafeNumericIfPresent(Workbook workbook, String sheetName, int row, int col, long value) {

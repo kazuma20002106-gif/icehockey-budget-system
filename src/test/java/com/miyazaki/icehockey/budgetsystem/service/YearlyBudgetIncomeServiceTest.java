@@ -3,11 +3,9 @@ package com.miyazaki.icehockey.budgetsystem.service;
 import com.miyazaki.icehockey.budgetsystem.mapper.YearlyBudgetIncomeMapper;
 import com.miyazaki.icehockey.budgetsystem.model.YearlyBudgetIncome;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,49 +58,27 @@ class YearlyBudgetIncomeServiceTest {
         assertEquals(3, saved.size());
     }
 
+    /**
+     * P4差し戻し(Take2) NG-1対応: Mockito/ReflectionTestUtilsによるmapper差し替えをやめ、
+     * 実mapper・実DBに対して3件目だけを存在しないbudget_type_id(999)にして外部キー違反を起こす。
+     * budgetTypeId=1・2は実際にDBへ書き込まれた後で3件目が失敗するため、
+     * 「最初から書かれていないだけ」ではなく「書かれた後に本当にロールバックされた」ことを証明できる。
+     */
     @Test
     void saveAll_thirdRowFails_rollsBackFirstTwoRowsToo() {
         int year = 9002;
-        YearlyBudgetIncomeMapper failingMapper = Mockito.mock(YearlyBudgetIncomeMapper.class);
-        Mockito.doAnswer(invocation -> {
-            YearlyBudgetIncome arg = invocation.getArgument(0);
-            if (arg.getBudgetTypeId() == 3) {
-                throw new DataIntegrityViolationException("simulated failure for budgetTypeId=3");
-            }
-            return null;
-        }).when(failingMapper).upsert(Mockito.any(YearlyBudgetIncome.class));
+        YearlyBudgetIncome t1 = income(year, 1, 1000L, 0L);
+        YearlyBudgetIncome t2 = income(year, 2, 2000L, 0L);
+        YearlyBudgetIncome t3 = income(year, 999, 3000L, 0L); // 存在しないbudget_type_id -> FK違反
 
-        ReflectionTestUtils.setField(yearlyBudgetIncomeService, "yearlyBudgetIncomeMapper", failingMapper);
-        try {
-            YearlyBudgetIncome t1 = income(year, 1, 1000L, 0L);
-            YearlyBudgetIncome t2 = income(year, 2, 2000L, 0L);
-            YearlyBudgetIncome t3 = income(year, 3, 3000L, 0L);
+        assertThrows(DataIntegrityViolationException.class, () ->
+                runInNewTransactionExpectingRollback(() ->
+                        yearlyBudgetIncomeService.saveAll(Arrays.asList(t1, t2, t3))));
 
-            assertThrows(DataIntegrityViolationException.class, () ->
-                    runInNewTransactionExpectingRollback(() ->
-                            yearlyBudgetIncomeService.saveAll(Arrays.asList(t1, t2, t3))));
-        } finally {
-            ReflectionTestUtils.setField(yearlyBudgetIncomeService, "yearlyBudgetIncomeMapper", yearlyBudgetIncomeMapper);
-        }
-
-        try {
-            long count = runInNewTransaction(() -> (long) yearlyBudgetIncomeMapper.findByFiscalYear(year).size());
-            assertEquals(0, count,
-                    "budgetTypeId=3の保存が失敗した場合、先に成功していたはずのbudgetTypeId=1・2の行も" +
-                            "ロールバックされ、1件も残らないはず");
-        } finally {
-            runInNewTransaction(() -> {
-                // 万一ロールバックに失敗して行が残った場合の安全網クリーンアップ
-                for (YearlyBudgetIncome row : yearlyBudgetIncomeMapper.findByFiscalYear(year)) {
-                    // 直接DELETEするmapperメソッドはないため、テスト専用に許容される範囲でjdbcを使わず
-                    // 上書き（0円）だけ行い、実データへの影響がないことを優先する。
-                    row.setBurdenCharge(0L);
-                    row.setOtherIncome(0L);
-                    yearlyBudgetIncomeMapper.upsert(row);
-                }
-                return null;
-            });
-        }
+        long count = runInNewTransaction(() -> (long) yearlyBudgetIncomeMapper.findByFiscalYear(year).size());
+        assertEquals(0, count,
+                "budgetTypeId=999(存在しない区分)の保存が失敗した場合、先に実際にDBへ書き込まれていた" +
+                        "budgetTypeId=1・2の行も含めて全件ロールバックされ、1件も残らないはず");
     }
 
     private YearlyBudgetIncome income(int year, int budgetTypeId, Long burden, Long other) {
