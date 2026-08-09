@@ -77,3 +77,7 @@ LocalDate receiptDate = project.getEventDate();
 - 日付未入力で既存活動の保存処理へ進める → `IllegalArgumentException`で防止（`project.getEventDate()==null`ガード追加済み。HTML側`required`と二重防御）。
 - 新規追加行のhidden日付が空欄のままになる → `addRow()`直後の`initExpenseRowDate()`で防止（確認1で確認）。
 - `expenseDate`/`receiptDate`以外の金額・交通手段・印刷状態の変更 → なし（差分は日付関連の3ファイルのみ）。
+
+## commit
+
+- commit hash: `0d45d37`
