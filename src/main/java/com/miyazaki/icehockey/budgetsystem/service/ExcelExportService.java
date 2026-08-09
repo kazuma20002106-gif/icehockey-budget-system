@@ -851,6 +851,7 @@ public class ExcelExportService {
         if (sheet21 != null) populateForm21(sheet21, year, submissionInfo, preview.getForm21());
 
         Map<String, CostTotals> byTypeCategory = populateAnnual221(workbook, allProjects, preview, year);
+        populateBudgetAllocationIncome(workbook, year);
 
         Sheet sheet23 = workbook.getSheet(SHEET_23);
         if (sheet23 != null) populateForm23(sheet23, year, byTypeCategory, preview.getForm23());
@@ -1092,6 +1093,35 @@ public class ExcelExportService {
      * 戻り値は "budgetTypeId_targetCategory" をキーとした種別別集計。2-2-1の内訳欄と様式2-3の
      * 両方が同じ集計結果を参照できるよう、ここで一度だけ計算する（Cycle 12B: 集計の二重化を避ける）。
      */
+    /**
+     * Cycle 28 Take2: 4.1確定仕様。
+     * 様式2-2 J7 = 当該年度の全budget_allocations.allocated_amountの合計。
+     * 各様式2-2-1 J7 = 対応する補助金区分だけのallocated_amount合計。
+     * 未登録の補助金区分は0（テンプレート原本の残存値2,625,000/1,871,541/0/605,000は必ず上書きする）。
+     */
+    private void populateBudgetAllocationIncome(Workbook workbook, int fiscalYear) {
+        List<BudgetAllocation> allocations = budgetAllocationMapper.findByFiscalYear(fiscalYear);
+        long total = 0, training = 0, top = 0, furusato = 0;
+        for (BudgetAllocation a : allocations) {
+            long amount = a.getAllocatedAmount() == null ? 0L : a.getAllocatedAmount();
+            total += amount;
+            Integer bt = a.getBudgetTypeId();
+            if (bt == null) continue;
+            if (bt == 1) training += amount;
+            else if (bt == 2) top += amount;
+            else if (bt == 3) furusato += amount;
+        }
+        writeSafeNumericIfPresent(workbook, SHEET_22_OVERVIEW, 6, 9, total);
+        writeSafeNumericIfPresent(workbook, SHEET_22, 6, 9, training);
+        writeSafeNumericIfPresent(workbook, SHEET_22_1_TOP, 6, 9, top);
+        writeSafeNumericIfPresent(workbook, SHEET_22_1_FURUSATO, 6, 9, furusato);
+    }
+
+    private void writeSafeNumericIfPresent(Workbook workbook, String sheetName, int row, int col, long value) {
+        Sheet sheet = workbook.getSheet(sheetName);
+        if (sheet != null) writeSafeNumeric(sheet, row, col, value);
+    }
+
     private Map<String, CostTotals> populateAnnual221(Workbook workbook, List<Project> allProjects, AnnualPreviewData preview, int fiscalYear) {
         int rYear = getReiwaYear(fiscalYear);
         writeSafeNumeric(workbook.getSheet(SHEET_22), 1, 7, rYear); // 選手強化費: H2 (0-indexed r=1, c=7)
@@ -1306,7 +1336,9 @@ public class ExcelExportService {
 
     /**
      * 様式2-3の下部「補助額変更後」表に、内示額(K列)と決算額(T列)・総額(AC列)を書き込む。
-     * 上部の「変更理由・移動額」欄はKazumax合意により自動計算しない（触らない）。
+     * 上部の「変更理由・移動額」欄は自動計算しない（触らない）が、原本に残っている具体的な
+     * 残存実データ（B17:AO18、Cycle 28 Take2でP2指示に基づき実測確定）だけは明示的にクリアする。
+     * 「例）」で始まる例示行（B13/B21）は原本の記入案内そのものであり、残存データではないため触らない。
      * トップチームは原本に非例示行がないため、今回は書き込み対象外。
      */
     private void populateForm23(Sheet sheet, int fiscalYear, Map<String, CostTotals> byTypeCategory, Form23Preview previewOut) {
@@ -1317,7 +1349,19 @@ public class ExcelExportService {
             allocatedByKey.put(a.getBudgetTypeId() + "_" + a.getTargetCategory(), amount);
         }
 
-        // 様式2-3 下部自動書込セクションの事前クリア（上部1〜23行は不可侵エリアとして完全保護）
+        // Cycle 28 Take2: 上部（1〜23行）のうち、実測で確認した残存実データ8セルのみクリアする。
+        // B17(種別/補助金名), K17(内示額), T17(移動額), AC17(移動先), AM17/AO17/AM18/AO18(内訳補助セル)。
+        // AM19/AO19の合計・差引式、罫線、書式、他の全セル（例示行含む）は一切変更しない。
+        clearCell(sheet, 16, 1);   // B17
+        clearCell(sheet, 16, 10);  // K17
+        clearCell(sheet, 16, 19);  // T17
+        clearCell(sheet, 16, 28);  // AC17
+        clearCell(sheet, 16, 38);  // AM17
+        clearCell(sheet, 16, 40);  // AO17
+        clearCell(sheet, 17, 38);  // AM18
+        clearCell(sheet, 17, 40);  // AO18
+
+        // 様式2-3 下部自動書込セクションの事前クリア（上部1〜23行のうち上記8セル以外は不可侵エリアとして保護）
         for (int r = FORM23_TRAINING_ROW_START - 1; r <= FORM23_TRAINING_ROW_END - 1; r++) {
             clearCell(sheet, r, 10); // K列: 内示額
             clearCell(sheet, r, 19); // T列: 決算額
