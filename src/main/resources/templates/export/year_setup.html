@@ -11,6 +11,15 @@
     <div th:if="${error == 'no_data'}" class="alert alert-warning">
         選択した年度・条件に該当する事業がないため、プレビュー・出力できません。条件を確認してください。
     </div>
+    <div th:if="${error == 'form25_capacity'}" class="alert alert-warning">
+        様式2-5は1枚に28名までです。参加者を分けて登録してから出力してください。
+    </div>
+    <div th:if="${error == 'form26_capacity'}" class="alert alert-warning">
+        様式2-6は費用がある参加者を1枚に10名まで記載できます。活動を分けて登録してから出力してください。
+    </div>
+    <div th:if="${error == 'form_capacity'}" class="alert alert-warning">
+        様式2-5は1枚に28名まで、様式2-6は費用がある参加者を1枚に10名までです。参加者や活動を分けて登録してから出力してください。
+    </div>
 
     <form method="post" action="/export/year/preview">
         <div class="card shadow-sm mb-3">

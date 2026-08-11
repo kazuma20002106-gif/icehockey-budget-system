@@ -223,6 +223,12 @@
             <form th:action="@{/export/download}" method="post" class="d-inline">
                 <input type="hidden" name="exportType" th:value="${exportType}" />
                 <input type="hidden" name="projectIds" th:each="id : ${projectIds}" th:value="${id}" />
+                <input type="hidden" name="year" th:if="${backYear != null}" th:value="${backYear}" />
+                <input type="hidden" name="budgetTypeId" th:if="${backBudgetTypeId != null}" th:value="${backBudgetTypeId}" />
+                <input type="hidden" name="month" th:if="${backMonth != null}" th:value="${backMonth}" />
+                <input type="hidden" name="targetCategory" th:if="${backTargetCategory != null}" th:value="${backTargetCategory}" />
+                <input type="hidden" name="projectName" th:if="${backProjectName != null}" th:value="${backProjectName}" />
+                <input type="hidden" name="printedStatus" th:if="${backPrintedStatus != null}" th:value="${backPrintedStatus}" />
                 <button type="submit" class="btn btn-lg btn-primary shadow-sm px-5 py-3">
                     <i class="bi bi-file-earmark-excel-fill me-2"></i>この内容でExcelをダウンロード
                 </button>

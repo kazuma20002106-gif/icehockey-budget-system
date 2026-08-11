@@ -212,11 +212,32 @@ public class ExportController {
     @PostMapping("/download")
     public void download(@RequestParam("exportType") String exportType,
                          @RequestParam(value = "projectIds", required = false) List<Integer> projectIds,
+                         @RequestParam(value = "year", required = false) Integer year,
+                         @RequestParam(value = "budgetTypeId", required = false) Integer budgetTypeId,
+                         @RequestParam(value = "month", required = false) Integer month,
+                         @RequestParam(value = "targetCategory", required = false) String targetCategory,
+                         @RequestParam(value = "projectName", required = false) String projectName,
+                         @RequestParam(value = "printedStatus", required = false) String printedStatus,
                          HttpServletResponse response) throws Exception {
-        
+
         if (projectIds == null || projectIds.isEmpty()) {
             response.sendRedirect("/export?error=no_selection");
             return;
+        }
+
+        // exportType が 2-5/2-6/all(既定・その他) のときだけ、出力streamを開く前に人数上限を検査する
+        boolean isForm25 = "2-5".equals(exportType);
+        boolean isForm26 = "2-6".equals(exportType);
+        boolean isAllForms = !("2-2".equals(exportType) || "2-4".equals(exportType) || isForm25 || isForm26);
+        boolean need25 = isForm25 || isAllForms;
+        boolean need26 = isForm26 || isAllForms;
+        if (need25 || need26) {
+            try {
+                excelExportService.preflightCapacity(projectIds, need25, need26);
+            } catch (ExcelExportService.ExcelCapacityExceededException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, e.getCode()));
+                return;
+            }
         }
 
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -305,6 +326,14 @@ public class ExportController {
         }
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
 
+        try {
+            excelExportService.preflightCapacity(ids, true, true);
+        } catch (ExcelExportService.ExcelCapacityExceededException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    e.getCode());
+        }
+
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
                 submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
         ExcelExportService.AnnualPreviewData preview = excelExportService.buildAnnualPreview(year, ids, info);
@@ -351,6 +380,15 @@ public class ExportController {
         }
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
 
+        try {
+            excelExportService.preflightCapacity(ids, true, true);
+        } catch (ExcelExportService.ExcelCapacityExceededException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    e.getCode()));
+            return;
+        }
+
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
                 submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
 
@@ -368,6 +406,19 @@ public class ExportController {
     private String noDataRedirectUrl(int year, Integer budgetTypeId, Integer month, String targetCategory, String projectName,
             int submitYear, int submitMonth, int submitDay,
             String organizationNamePart1, String organizationNamePart2, String representativeTitleAndName) {
+        return setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+                submitYear, submitMonth, submitDay,
+                organizationNamePart1, organizationNamePart2, representativeTitleAndName, "no_data");
+    }
+
+    /**
+     * Cycle 32: 様式2-5/2-6の人数上限超過時など、対象事業0件時と同じ入力済み条件保持で
+     * /export/year/setup へ戻すための汎用版。errorCodeだけを差し替える。
+     */
+    private String setupRedirectUrl(int year, Integer budgetTypeId, Integer month, String targetCategory, String projectName,
+            int submitYear, int submitMonth, int submitDay,
+            String organizationNamePart1, String organizationNamePart2, String representativeTitleAndName,
+            String errorCode) {
         return org.springframework.web.util.UriComponentsBuilder.fromPath("/export/year/setup")
                 .queryParam("year", year)
                 .queryParamIfPresent("budgetTypeId", java.util.Optional.ofNullable(budgetTypeId))
@@ -380,7 +431,7 @@ public class ExportController {
                 .queryParam("organizationNamePart1", organizationNamePart1)
                 .queryParam("organizationNamePart2", organizationNamePart2)
                 .queryParam("representativeTitleAndName", representativeTitleAndName)
-                .queryParam("error", "no_data")
+                .queryParam("error", errorCode)
                 .encode(java.nio.charset.StandardCharsets.UTF_8)
                 .build()
                 .toUriString();

@@ -28,6 +28,15 @@
     <div th:if="${error == 'save_integrity_violation'}" class="alert alert-danger">
         保存時にデータの整合性チェックで問題が見つかったため、保存を中止しました（変更は反映されていません）。データを確認してから、もう一度お試しください。
     </div>
+    <div th:if="${error == 'form25_capacity'}" class="alert alert-warning">
+        様式2-5は1枚に28名までです。参加者を分けて登録してから出力してください。
+    </div>
+    <div th:if="${error == 'form26_capacity'}" class="alert alert-warning">
+        様式2-6は費用がある参加者を1枚に10名まで記載できます。活動を分けて登録してから出力してください。
+    </div>
+    <div th:if="${error == 'form_capacity'}" class="alert alert-warning">
+        様式2-5は1枚に28名まで、様式2-6は費用がある参加者を1枚に10名までです。参加者や活動を分けて登録してから出力してください。
+    </div>
 
     <!-- 絞り込み -->
     <form method="get" action="/activity" class="card border-0 shadow-sm p-2 mb-3">

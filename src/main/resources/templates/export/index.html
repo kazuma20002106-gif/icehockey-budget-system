@@ -20,6 +20,15 @@
         <div th:if="${error == 'invalid_selection'}" class="alert alert-danger">
             選択された対象に無効なデータが含まれていたため、印刷状態の更新を中止しました（変更は反映されていません）。画面を再読込してからもう一度お試しください。
         </div>
+        <div th:if="${error == 'form25_capacity'}" class="alert alert-warning">
+            様式2-5は1枚に28名までです。参加者を分けて登録してから出力してください。
+        </div>
+        <div th:if="${error == 'form26_capacity'}" class="alert alert-warning">
+            様式2-6は費用がある参加者を1枚に10名まで記載できます。活動を分けて登録してから出力してください。
+        </div>
+        <div th:if="${error == 'form_capacity'}" class="alert alert-warning">
+            様式2-5は1枚に28名まで、様式2-6は費用がある参加者を1枚に10名までです。参加者や活動を分けて登録してから出力してください。
+        </div>
 
         <!-- 年度末公式決算ファイル一括出力（最重要・最上部） -->
         <div class="card border-success shadow-sm mb-3">

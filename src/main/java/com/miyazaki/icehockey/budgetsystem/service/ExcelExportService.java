@@ -134,12 +134,14 @@ public class ExcelExportService {
                 String btLabel = budgetTypeLabel(p != null ? p.getBudgetTypeId() : null);
                 String cat = (p != null && p.getTargetCategory() != null) ? p.getTargetCategory() : "";
                 Sheet newSheet = workbook.cloneSheet(templateIndex);
+                applyPrintSettings(newSheet, PrintForm.FORM_24);
                 String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(1));
                 workbook.setSheetName(workbook.getSheetIndex(newSheet), uniqueName(workbook, nm));
                 populate24Side(newSheet, id, 0);
                 pruneTemplateEllipses24Side(newSheet, 0, p);
                 clearSide24(newSheet, 17);
                 pruneTemplateEllipses24Side(newSheet, 17, null);
+                pruneStrayEllipses24(newSheet);
             } else {
                 // ソート・グループ化を buildCombinedWorkbook と同じルールで適用
                 List<Project> sorted24 = new ArrayList<>();
@@ -167,6 +169,7 @@ public class ExcelExportService {
                         Project left = gList.get(i);
                         Project right = (i + 1 < gList.size()) ? gList.get(i + 1) : null;
                         Sheet newSheet = workbook.cloneSheet(templateIndex);
+                        applyPrintSettings(newSheet, PrintForm.FORM_24);
                         String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(sheetNum));
                         workbook.setSheetName(workbook.getSheetIndex(newSheet), uniqueName(workbook, nm));
                         populate24Side(newSheet, left.getId(), 0);
@@ -178,6 +181,7 @@ public class ExcelExportService {
                             clearSide24(newSheet, 17);
                             pruneTemplateEllipses24Side(newSheet, 17, null);
                         }
+                        pruneStrayEllipses24(newSheet);
                     }
                 }
             }
@@ -254,9 +258,6 @@ public class ExcelExportService {
 
         int accNights = (project.getAccommodationNights() != null && project.getAccommodationNights() > 0)
                 ? project.getAccommodationNights() : (accommodationSum > 0 ? 1 : 0);
-        // 宿泊費単価を保存済み費用から逆算（accommodatedCount > 0 かつ泊数 > 0 の場合）
-        int accRate = (accommodatedCount > 0 && accNights > 0)
-                ? accommodationSum / accommodatedCount / accNights : 0;
 
         writeSafeNumeric(sheet, 20, 3 + colOffset, transportSum);
         writeSafeNumeric(sheet, 21, 3 + colOffset, accommodationSum);
@@ -280,10 +281,19 @@ public class ExcelExportService {
         writeSafeNumeric(sheet, 22, rateCol,  travelMiscCostVal);
         writeSafeNumeric(sheet, 22, countCol, coachCount + playerCount);
         writeSafeNumeric(sheet, 22, daysCol,  travelMiscDaysVal);
-        // 宿泊費の計算内訳
-        writeSafeNumeric(sheet, 21, rateCol,  accRate);
-        writeSafeNumeric(sheet, 21, countCol, accommodatedCount);
-        writeSafeNumeric(sheet, 21, daysCol,  accNights);
+        // 宿泊費の計算内訳: 人数×泊数が0、または宿泊費合計が人数×泊数で割り切れない場合は
+        // 単価・人数・泊数の3セルを空欄にする（宿泊費合計セル自体は上のwriteSafeNumericで正しい値のまま）。
+        // 丸め・四捨五入・端数補正は行わない（Dex P2指示）。
+        int accDenom = accommodatedCount * accNights;
+        if (accDenom > 0 && accommodationSum % accDenom == 0) {
+            writeSafeNumeric(sheet, 21, rateCol,  accommodationSum / accDenom);
+            writeSafeNumeric(sheet, 21, countCol, accommodatedCount);
+            writeSafeNumeric(sheet, 21, daysCol,  accNights);
+        } else {
+            clearCell(sheet, 21, rateCol);
+            clearCell(sheet, 21, countCol);
+            clearCell(sheet, 21, daysCol);
+        }
 
         // 合計金額の強制上書き (R34C4 or R34C21, 0-based row=33)
         int total = transportSum + accommodationSum + travelMiscTotal
@@ -304,7 +314,8 @@ public class ExcelExportService {
     }
 
     public void exportForm25(List<Integer> projectIds, OutputStream outputStream) throws Exception {
-        exportMultiSheet("2-5", SHEET_25, projectIds, outputStream,
+        preflightCapacity(projectIds, true, false);
+        exportMultiSheet("2-5", SHEET_25, projectIds, outputStream, PrintForm.FORM_25,
                 (sheet, project, summary, participants) -> populate25(sheet, project, participants));
     }
 
@@ -387,7 +398,8 @@ public class ExcelExportService {
     }
 
     public void exportForm26(List<Integer> projectIds, OutputStream outputStream) throws Exception {
-        exportMultiSheet("2-6", SHEET_26, projectIds, outputStream,
+        preflightCapacity(projectIds, false, true);
+        exportMultiSheet("2-6", SHEET_26, projectIds, outputStream, PrintForm.FORM_26,
                 (sheet, project, summary, participants) -> populate26(sheet, project, participants));
     }
 
@@ -402,13 +414,10 @@ public class ExcelExportService {
         String title = budgetTypeLabel(project.getBudgetTypeId()) + "　　領収書１";
         writeSafe(sheet, 1, 15, title);
 
-        // 2-6 は交通費か宿泊費か雑費が1円以上の人のみ
+        // 2-6 は交通費か宿泊費か雑費が1円以上の人のみ（preflightCapacityのhasAnyCostと同一基準）
         List<ProjectParticipant> validParticipants = new ArrayList<>();
         for (ProjectParticipant p : allParticipants) {
-            int tCost = (p.getExpense() != null) ? nz(p.getExpense().getTransportCost()) : 0;
-            int aCost = (p.getExpense() != null) ? nz(p.getExpense().getAccommodationCost()) : 0;
-            int mCost = (p.getExpense() != null) ? nz(p.getExpense().getMiscellaneousCost()) : 0;
-            if (tCost + aCost + mCost > 0) {
+            if (hasAnyCost(p)) {
                 validParticipants.add(p);
             }
         }
@@ -657,6 +666,144 @@ public class ExcelExportService {
         return (n >= 1 && n <= circles.length) ? circles[n - 1] : "(" + n + ")";
     }
 
+    // ===== Cycle 32: 印刷設定の共通復元 =====
+
+    /** 2-4/2-5/2-6のうちどの様式向けの印刷設定を復元するかを表す */
+    private enum PrintForm { FORM_24, FORM_25, FORM_26 }
+
+    /**
+     * Workbook.cloneSheet() 後の生成シートには印刷範囲（_xlnm.Print_Area定義名）が
+     * 新シートへ引き継がれないため、clone直後・値や図形を操作する前に必ず呼び、
+     * 印刷範囲・用紙(A4)・向き(縦)・倍率・fitToPageを明示的に復元する。原本参照・変更は行わない。
+     */
+    private void applyPrintSettings(Sheet sheet, PrintForm form) {
+        Workbook wb = sheet.getWorkbook();
+        int sheetIndex = wb.getSheetIndex(sheet);
+        org.apache.poi.ss.usermodel.PrintSetup printSetup = sheet.getPrintSetup();
+        printSetup.setPaperSize(org.apache.poi.ss.usermodel.PrintSetup.A4_PAPERSIZE);
+        printSetup.setLandscape(false);
+        sheet.setFitToPage(false);
+        switch (form) {
+            case FORM_24:
+                wb.setPrintArea(sheetIndex, "A1:AK47");
+                printSetup.setScale((short) 84);
+                break;
+            case FORM_25:
+                wb.setPrintArea(sheetIndex, "A1:J40");
+                // 倍率は原本どおり指定しない（Dex P2指示）
+                break;
+            case FORM_26:
+                wb.setPrintArea(sheetIndex, "A1:AR53");
+                printSetup.setScale((short) 89);
+                break;
+        }
+    }
+
+    // ===== Cycle 32: 様式2-4テンプレート外側の未使用楕円削除 =====
+
+    /**
+     * 様式2-4テンプレートの印刷範囲(A1:AK47)の外側、AL〜AN列(0-based col 37-39)・
+     * Excel 11〜18行(0-based row 10-17)に残る、活動名・対象区分の選択には使われていない
+     * 未使用の楕円図形だけを削除する。既存のpruneTemplateEllipses24Side（印刷範囲内の
+     * 選択丸ロジック、colOffset+4〜17／21〜34が対象）とは対象範囲・目的が異なる別関数。
+     * 現行原本では8個の削除を想定し、想定を超えて削除される場合は誤爆防止のため出力を止める。
+     */
+    private void pruneStrayEllipses24(Sheet sheet) {
+        if (!(sheet instanceof org.apache.poi.xssf.usermodel.XSSFSheet)) return;
+        org.apache.poi.xssf.usermodel.XSSFSheet xssfSheet = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
+        org.apache.poi.xssf.usermodel.XSSFDrawing drawing = xssfSheet.getDrawingPatriarch();
+        if (drawing == null) return;
+
+        org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTDrawing ctd = drawing.getCTDrawing();
+        int removed = 0;
+        for (int i = ctd.sizeOfTwoCellAnchorArray() - 1; i >= 0; i--) {
+            org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTTwoCellAnchor anchor =
+                    ctd.getTwoCellAnchorArray(i);
+            int col1 = anchor.getFrom().getCol();
+            int row1 = anchor.getFrom().getRow();
+            if (col1 < 37 || col1 > 39) continue;
+            if (row1 < 10 || row1 > 17) continue;
+            if (!isEllipseAnchor(anchor)) continue;
+            ctd.removeTwoCellAnchor(i);
+            removed++;
+        }
+        if (removed > 8) {
+            throw new IllegalStateException("様式2-4テンプレートの想定外図形削除数: " + removed);
+        }
+    }
+
+    private boolean isEllipseAnchor(org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTTwoCellAnchor anchor) {
+        if (!anchor.isSetSp()) return false;
+        org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTShape sp = anchor.getSp();
+        if (sp == null || sp.getSpPr() == null) return false;
+        org.openxmlformats.schemas.drawingml.x2006.main.CTShapeProperties spPr = sp.getSpPr();
+        if (!spPr.isSetPrstGeom()) return false;
+        org.openxmlformats.schemas.drawingml.x2006.main.CTPresetGeometry2D prstGeom = spPr.getPrstGeom();
+        return prstGeom.getPrst() != null
+                && prstGeom.getPrst().intValue() == org.openxmlformats.schemas.drawingml.x2006.main.STShapeType.INT_ELLIPSE;
+    }
+
+    // ===== Cycle 32: 様式2-5/2-6の人数上限を出力前に安全停止する read-only preflight =====
+
+    private static final int FORM25_MAX_PARTICIPANTS = 28;
+    private static final int FORM26_MAX_COST_PARTICIPANTS = 10;
+
+    /** 出力を始める前に安全停止するための固定エラーコード付き例外。活動名・参加者名は含めない。 */
+    public static class ExcelCapacityExceededException extends RuntimeException {
+        private final String code;
+        public ExcelCapacityExceededException(String code) {
+            super(code);
+            this.code = code;
+        }
+        public String getCode() { return code; }
+    }
+
+    /**
+     * 様式2-5(全参加者28名以下)・様式2-6(交通費・宿泊費・個人雑費の合計が1円以上ある参加者10名以下)の
+     * 人数上限を、実際の出力ストリームへ書き込む前に検査する。DB更新・テンプレート更新は行わない。
+     * 検査対象のいずれか1件でも超過があれば直ちに例外を投げ、それ以降の事業・処理は行わない。
+     * Controllerからの事前検査だけでなく、本メソッド呼び出し元のservice内部でも同じ基準を使うことで、
+     * 検査と実際の出力とで数え方がずれることを防ぐ（populate26と同じhasAnyCost基準を共有）。
+     */
+    public void preflightCapacity(List<Integer> projectIds, boolean checkForm25, boolean checkForm26) {
+        if (projectIds == null) return;
+        if (checkForm25) {
+            for (int id : projectIds) {
+                int count = participantMapper.findByProjectId(id).size();
+                if (count > FORM25_MAX_PARTICIPANTS) {
+                    throw new ExcelCapacityExceededException(checkForm26 ? "form_capacity" : "form25_capacity");
+                }
+            }
+        }
+        if (checkForm26) {
+            for (int id : projectIds) {
+                int count = countForm26EligibleParticipants(id);
+                if (count > FORM26_MAX_COST_PARTICIPANTS) {
+                    throw new ExcelCapacityExceededException(checkForm25 ? "form_capacity" : "form26_capacity");
+                }
+            }
+        }
+    }
+
+    /** populate26のvalidParticipants判定と同じ基準（hasAnyCost）を検査でも共有する */
+    private int countForm26EligibleParticipants(int projectId) {
+        List<ProjectParticipant> participants = getLoadedParticipants(projectId);
+        int count = 0;
+        for (ProjectParticipant p : participants) {
+            if (hasAnyCost(p)) count++;
+        }
+        return count;
+    }
+
+    /** 交通費・宿泊費・個人雑費の合計が1円以上あるか（個人雑費のみの参加者も対象に含む） */
+    private boolean hasAnyCost(ProjectParticipant p) {
+        if (p.getExpense() == null) return false;
+        int t = nz(p.getExpense().getTransportCost());
+        int a = nz(p.getExpense().getAccommodationCost());
+        int m = nz(p.getExpense().getMiscellaneousCost());
+        return (t + a + m) > 0;
+    }
+
     // ===== テンプレートシート名 =====
     private static final String SHEET_24 = "様式２－４①②事業実施・実績報告書（選手強化費）";
     private static final String SHEET_25 = "様式２－５①事業別参加者名簿（選手強化）";
@@ -699,6 +846,10 @@ public class ExcelExportService {
                 .thenComparing((Project p) -> p.getEventDate() == null ? LocalDate.of(9999, 12, 31) : p.getEventDate())
                 .thenComparingInt((Project p) -> p.getId() == null ? Integer.MAX_VALUE : p.getId()));
 
+            List<Integer> preflightIds = new ArrayList<>();
+            for (Project p : allProjects) preflightIds.add(p.getId());
+            preflightCapacity(preflightIds, idx25 != -1, idx26 != -1);
+
             if (includeSummary22) {
                 List<Integer> sortedIds = new ArrayList<>();
                 for (Project p : allProjects) sortedIds.add(p.getId());
@@ -723,6 +874,7 @@ public class ExcelExportService {
                         Project left = gList.get(i);
                         Project right = (i + 1 < gList.size()) ? gList.get(i + 1) : null;
                         Sheet s = workbook.cloneSheet(idx24);
+                        applyPrintSettings(s, PrintForm.FORM_24);
                         String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(sheetNum));
                         workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
                         populate24Side(s, left.getId(), 0);
@@ -734,6 +886,7 @@ public class ExcelExportService {
                             clearSide24(s, 17);
                             pruneTemplateEllipses24Side(s, 17, null);
                         }
+                        pruneStrayEllipses24(s);
                     }
                 }
             }
@@ -749,6 +902,7 @@ public class ExcelExportService {
                     String cat = project.getTargetCategory() == null ? "" : project.getTargetCategory();
                     List<ProjectParticipant> participants = getLoadedParticipants(project.getId());
                     Sheet s = workbook.cloneSheet(idx25);
+                    applyPrintSettings(s, PrintForm.FORM_25);
                     String nm = sanitizeSheetName("2-5_" + btLabel + "_" + cat + "_" + circledNumber(num));
                     workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
                     populate25(s, project, participants);
@@ -766,6 +920,7 @@ public class ExcelExportService {
                     String cat = project.getTargetCategory() == null ? "" : project.getTargetCategory();
                     List<ProjectParticipant> participants = getLoadedParticipants(project.getId());
                     Sheet s = workbook.cloneSheet(idx26);
+                    applyPrintSettings(s, PrintForm.FORM_26);
                     String nm = sanitizeSheetName("2-6_" + btLabel + "_" + cat + "_" + circledNumber(num));
                     workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
                     populate26(s, project, participants);
@@ -862,6 +1017,9 @@ public class ExcelExportService {
         int idx24 = workbook.getSheetIndex(SHEET_24);
         int idx25 = workbook.getSheetIndex(SHEET_25);
         int idx26 = workbook.getSheetIndex(SHEET_26);
+        List<Integer> preflightIds = new ArrayList<>();
+        for (Project p : allProjects) preflightIds.add(p.getId());
+        preflightCapacity(preflightIds, idx25 != -1, idx26 != -1);
         generateActivityFormSheets(workbook, allProjects, idx24, idx25, idx26);
 
         for (int i = workbook.getNumberOfSheets() - 1; i >= 0; i--) {
@@ -1532,6 +1690,7 @@ public class ExcelExportService {
                     Project left = gList.get(i);
                     Project right = (i + 1 < gList.size()) ? gList.get(i + 1) : null;
                     Sheet s = workbook.cloneSheet(idx24);
+                    applyPrintSettings(s, PrintForm.FORM_24);
                     String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(sheetNum));
                     workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
                     populate24Side(s, left.getId(), 0);
@@ -1543,6 +1702,7 @@ public class ExcelExportService {
                         clearSide24(s, 17);
                         pruneTemplateEllipses24Side(s, 17, null);
                     }
+                    pruneStrayEllipses24(s);
                 }
             }
         }
@@ -1557,6 +1717,7 @@ public class ExcelExportService {
                 String cat = project.getTargetCategory() == null ? "" : project.getTargetCategory();
                 List<ProjectParticipant> participants = getLoadedParticipants(project.getId());
                 Sheet s = workbook.cloneSheet(idx25);
+                applyPrintSettings(s, PrintForm.FORM_25);
                 String nm = sanitizeSheetName("2-5_" + btLabel + "_" + cat + "_" + circledNumber(num));
                 workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
                 populate25(s, project, participants);
@@ -1573,6 +1734,7 @@ public class ExcelExportService {
                 String cat = project.getTargetCategory() == null ? "" : project.getTargetCategory();
                 List<ProjectParticipant> participants = getLoadedParticipants(project.getId());
                 Sheet s = workbook.cloneSheet(idx26);
+                applyPrintSettings(s, PrintForm.FORM_26);
                 String nm = sanitizeSheetName("2-6_" + btLabel + "_" + cat + "_" + circledNumber(num));
                 workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
                 populate26(s, project, participants);
@@ -1641,7 +1803,7 @@ public class ExcelExportService {
         }
     }
 
-    private void exportMultiSheet(String prefix, String templateName, List<Integer> projectIds, OutputStream outputStream, SheetPopulator populator) throws Exception {
+    private void exportMultiSheet(String prefix, String templateName, List<Integer> projectIds, OutputStream outputStream, PrintForm printForm, SheetPopulator populator) throws Exception {
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -1673,6 +1835,7 @@ public class ExcelExportService {
                 List<ProjectParticipant> participants = getLoadedParticipants(project.getId());
 
                 Sheet newSheet = workbook.cloneSheet(templateIndex);
+                applyPrintSettings(newSheet, printForm);
                 String nm = sanitizeSheetName(prefix + "_" + btLabel + "_" + cat + "_" + circledNumber(num));
                 workbook.setSheetName(workbook.getSheetIndex(newSheet), uniqueName(workbook, nm));
 

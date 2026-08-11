@@ -279,6 +279,18 @@ public class ActivityController {
                           @RequestParam(value = "form", defaultValue = "all") String form,
                           HttpServletResponse response) throws Exception {
         List<Integer> ids = Collections.singletonList(id);
+
+        boolean need25 = "2-5".equals(form) || "all".equals(form);
+        boolean need26 = "2-6".equals(form) || "all".equals(form);
+        if (need25 || need26) {
+            try {
+                excelExportService.preflightCapacity(ids, need25, need26);
+            } catch (ExcelExportService.ExcelCapacityExceededException e) {
+                response.sendRedirect("/activity?error=" + e.getCode());
+                return;
+            }
+        }
+
         String fname = "activity_" + id + "_" + form + ".xlsx";
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fname + "\"");
@@ -304,6 +316,13 @@ public class ActivityController {
         List<Project> projects = projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
 
+        try {
+            excelExportService.preflightCapacity(ids, true, true);
+        } catch (ExcelExportService.ExcelCapacityExceededException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, e.getCode()));
+            return;
+        }
+
         String fname = year + "年度_まとめ.xlsx";
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition",
@@ -327,6 +346,13 @@ public class ActivityController {
             return;
         }
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
+
+        try {
+            excelExportService.preflightCapacity(ids, true, true);
+        } catch (ExcelExportService.ExcelCapacityExceededException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, e.getCode()));
+            return;
+        }
 
         String fname = year + "年度_年度末決算書類.xlsx";
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
