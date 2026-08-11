@@ -131,7 +131,8 @@ P2指示「7. P3クルー必須」に基づき、以下3観点でCCクルー（�
 
 - `app.version`: `v1.0.7` → `v1.0.8`
 - `target/classes/application.properties`の`app.version=v1.0.8`とsource側の一致を確認済み。
-- commit は本体（Java/テンプレート/テスト）とdocsを分けて実施する。commit hashは本報告書のP4起動文に明記する。
+- commit hash（本体）: `881c8de`
+- commit hash（docs）: `c9afe3f`
 
 ## 未確認事項
 
