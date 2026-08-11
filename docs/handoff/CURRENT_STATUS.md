@@ -1,12 +1,11 @@
 # CURRENT STATUS
 
-## Cycle 29 Take2: 配布ZIP同梱設計の是正完了、P4最終レビュー待ち
+## Cycle 30: 上部ヘッダーの本文重なり修正（CC実装完了・Dex(P4)レビュー待ち）
 
-- **状態**: CC(P3)が配布ZIP白リストへバックアップ/復元関連6ファイルを追加し、空ステージングで構成確認済み。
-- **対象**: 配布ZIP白リスト・禁止リストの同梱設計のみ（DB・Docker volume・Java・Excel・バックアップ/復元本体は無変更）。
-- **app.version**: `v1.0.5`のまま（設計変更のみのため変更なし）。
-- **P3 Take2報告**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore_take2.md`
-- **次担当**: Dex (P4)。配布ZIP同梱設計の是正内容を最終レビューする。
+- **状態**: `layout.html`の`fixed-top`→`sticky-top`、CSSの固定60px上余白削除を実施。800/1280/360px幅、`/dashboard`・`/activity`・`/export`でDOM実測（`getBoundingClientRect`）により重なりなしを確認。compile済み、`app.version=v1.0.6`。
+- **注記**: 作業対象外の`.cursorrules`・`AGENTS.md`・`CLAUDE.md`・`docs/PROJECT_RULES.md`・`docs/handoff/WORKFLOW_RULES.md`・`manuals/AI_TEAM_WORKFLOW.md`・`manuals/WORKFLOW_RULES.md`にCC未編集の差分あり（マニュアル同期由来と推測）。CCはcommit対象に含めていない。
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_30_header_layout_overlap_fix.md`
+- **次担当**: Dex(P4)。DIFFレビューし、OK/NGを判定する。
 
 ## Cycle 28: 年度末Excelの金額整合性と印刷品質の抜本的改善（並行確認中）
 
@@ -15,19 +14,20 @@
 
 ## Current Cycle
 
-- Cycle 29 (Docker Backup & Restore) Take2 - Dex(P4) 最終レビュー待ち
+- Cycle 30 (Header Layout) - Dex(P4) レビュー待ち
+- Cycle 29 (Docker Backup & Restore) - P4最終OK。最終ZIP再作成はCycle 28確認後
 - Cycle 28 (Excel Amount & Print) - Kazumax様 実機確認中
 
 ## 次の担当
 
-- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore_take2.md` を読み、配布ZIP同梱設計の是正内容を最終レビューする。
+- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_30_header_layout_overlap_fix.md` を読み、DIFFレビュー・OK/NG判定を行う。
 
 ## 今回読むべきファイル
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
-4. `docs/handoff/P3_CC_to_Dex/cycle_29_docker_backup_restore_take2.md`
+4. `docs/handoff/P3_CC_to_Dex/cycle_30_header_layout_overlap_fix.md`
 
 ## Stop Conditions
 
