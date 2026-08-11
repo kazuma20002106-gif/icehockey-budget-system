@@ -1,9 +1,11 @@
 package com.miyazaki.icehockey.budgetsystem.service;
 
+import com.miyazaki.icehockey.budgetsystem.mapper.BudgetAllocationMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ExpenseMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectParticipantMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectSummaryExpenseMapper;
+import com.miyazaki.icehockey.budgetsystem.mapper.YearlyBudgetIncomeMapper;
 import com.miyazaki.icehockey.budgetsystem.model.Expense;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
 import com.miyazaki.icehockey.budgetsystem.model.ProjectParticipant;
@@ -44,6 +46,8 @@ class ExcelExportServiceCycle32Test {
     private ProjectParticipantMapper participantMapper;
     private ExpenseMapper expenseMapper;
     private UserSettingService userSettingService;
+    private BudgetAllocationMapper budgetAllocationMapper;
+    private YearlyBudgetIncomeMapper yearlyBudgetIncomeMapper;
 
     @BeforeEach
     void setUp() {
@@ -53,11 +57,17 @@ class ExcelExportServiceCycle32Test {
         participantMapper = mock(ProjectParticipantMapper.class);
         expenseMapper = mock(ExpenseMapper.class);
         userSettingService = mock(UserSettingService.class);
+        budgetAllocationMapper = mock(BudgetAllocationMapper.class);
+        yearlyBudgetIncomeMapper = mock(YearlyBudgetIncomeMapper.class);
         ReflectionTestUtils.setField(service, "projectMapper", projectMapper);
         ReflectionTestUtils.setField(service, "summaryMapper", summaryMapper);
         ReflectionTestUtils.setField(service, "participantMapper", participantMapper);
         ReflectionTestUtils.setField(service, "expenseMapper", expenseMapper);
         ReflectionTestUtils.setField(service, "userSettingService", userSettingService);
+        ReflectionTestUtils.setField(service, "budgetAllocationMapper", budgetAllocationMapper);
+        ReflectionTestUtils.setField(service, "yearlyBudgetIncomeMapper", yearlyBudgetIncomeMapper);
+        when(budgetAllocationMapper.findByFiscalYear(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new ArrayList<>());
+        when(yearlyBudgetIncomeMapper.findByFiscalYear(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new ArrayList<>());
     }
 
     // ===== preflightCapacity: 様式2-5 (全参加者28名以下) =====
@@ -138,6 +148,67 @@ class ExcelExportServiceCycle32Test {
             e.setMiscellaneousCost(misc);
             when(expenseMapper.findByProjectParticipantId(p.getId())).thenReturn(List.of(e));
         }
+    }
+
+    // ===== Cycle32 Take2 NG-2対応: 上限超過時は出力streamへ1バイトも書かないことを確認 =====
+
+    @Test
+    void exportForm25_29participants_throwsAndWritesNothing() {
+        stubParticipantCount(1, 29);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ExcelExportService.ExcelCapacityExceededException ex = assertThrows(
+                ExcelExportService.ExcelCapacityExceededException.class,
+                () -> service.exportForm25(List.of(1), out));
+        assertEquals("form25_capacity", ex.getCode());
+        assertEquals(0, out.size(), "上限超過時は出力streamへ1バイトも書き込まれないこと");
+    }
+
+    @Test
+    void exportForm26_11costParticipants_throwsAndWritesNothing() {
+        // 交通費・宿泊費は0円、個人雑費だけで11人を超過させる（個人雑費のみの参加者も対象に含む）
+        stubCostParticipants(1, 11, 0, 0, 1);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ExcelExportService.ExcelCapacityExceededException ex = assertThrows(
+                ExcelExportService.ExcelCapacityExceededException.class,
+                () -> service.exportForm26(List.of(1), out));
+        assertEquals("form26_capacity", ex.getCode());
+        assertEquals(0, out.size(), "上限超過時は出力streamへ1バイトも書き込まれないこと");
+    }
+
+    @Test
+    void exportAllFormsForProjects_capacityExceeded_writesNothing() {
+        stubSingleProjectForAnnualPath(1, "成年男子");
+        stubParticipantCount(1, 29);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ExcelExportService.ExcelCapacityExceededException ex = assertThrows(
+                ExcelExportService.ExcelCapacityExceededException.class,
+                () -> service.exportAllFormsForProjects(List.of(1), out));
+        assertEquals("form_capacity", ex.getCode());
+        assertEquals(0, out.size(), "exportAllFormsForProjectsも上限超過時は出力streamへ1バイトも書き込まれないこと");
+    }
+
+    @Test
+    void exportAnnualClosingBook_capacityExceeded_writesNothing() throws Exception {
+        stubSingleProjectForAnnualPath(1, "成年男子");
+        stubCostParticipants(1, 11, 500, 0, 0);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ExcelExportService.ExcelCapacityExceededException ex = assertThrows(
+                ExcelExportService.ExcelCapacityExceededException.class,
+                () -> service.exportAnnualClosingBook(2026, List.of(1), out));
+        assertEquals("form_capacity", ex.getCode());
+        assertEquals(0, out.size(), "年度末出力も上限超過時は出力streamへ1バイトも書き込まれないこと");
+    }
+
+    /** exportAllFormsForProjects/exportAnnualClosingBookの経路で必要な最小限のプロジェクト情報を用意する */
+    private void stubSingleProjectForAnnualPath(int projectId, String targetCategory) {
+        Project project = new Project();
+        project.setId(projectId);
+        project.setBudgetTypeId(1);
+        project.setTargetCategory(targetCategory);
+        project.setEventDate(LocalDate.of(2026, 5, 10));
+        when(projectMapper.findById(projectId)).thenReturn(project);
+        when(summaryMapper.findByProjectId(projectId)).thenReturn(null);
+        when(userSettingService.getActiveUser()).thenReturn(null);
     }
 
     // ===== 様式2-4 宿泊費内訳: 割り切れる場合は表示、割り切れない場合は3セル空欄 =====
@@ -246,17 +317,21 @@ class ExcelExportServiceCycle32Test {
 
     // ===== 様式2-4テンプレート外側(AL〜AN列・11〜18行)の未使用楕円削除 =====
 
+    /**
+     * Cycle32 Take2 NG-1対応: 原本を実測した結果、様式2-4テンプレートの楕円は12個で、
+     * 内訳は「印刷範囲外(col37-39,row10-17)の未使用楕円が正確に8個」「印刷範囲内(左右各col4-17/21-34)の
+     * 選択丸が左右各1個（PROJECT:遠征試合・CATEGORY:成年男子のみ実在し、他の区分・活動名の丸は
+     * 原本に存在しない）」。8個ちょうどであることを固定し、範囲テストへ弱めない。
+     */
     @Test
-    void exportForm24_strayEllipsesOutsidePrintAreaAreRemoved() throws Exception {
-        // 原本テンプレートを直接読み、対象範囲(col37-39,row10-17)の楕円ベースライン数を数える
-        int baselineCount;
+    void exportForm24_strayEllipsesOutsidePrintAreaAreRemoved_exactlyEight() throws Exception {
+        int baselineStrayCount;
         try (java.io.InputStream is = new org.springframework.core.io.ClassPathResource("書類.xlsx").getInputStream();
              Workbook wb = WorkbookFactory.create(is)) {
             Sheet templateSheet = wb.getSheet(SHEET_24);
-            baselineCount = countStrayEllipseCandidates(templateSheet);
+            baselineStrayCount = countEllipsesInRange(templateSheet, 37, 39, 10, 17);
         }
-        assertTrue(baselineCount > 0 && baselineCount <= 8,
-                "原本の想定範囲に1〜8個の未使用楕円があるはず。実測=" + baselineCount);
+        assertEquals(8, baselineStrayCount, "原本の印刷範囲外(col37-39,row10-17)には未使用楕円が正確に8個あるはず");
 
         Project project = new Project();
         project.setId(1);
@@ -272,13 +347,45 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = wb.getSheetAt(0);
-            assertEquals(0, countStrayEllipseCandidates(sheet),
+            assertEquals(0, countEllipsesInRange(sheet, 37, 39, 10, 17),
                     "出力後は印刷範囲外の未使用楕円が0個であること");
         }
     }
 
-    /** col37-39・row10-17にあるellipse図形の個数を数える（サービス側のprivateロジックとは独立した検証用実装） */
-    private int countStrayEllipseCandidates(Sheet sheet) {
+    /**
+     * Cycle32 Take2 NG-1対応: pruneStrayEllipses24が印刷範囲内(pruneTemplateEllipses24Sideの管轄、
+     * col4-17)の「keep対象」まで巻き込んで消していないことを、実際にマッチする組合せ
+     * （targetCategory=成年男子）を使って検証する。単独出力ではLEFT側(colOffset=0)に実プロジェクト、
+     * RIGHT側(colOffset=17)は空欄化されるため、LEFT側keep範囲(col4-17)に1個残り、
+     * RIGHT側keep範囲(col21-34)・stray範囲(col37-39)は0個になるはず。
+     */
+    @Test
+    void exportForm24_keepMatchingSelectionCircle_survivesStrayPruning() throws Exception {
+        Project project = new Project();
+        project.setId(1);
+        project.setBudgetTypeId(1);
+        project.setTargetCategory("成年男子"); // 原本に実在する唯一のCATEGORY丸
+        project.setEventDate(LocalDate.of(2026, 5, 10));
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = wb.getSheetAt(0);
+            assertEquals(1, countEllipsesInRange(sheet, 4, 17, 0, 47),
+                    "targetCategory=成年男子に一致するLEFT側の選択丸1個が残っているはず");
+            assertEquals(0, countEllipsesInRange(sheet, 21, 34, 0, 47),
+                    "対象プロジェクトのないRIGHT側は選択丸も全て消えるはず");
+            assertEquals(0, countEllipsesInRange(sheet, 37, 39, 10, 17),
+                    "印刷範囲外の未使用楕円は0個であること");
+        }
+    }
+
+    /** 指定した列・行範囲にあるellipse図形の個数を数える（サービス側のprivateロジックとは独立した検証用実装） */
+    private int countEllipsesInRange(Sheet sheet, int colMin, int colMax, int rowMin, int rowMax) {
         if (!(sheet instanceof org.apache.poi.xssf.usermodel.XSSFSheet)) return 0;
         org.apache.poi.xssf.usermodel.XSSFSheet xssfSheet = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
         org.apache.poi.xssf.usermodel.XSSFDrawing drawing = xssfSheet.getDrawingPatriarch();
@@ -289,8 +396,8 @@ class ExcelExportServiceCycle32Test {
             org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTTwoCellAnchor anchor = ctd.getTwoCellAnchorArray(i);
             int col1 = anchor.getFrom().getCol();
             int row1 = anchor.getFrom().getRow();
-            if (col1 < 37 || col1 > 39) continue;
-            if (row1 < 10 || row1 > 17) continue;
+            if (col1 < colMin || col1 > colMax) continue;
+            if (row1 < rowMin || row1 > rowMax) continue;
             if (!anchor.isSetSp()) continue;
             var sp = anchor.getSp();
             if (sp == null || sp.getSpPr() == null || !sp.getSpPr().isSetPrstGeom()) continue;
