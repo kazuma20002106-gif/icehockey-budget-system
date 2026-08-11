@@ -86,7 +86,8 @@ P4がNG-1で指摘した「実出力の2-4 drawingにanchorが0件」という�
 
 - `app.version`: `v1.0.8` → `v1.0.9`
 - `target/classes/application.properties`の`app.version=v1.0.9`とsource側の一致を確認済み。
-- commit hash: 本報告書末尾に追記する。
+- commit hash（本体）: `3576621`
+- commit hash（docs）: `508b666`
 
 ## 未確認事項
 
