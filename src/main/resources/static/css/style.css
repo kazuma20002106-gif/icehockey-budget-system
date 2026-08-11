@@ -292,3 +292,14 @@ select.form-select {
     background-color: #ecfdf5;
     border-color: #4ade80;
 }
+
+/* Cycle 31: 予算管理（/budget-allocations）の金額7欄からネイティブ矢印（スピナー）を消す。
+   対象を budget-amount-input クラスへ限定し、活動入力画面(cost-input等)には影響させない。 */
+.budget-amount-input::-webkit-outer-spin-button,
+.budget-amount-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+.budget-amount-input {
+    -moz-appearance: textfield;
+}

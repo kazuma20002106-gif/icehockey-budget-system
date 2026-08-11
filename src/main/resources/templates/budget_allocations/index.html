@@ -41,8 +41,12 @@
     </form>
 
     <div th:if="${#lists.isEmpty(rows)}" class="alert alert-secondary">
-        <span th:text="${selectedYear} + '年度に登録済みの事業がないため、入力対象がありません。'"></span>
-        先に「活動一覧・入力」から事業を登録してください。
+        <p class="mb-2">
+            <span th:text="${selectedYear} + '年度に登録済みの事業がないため、入力対象がありません。'"></span>
+            先に、使う補助金区分・種別を選んだ活動を1件登録すると、予算管理に入力欄が現れます。その後に内示額を入力します。
+        </p>
+        <a href="/activity/new" class="btn btn-primary">活動を登録する</a>
+        <p class="text-muted small mt-2 mb-0">登録後、予算管理へ戻って内示額を入力します。</p>
     </div>
 
     <form method="post" action="/budget-allocations/save" th:if="${!#lists.isEmpty(rows)}">
@@ -64,8 +68,8 @@
                             <td>
                                 <input type="hidden" name="budgetTypeIds" th:value="${row.budgetTypeId}">
                                 <input type="hidden" name="targetCategories" th:value="${row.targetCategory}">
-                                <input type="number" name="allocatedAmounts" class="form-control form-control-sm"
-                                       style="max-width: 200px;" min="0" step="1"
+                                <input type="number" name="allocatedAmounts" class="form-control form-control-sm budget-amount-input"
+                                       style="max-width: 200px;" min="0" step="1" inputmode="numeric"
                                        th:value="${row.allocatedAmount}">
                             </td>
                         </tr>
@@ -101,13 +105,13 @@
                             <td class="ps-3" th:text="${row.budgetTypeLabel}"></td>
                             <td>
                                 <input type="hidden" name="incomeBudgetTypeIds" th:value="${row.budgetTypeId}">
-                                <input type="number" name="burdenCharges" class="form-control form-control-sm"
-                                       style="max-width: 200px;" min="0" step="1"
+                                <input type="number" name="burdenCharges" class="form-control form-control-sm budget-amount-input"
+                                       style="max-width: 200px;" min="0" step="1" inputmode="numeric"
                                        th:value="${row.burdenCharge}" placeholder="未入力">
                             </td>
                             <td>
-                                <input type="number" name="otherIncomes" class="form-control form-control-sm"
-                                       style="max-width: 200px;" min="0" step="1"
+                                <input type="number" name="otherIncomes" class="form-control form-control-sm budget-amount-input"
+                                       style="max-width: 200px;" min="0" step="1" inputmode="numeric"
                                        th:value="${row.otherIncome}" placeholder="未入力">
                             </td>
                         </tr>
