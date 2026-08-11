@@ -1,10 +1,10 @@
 # CURRENT STATUS
 
-## Cycle 32: 提出帳票の印刷完全性・人数上限ガード（CC実装完了・Dex(P4)レビュー待ち）
+## Cycle 32: 提出帳票の印刷完全性・人数上限ガード（Take2完了・Dex(P4)再レビュー待ち）
 
-- **状態**: 印刷設定復元・2-4不要図形削除・様式2-5/2-6人数上限preflight・宿泊費内訳ガードを実装。mvn test全件成功、Docker pilot実機で印刷設定(A1:AK47/A4/縦/84%等)と図形削除(0件)を実測確認済み。CCクルー3観点セルフレビューいずれも「採用」。`app.version=v1.0.8`。
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_32_excel_print_capacity.md`
-- **次担当**: Dex(P4)。DIFFレビュー・生成Excelの構造検査を行う。
+- **状態**: P4差し戻し(NG-1: 図形8個限定削除の厳密テスト不足／NG-2: 上限超過時0バイト出力テスト不足)に対応。本体実装コードは無変更、テスト強化のみで解消（原因は原本テンプレートに一部区分の選択丸が元々存在しないという既存制約であり、Cycle32の新規バグではないと判明）。mvn test全件成功、CCクルー3観点セルフレビューいずれも「採用」。`app.version=v1.0.9`。
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_32_excel_print_capacity_take2.md`
+- **次担当**: Dex(P4)。Take2の再レビューを行う。
 
 ## Cycle 31: 予算管理の入力性・初見導線の改善（P4 OK）
 
@@ -27,14 +27,14 @@
 
 ## 次の担当
 
-- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_32_excel_print_capacity.md` を読み、DIFFレビュー・生成Excelの構造検査を行う。
+- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_32_excel_print_capacity_take2.md` を読み、Take2の再レビューを行う。
 
 ## 今回読むべきファイル
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
-4. `docs/handoff/P3_CC_to_Dex/cycle_32_excel_print_capacity.md`
+4. `docs/handoff/P3_CC_to_Dex/cycle_32_excel_print_capacity_take2.md`
 
 ## Stop Conditions
 
