@@ -69,4 +69,5 @@ P4差し戻し文書のNG-1「期待する状態」は、様式2-5の`PrintSetup
 
 - `app.version`: `v1.0.11` → `v1.0.12`
 - `target/classes/application.properties`の`app.version=v1.0.12`とsource側の一致を確認済み。
-- commit hash: 本報告書末尾に追記する。
+- commit hash（本体）: `adc5779`
+- commit hash（docs）: `6728cbd`
