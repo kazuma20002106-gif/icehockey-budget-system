@@ -1,10 +1,10 @@
 # CURRENT STATUS
 
-## リリースゲート: 総合厳格監査 Take3（NG-1: 2-2-1印刷設定・CC実装完了・Dex(P4)レビュー待ち）
+## リリースゲート: 総合厳格監査 Take3（NG-1: 2-2-1印刷設定・Hotfix Take2完了・Dex(P4)再レビュー待ち）
 
-- **状態**: 様式2-2-1×3（選手強化費/トップチーム活用/ふるさと）へ、既存の`applyAnnualBasePrintSettings`ヘルパーを再利用して横幅1ページ固定・縦無制限(`fitHeight=0`)を追加。scale(73/99/83%)は無変更。Docker実出力で6シート全ての印刷設定を実測確認、mvn test全件成功、CCクルー3観点いずれも実装内容は「採用」。`app.version=v1.0.11`。
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_33_hotfix_221_print.md`
-- **次担当**: Dex(P4)。DIFFレビュー・Docker実出力の再照合を行う。
+- **状態**: Hotfix本体（2-2-1×3の横幅1ページ固定）はP4が実装・Docker実出力を確認済みだったが、P2必須の様式2-5回帰テストが欠落していたためTake2差し戻しに。CCは`ExcelExportServiceTest.java`のみへ2-5の回帰アサーションを追加（実装ソース無変更）。追加時、期待scale値を当初「0」で実装したが実DB検証で失敗し、OOXML既定値は実際には「100」（fitToWidth/fitToHeightの既定値1とは別）であることが判明したため訂正した。mvn test全件成功、Docker実出力でも2-4=84/2-5=scale属性なし(既定100)/2-6=89を再確認、CCクルー3観点いずれも「採用」。`app.version=v1.0.12`。
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_33_hotfix_221_print_take2.md`
+- **次担当**: Dex(P4)。Take2の再レビューを行う。
 
 ## Cycle 33: 最終リリース前調整（印刷確実化・未入力UI）（本体 P4 OK）
 
@@ -17,8 +17,8 @@
 
 ## Current Cycle
 
-- Release Gate Take3 (Hotfix) - Dex(P4) レビュー待ち
-- Cycle 33 (Final Polish: Print & UI) - 本体P4 OK、Hotfix実装完了
+- Release Gate Take3 (Hotfix Take2) - Dex(P4) 再レビュー待ち
+- Cycle 33 (Final Polish: Print & UI) - 本体P4 OK、Hotfix Take2完了
 - Cycle 32 (Excel Print & Capacity) - P4 OK
 - Cycle 31 (Budget UI & First-use guidance) - Kazumax軽い表示確認済み
 - Cycle 30 (Header Layout) - P4 OK、Kazumax軽い表示確認待ち
@@ -26,11 +26,11 @@
 
 ## 次の担当
 
-- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_33_hotfix_221_print.md` を読み、DIFFレビュー・Docker実出力の再照合を行う。
+- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_33_hotfix_221_print_take2.md` を読み、Take2の再レビューを行う。
 
 ## 今回読むべきファイル
 
-1. `docs/handoff/P3_CC_to_Dex/cycle_33_hotfix_221_print.md`
+1. `docs/handoff/P3_CC_to_Dex/cycle_33_hotfix_221_print_take2.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
 
