@@ -82,4 +82,5 @@ private void applyAnnualBasePrintSettings(Workbook workbook) {
 
 - `app.version`: `v1.0.10` → `v1.0.11`
 - `target/classes/application.properties`の`app.version=v1.0.11`とsource側の一致を確認済み。
-- commit hash: 本報告書末尾に追記する。
+- commit hash（本体）: `73bc158`
+- commit hash（docs）: `d577166`
