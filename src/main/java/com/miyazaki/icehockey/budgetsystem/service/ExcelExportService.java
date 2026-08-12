@@ -699,6 +699,39 @@ public class ExcelExportService {
         }
     }
 
+    // ===== Cycle 33: 様式2-1/2-2/2-3の横幅をA4 1ページへ固定（縦は無制限） =====
+
+    /**
+     * 様式2-1・様式2-2・様式2-3の3シートにだけ、横幅を1ページへ固定する印刷設定を適用する。
+     * 2-4〜2-6用の applyPrintSettings とは完全に別のヘルパーであり、既存の対象外シートには一切影響しない。
+     * fitToHeight は明示的に 0（高さ無制限）を指定する。単に setFitHeight を呼ばずに省略すると、
+     * OOXML仕様上 pageSetup の fitToWidth/fitToHeight は未指定時にどちらも既定値 1 として扱われ、
+     * Cycle 28で修正した「縦1ページへ強制圧縮され文字が判読不能になる」致命的バグを再発させてしまう
+     * （実測で確認済み: setFitHeightを呼ばない場合、生成XMLのpageSetupにfitToHeight属性が一切出力されず、
+     * OOXML既定値の1として解釈される）。Dex P2指示は「setFitHeightを呼ばない」だったが、
+     * その通りに実装すると意図（縦を勝手に縮めない）と正反対の結果になるため、
+     * 「fitToHeight=1を書き込むことを禁止」という意図を汲み、0（無制限）を明示指定する形へ変更した。
+     */
+    private void applyAnnualBasePrintSettings(Workbook workbook) {
+        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_21, "A1:AN45");
+        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22_OVERVIEW, "A1:AK42");
+        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_23, "A1:AK35");
+    }
+
+    private void applyAnnualBasePrintSettingsForSheet(Workbook workbook, String sheetName, String printArea) {
+        Sheet sheet = workbook.getSheet(sheetName);
+        if (sheet == null) return;
+        int sheetIndex = workbook.getSheetIndex(sheet);
+        workbook.setPrintArea(sheetIndex, printArea);
+        org.apache.poi.ss.usermodel.PrintSetup printSetup = sheet.getPrintSetup();
+        printSetup.setPaperSize(org.apache.poi.ss.usermodel.PrintSetup.A4_PAPERSIZE);
+        printSetup.setLandscape(false);
+        sheet.setAutobreaks(true);
+        sheet.setFitToPage(true);
+        printSetup.setFitWidth((short) 1);
+        printSetup.setFitHeight((short) 0);
+    }
+
     // ===== Cycle 32: 様式2-4テンプレート外側の未使用楕円削除 =====
 
     /**
@@ -993,6 +1026,7 @@ public class ExcelExportService {
             workbook = WorkbookFactory.create(is);
         }
         disableFitToPage(workbook, SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26);
+        applyAnnualBasePrintSettings(workbook);
         Sheet sheet22Overview = workbook.getSheet(SHEET_22_OVERVIEW);
         if (sheet22Overview != null) clearForm22OverviewResidualValues(sheet22Overview);
 

@@ -108,16 +108,21 @@ public class DashboardController {
             int bt = Integer.parseInt(parts[0]);
             String cat = parts[1];
             long used = usedMap.getOrDefault(key, 0L);
+            boolean budgetEntered = allocatedMap.containsKey(key);
             long allocated = allocatedMap.getOrDefault(key, 0L);
 
             BudgetUsageRow row = new BudgetUsageRow();
             row.setBudgetTypeLabel(typeNames.getOrDefault(bt, "区分" + bt));
             row.setTargetCategory(cat);
             row.setUsedAmount(used);
+            row.setBudgetEntered(budgetEntered);
             row.setAllocatedAmount(allocated);
-            row.setRemainingAmount(allocated - used);
-            // allocated=0 は0除算を避けるため使用率なし（画面側で "-" 表示）
-            row.setUsageRate(allocated == 0 ? null : (used * 100.0 / allocated));
+            if (budgetEntered) {
+                row.setRemainingAmount(allocated - used);
+                // allocated=0 は0除算を避けるため使用率なし（画面側で "-" 表示）
+                row.setUsageRate(allocated == 0 ? null : (used * 100.0 / allocated));
+            }
+            // 未入力(budgetEntered=false)は残額・使用率を計算・表示しない（allocatedAmount=0のまま・残額/使用率はnull）
             budgetRows.add(row);
         }
 
@@ -162,9 +167,10 @@ public class DashboardController {
         private String budgetTypeLabel;
         private String targetCategory;
         private long usedAmount;
+        private boolean budgetEntered; // Cycle33: false=予算未入力（allocatedAmount/remainingAmount/usageRateは計算しない）
         private long allocatedAmount;
         private long remainingAmount;
-        private Double usageRate; // null = allocated 0円（使用率なし）
+        private Double usageRate; // null = allocated 0円（使用率なし）、または未入力
 
         public String getBudgetTypeLabel() { return budgetTypeLabel; }
         public void setBudgetTypeLabel(String budgetTypeLabel) { this.budgetTypeLabel = budgetTypeLabel; }
@@ -172,6 +178,8 @@ public class DashboardController {
         public void setTargetCategory(String targetCategory) { this.targetCategory = targetCategory; }
         public long getUsedAmount() { return usedAmount; }
         public void setUsedAmount(long usedAmount) { this.usedAmount = usedAmount; }
+        public boolean isBudgetEntered() { return budgetEntered; }
+        public void setBudgetEntered(boolean budgetEntered) { this.budgetEntered = budgetEntered; }
         public long getAllocatedAmount() { return allocatedAmount; }
         public void setAllocatedAmount(long allocatedAmount) { this.allocatedAmount = allocatedAmount; }
         public long getRemainingAmount() { return remainingAmount; }

@@ -77,12 +77,21 @@
                         <td class="ps-3" th:text="${row.budgetTypeLabel}">①選手強化費</td>
                         <td th:text="${row.targetCategory}">成年男子</td>
                         <td class="text-end" th:text="${#numbers.formatInteger(row.usedAmount, 0, 'COMMA')} + ' 円'">0 円</td>
-                        <td class="text-end" th:text="${#numbers.formatInteger(row.allocatedAmount, 0, 'COMMA')} + ' 円'">0 円</td>
-                        <td class="text-end" th:classappend="${row.remainingAmount < 0} ? 'text-danger fw-bold'"
-                            th:text="${#numbers.formatInteger(row.remainingAmount, 0, 'COMMA')} + ' 円'">0 円</td>
+                        <td class="text-end">
+                            <span th:if="${!row.budgetEntered}" class="text-warning">
+                                未入力 <a th:href="@{/budget-allocations(year=${year})}" class="small">予算管理へ</a>
+                            </span>
+                            <span th:if="${row.budgetEntered}" th:text="${#numbers.formatInteger(row.allocatedAmount, 0, 'COMMA')} + ' 円'">0 円</span>
+                        </td>
+                        <td class="text-end">
+                            <span th:if="${!row.budgetEntered}" class="text-muted">未入力</span>
+                            <span th:if="${row.budgetEntered}" th:classappend="${row.remainingAmount < 0} ? 'text-danger fw-bold'"
+                                  th:text="${#numbers.formatInteger(row.remainingAmount, 0, 'COMMA')} + ' 円'">0 円</span>
+                        </td>
                         <td class="text-end pe-3">
-                            <span th:if="${row.usageRate == null}">-</span>
-                            <span th:if="${row.usageRate != null}" th:text="${#numbers.formatDecimal(row.usageRate, 1, 1)} + '%'">0.0%</span>
+                            <span th:if="${!row.budgetEntered}" class="text-muted">未入力</span>
+                            <span th:if="${row.budgetEntered and row.usageRate == null}">-</span>
+                            <span th:if="${row.budgetEntered and row.usageRate != null}" th:text="${#numbers.formatDecimal(row.usageRate, 1, 1)} + '%'">0.0%</span>
                         </td>
                     </tr>
                     <tr th:if="${#lists.isEmpty(budgetRows)}">

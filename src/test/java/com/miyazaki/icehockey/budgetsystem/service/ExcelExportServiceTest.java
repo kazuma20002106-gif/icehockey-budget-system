@@ -29,6 +29,8 @@ class ExcelExportServiceTest {
     @Autowired
     private ProjectMapper projectMapper;
 
+    private static final String SHEET_21 = "様式２－１";
+    private static final String SHEET_22_OVERVIEW = "様式２－２";
     private static final String SHEET_22 = "様式２－２－１　事業別決算書（選手強化費）";
     private static final String SHEET_22_1_TOP = "様式２－２－１　事業別決算書（トップチーム活用)";
     private static final String SHEET_22_1_FURUSATO = "様式２－２－１　事業別決算書（ふるさと）";
@@ -64,6 +66,39 @@ class ExcelExportServiceTest {
             // 要件4: 数式評価が失敗せず完了し、いずれのセルにも数式エラーが残っていないこと
             assertNoFormulaErrors(wb);
         }
+    }
+
+    /**
+     * Cycle 33: 様式2-1/2-2/2-3の横幅だけを1ページへ固定し、縦は無制限であることを検証する。
+     * fitToHeightは明示的に0（無制限）が書き込まれていることまで確認する（OOXML仕様上、
+     * fitToHeight属性を省略すると既定値1として扱われ、Cycle28で修正した縦圧縮バグが再発するため、
+     * 単に「値を検証しない」ではなく「0が明示されていること」自体を仕様として固定する）。
+     */
+    @Test
+    void annualClosingBook_form21_22overview_23_printSettingsFixWidthOnly() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            assertPrintSettingsFixWidthOnly(wb, SHEET_21, "A1:AN45");
+            assertPrintSettingsFixWidthOnly(wb, SHEET_22_OVERVIEW, "A1:AK42");
+            assertPrintSettingsFixWidthOnly(wb, SHEET_23, "A1:AK35");
+        }
+    }
+
+    private void assertPrintSettingsFixWidthOnly(Workbook wb, String sheetName, String expectedPrintArea) {
+        Sheet sheet = wb.getSheet(sheetName);
+        assertNotNull(sheet, sheetName + " must exist");
+        int idx = wb.getSheetIndex(sheet);
+        String printArea = wb.getPrintArea(idx);
+        assertTrue(printArea != null && printArea.endsWith("!" + expectedPrintArea),
+                sheetName + " printArea should end with !" + expectedPrintArea + " but was " + printArea);
+        assertEquals(PrintSetup.A4_PAPERSIZE, sheet.getPrintSetup().getPaperSize(), sheetName + " should be A4");
+        assertFalse(sheet.getPrintSetup().getLandscape(), sheetName + " should be portrait");
+        assertTrue(sheet.getFitToPage(), sheetName + " should have fitToPage=true");
+        assertEquals((short) 1, sheet.getPrintSetup().getFitWidth(), sheetName + " fitWidth should be 1");
+        assertEquals((short) 0, sheet.getPrintSetup().getFitHeight(),
+                sheetName + " fitHeight should be explicitly 0 (unconstrained), not left at the OOXML default of 1");
     }
 
     @Test
