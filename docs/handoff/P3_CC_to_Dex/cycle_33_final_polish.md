@@ -96,7 +96,8 @@ Docker pilot実機（既存の稼働中コンテナ、活動1件・「選手強�
 
 - `app.version`: `v1.0.9` → `v1.0.10`
 - `target/classes/application.properties`の`app.version=v1.0.10`とsource側の一致を確認済み。
-- commit hash: 本報告書末尾に追記する。
+- commit hash（本体）: `e81f0c4`
+- commit hash（docs）: `0ff5284`
 
 ## 人間による最終確認（実装後、Kazumax様へお願いする点）
 
