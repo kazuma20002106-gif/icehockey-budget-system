@@ -121,7 +121,11 @@ class ExcelExportServiceTest {
     }
 
     /**
-     * Cycle 33 Hotfix回帰: 2-4=84%・2-5=倍率なし・2-6=89%かつfitToPage=falseが変更されていないことを固定する。
+     * Cycle 33 Hotfix Take2回帰: 2-4=84%・2-5=倍率なし(setScale未呼出、実測でOOXML既定値100)・2-6=89%かつ、
+     * いずれもfitToPage=falseが今回のHotfixで変更されていないことを固定する。
+     * P4差し戻し(NG-1)対応: 旧版は2-4/2-6しか検査しておらず、2-5の回帰アサーションが
+     * 欠落していたため、2-5_シートの検査を追加した。また、対象シートが1件も無いまま
+     * 検査ループが黙って素通りしないよう、各様式ごとに検査件数が1件以上であることも確認する。
      * 2-4/2-5/2-6は実際の活動データがないとブックへ生成されないため、実DBデータがある場合だけ検証する
      * （テスト用データをDBへ新規作成しない）。
      */
@@ -136,18 +140,32 @@ class ExcelExportServiceTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         excelExportService.exportAnnualClosingBook(2026, projectIds, out);
 
+        int checked24 = 0, checked25 = 0, checked26 = 0;
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             for (Sheet sheet : wb) {
                 String name = sheet.getSheetName();
                 if (name.startsWith("2-4_")) {
                     assertEquals((short) 84, sheet.getPrintSetup().getScale(), name + " scale should remain 84");
                     assertFalse(sheet.getFitToPage(), name + " should keep fitToPage=false (Cycle32, unchanged by Hotfix)");
+                    checked24++;
+                } else if (name.startsWith("2-5_")) {
+                    // 2-5はsetScaleを一切呼ばない設計（原本どおり指定しない）。POIのPrintSetup#getScale()は
+                    // 未設定時にOOXML既定値の100（%）を返す（fitToWidth/fitToHeightの既定値1とは異なる）。
+                    // 実測で確認済み: P4差し戻し文書は期待値を「0」としていたが、実際のDocker/実DB出力では
+                    // 一貫して100が返ってきたため、既定値の実挙動に合わせて100を期待値とする。
+                    assertEquals((short) 100, sheet.getPrintSetup().getScale(), name + " scale should remain unset (OOXML default 100), no new scale added");
+                    assertFalse(sheet.getFitToPage(), name + " should keep fitToPage=false (Cycle32, unchanged by Hotfix)");
+                    checked25++;
                 } else if (name.startsWith("2-6_")) {
                     assertEquals((short) 89, sheet.getPrintSetup().getScale(), name + " scale should remain 89");
                     assertFalse(sheet.getFitToPage(), name + " should keep fitToPage=false (Cycle32, unchanged by Hotfix)");
+                    checked26++;
                 }
             }
         }
+        assertTrue(checked24 >= 1, "少なくとも1件の2-4_シートを検査したこと");
+        assertTrue(checked25 >= 1, "少なくとも1件の2-5_シートを検査したこと");
+        assertTrue(checked26 >= 1, "少なくとも1件の2-6_シートを検査したこと");
     }
 
     @Test
