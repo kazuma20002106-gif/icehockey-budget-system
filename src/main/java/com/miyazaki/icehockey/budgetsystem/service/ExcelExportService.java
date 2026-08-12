@@ -716,6 +716,12 @@ public class ExcelExportService {
         applyAnnualBasePrintSettingsForSheet(workbook, SHEET_21, "A1:AN45");
         applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22_OVERVIEW, "A1:AK42");
         applyAnnualBasePrintSettingsForSheet(workbook, SHEET_23, "A1:AK35");
+        // Cycle 33 Hotfix: 様式2-2-1×3（選手強化費/トップチーム活用/ふるさと）も同じ横幅1ページ固定を適用する。
+        // disableFitToPage(SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26)の直後に呼ばれるため、
+        // このヘルパーが対象3シートのfitToPage/fitWidth/fitHeightの最終状態を意図どおり上書きする。
+        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22, "A1:AN44");
+        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22_1_TOP, "A1:AN43");
+        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22_1_FURUSATO, "A1:AN43");
     }
 
     private void applyAnnualBasePrintSettingsForSheet(Workbook workbook, String sheetName, String printArea) {

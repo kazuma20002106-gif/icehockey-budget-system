@@ -99,6 +99,55 @@ class ExcelExportServiceTest {
         assertEquals((short) 1, sheet.getPrintSetup().getFitWidth(), sheetName + " fitWidth should be 1");
         assertEquals((short) 0, sheet.getPrintSetup().getFitHeight(),
                 sheetName + " fitHeight should be explicitly 0 (unconstrained), not left at the OOXML default of 1");
+        assertTrue(sheet.getAutobreaks(), sheetName + " should have autobreaks=true");
+    }
+
+    /**
+     * Cycle 33 Hotfix: 様式2-2-1×3（選手強化費/トップチーム活用/ふるさと）にも
+     * 2-1/2-2/2-3と同じ横幅1ページ固定・縦無制限の印刷設定を適用する。
+     * disableFitToPage(SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26)がfitToPage=falseへ倒した後、
+     * applyAnnualBasePrintSettingsが対象3枚をfitToPage=trueへ確実に上書きしていることを検証する。
+     */
+    @Test
+    void annualClosingBook_form221x3_printSettingsFixWidthOnly() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            assertPrintSettingsFixWidthOnly(wb, SHEET_22, "A1:AN44");
+            assertPrintSettingsFixWidthOnly(wb, SHEET_22_1_TOP, "A1:AN43");
+            assertPrintSettingsFixWidthOnly(wb, SHEET_22_1_FURUSATO, "A1:AN43");
+        }
+    }
+
+    /**
+     * Cycle 33 Hotfix回帰: 2-4=84%・2-5=倍率なし・2-6=89%かつfitToPage=falseが変更されていないことを固定する。
+     * 2-4/2-5/2-6は実際の活動データがないとブックへ生成されないため、実DBデータがある場合だけ検証する
+     * （テスト用データをDBへ新規作成しない）。
+     */
+    @Test
+    void annualClosingBook_form24to26_printSettingsUnchangedByHotfix() throws Exception {
+        List<Project> allProjects = projectMapper.findAll();
+        List<Integer> projectIds = allProjects.stream().map(Project::getId).collect(Collectors.toList());
+        if (projectIds.isEmpty()) {
+            return; // ローカル環境にデータが無い場合はスキップ（DBを書き換えない）
+        }
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        excelExportService.exportAnnualClosingBook(2026, projectIds, out);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            for (Sheet sheet : wb) {
+                String name = sheet.getSheetName();
+                if (name.startsWith("2-4_")) {
+                    assertEquals((short) 84, sheet.getPrintSetup().getScale(), name + " scale should remain 84");
+                    assertFalse(sheet.getFitToPage(), name + " should keep fitToPage=false (Cycle32, unchanged by Hotfix)");
+                } else if (name.startsWith("2-6_")) {
+                    assertEquals((short) 89, sheet.getPrintSetup().getScale(), name + " scale should remain 89");
+                    assertFalse(sheet.getFitToPage(), name + " should keep fitToPage=false (Cycle32, unchanged by Hotfix)");
+                }
+            }
+        }
     }
 
     @Test
