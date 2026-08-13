@@ -9,8 +9,8 @@
         <p class="text-muted mb-0">初めて使う方向けの作業の流れと注意点をまとめています。順番に進めれば迷わず入力できます。</p>
     </div>
 
-    <!-- 5ステップカード -->
-    <div class="row row-cols-2 row-cols-md-5 g-3 mb-5">
+    <!-- 6ステップカード -->
+    <div class="row row-cols-2 row-cols-md-3 g-3 mb-5">
         <div class="col">
             <a href="/users/new" class="text-decoration-none">
                 <div class="card border-0 shadow-sm h-100">
@@ -38,8 +38,19 @@
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-body text-center p-2">
                         <div class="fs-4">③</div>
-                        <div class="fw-bold small">活動を入力する</div>
-                        <div class="text-muted" style="font-size:0.78rem;">日々の明細と合算</div>
+                        <div class="fw-bold small">活動を1件登録する</div>
+                        <div class="text-muted" style="font-size:0.78rem;">予算入力の対象を作る</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+        <div class="col">
+            <a href="/budget-allocations" class="text-decoration-none">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body text-center p-2">
+                        <div class="fs-4">④</div>
+                        <div class="fw-bold small">予算を入力する</div>
+                        <div class="text-muted" style="font-size:0.78rem;">内示額・収入を登録</div>
                     </div>
                 </div>
             </a>
@@ -48,7 +59,7 @@
             <a href="/export" class="text-decoration-none">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-body text-center p-2">
-                        <div class="fs-4">④</div>
+                        <div class="fs-4">⑤</div>
                         <div class="fw-bold small">帳票出力・印刷</div>
                         <div class="text-muted" style="font-size:0.78rem;">確認後、手動印刷済</div>
                     </div>
@@ -59,7 +70,7 @@
             <a href="/export" class="text-decoration-none">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-body text-center p-2">
-                        <div class="fs-4">⑤</div>
+                        <div class="fs-4">⑥</div>
                         <div class="fw-bold small">年度末のまとめ</div>
                         <div class="text-muted" style="font-size:0.78rem;">様式2-1〜6一括DL</div>
                     </div>
@@ -70,9 +81,9 @@
 
     <!-- 詳細解説 -->
     <div class="card border-0 shadow-sm mb-3">
-        <div class="card-header bg-white fw-bold">① 最初に設定する（操作責任者登録）</div>
+        <div class="card-header bg-white fw-bold">① 操作ユーザーを設定する（記入責任者）</div>
         <div class="card-body">
-            <p>画面右上の「操作: 氏名」から操作ユーザーを登録・選択します。ここで選んだ氏名・電話番号は、Excelの記入責任者・作成者欄に自動反映されます。</p>
+            <p>画面右上の「操作: 氏名」から操作ユーザーを登録・選択します。ここで選んだ氏名・電話番号は、Excelの記入責任者・作成者欄に自動反映されます。出力前には、提出担当者が選ばれているか確認してください。</p>
             <div class="alert alert-warning py-2 px-3 small mb-0">⚠️ 名簿を書き換えても、過去に保存した活動データは勝手に変わりません。</div>
         </div>
     </div>
@@ -81,7 +92,6 @@
         <div class="card-header bg-white fw-bold">② 名簿を準備する</div>
         <div class="card-body">
             <p>「<a href="/members">名簿マスタ管理</a>」で氏名・年齢・主な出発地点を登録します。</p>
-            <div class="alert alert-info py-2 px-3 small mb-0">💡 「<a href="/budget-allocations">予算管理</a>」の内示額入力欄は、使う補助金区分・種別を選んだ活動を1件登録した後に現れます。先に③で活動を登録してから、予算管理へ戻って内示額を入力してください。</div>
         </div>
     </div>
 
@@ -96,7 +106,20 @@
     </div>
 
     <div class="card border-0 shadow-sm mb-3">
-        <div class="card-header bg-white fw-bold">④ 帳票を確認・印刷する</div>
+        <div class="card-header bg-white fw-bold">④ 予算を入力する</div>
+        <div class="card-body">
+            <p>「<a href="/budget-allocations">予算管理</a>」では、使う補助金区分・種別を選んだ活動を1件登録した後に、入力欄が現れます。</p>
+            <ul class="mb-2">
+                <li><strong>内示額</strong>：補助金区分・対象区分ごとの見込み・内示の予算額です。決算額を入れる欄ではありません。</li>
+                <li><strong>負担金・その他収入</strong>：補助金区分ごとの年度額です。対象区分別ではありません。</li>
+                <li>空欄は「未入力」、<strong>0</strong>を入力した場合は「0円」として保存されます。</li>
+            </ul>
+            <div class="alert alert-info py-2 px-3 small mb-0">💡 保存した活動の使用額と残額は、ダッシュボードに自動で反映されます。</div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white fw-bold">⑤ 帳票を確認・印刷する</div>
         <div class="card-body">
             <p>「<a href="/export">提出データ出力・集計</a>」で対象の活動を選び、様式を選択してプレビューまたはExcelダウンロードを行います。</p>
             <div class="alert alert-danger py-2 px-3 small mb-0">🚨 Excelをダウンロードしただけでは印刷済みになりません。実際に紙で印刷・確認した後、出力画面の一括更新、または活動一覧の各バッジをクリックして手動で印刷状態を更新してください。</div>
@@ -104,9 +127,18 @@
     </div>
 
     <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white fw-bold">⑤ 年度末にまとめる</div>
+        <div class="card-header bg-white fw-bold">⑥ 年度末にまとめる</div>
         <div class="card-body">
             <p>「<a href="/export">提出データ出力・集計</a>」の「年度末決算ファイル一括出力」から、対象の年度・条件と提出情報（提出日・団体名・代表者名）を入力し、様式2-1〜2-6をまとめた提出用ブックを作成します。</p>
+            <div class="alert alert-warning py-2 px-3 small mb-0">⚠️ 「年度の全活動を出力する」は、補助金区分・種別・月・事業名の条件をすべて無視します。年度全体を提出するときだけ使用してください。</div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-bold">データを守る（バックアップ・復元）</div>
+        <div class="card-body">
+            <p class="mb-2">大きな変更やPC移行の前は、フォルダー内の「データのバックアップ.bat」を実行して、バックアップファイルを作成します。</p>
+            <div class="alert alert-warning py-2 px-3 small mb-0">⚠️ 「データを復元.bat」は現在のデータを入れ替えます。必要な場合だけ、画面の確認に従って実行してください。</div>
         </div>
     </div>
 
