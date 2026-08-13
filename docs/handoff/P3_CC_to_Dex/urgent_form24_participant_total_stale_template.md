@@ -77,7 +77,7 @@
 
 - `app.version`: `v1.0.17` → `v1.0.18`
 - `target/classes/application.properties`の`app.version=v1.0.18`とsource側の一致を確認済み。
-- commit hashは本ファイルcommit後に追記する。
+- commit hash: `c8011e5f929c8156eeffe2ddb366cc34adfd6a89`
 
 ## Dex(P4)への申し送り事項
 
