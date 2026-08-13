@@ -414,10 +414,12 @@ class ExcelExportServiceTest {
         return out;
     }
 
-    // ===== Cycle 34 F-6: 様式2-2 補助列(AM:AP)非表示化 回帰テスト =====
+    // ===== Cycle 34 Take3: 様式2-2/2-3 補助列(AL:AR)非表示化 回帰テスト =====
     //
-    // 印刷範囲外の補助欄AM:AP(0-based 38-41)は削除ではなく非表示にする方針への変更を検証する。
-    // 値・数式・印刷範囲・主要金額セルは変更しないことも合わせて確認する。
+    // Kazumax実機確認で、Take2までのAM:AP(38-41)限定の非表示化では、AL見出し・AQ行計・AR総計
+    // （753,459等）が様式2-2に残ったまま見えることが判明。範囲をAL:AR(0-based 37-43)へ拡張し、
+    // 様式2-3にも同じ非表示処理を適用する。削除ではなく非表示のみで、値・数式・印刷範囲・
+    // 主要金額セルは変更しないことも合わせて確認する。
 
     @Test
     void annualClosingBook_form22Overview_auxiliaryColumnsHiddenNotCleared() throws Exception {
@@ -428,12 +430,10 @@ class ExcelExportServiceTest {
             Sheet sheet = wb.getSheet(SHEET_22_OVERVIEW);
             assertNotNull(sheet, SHEET_22_OVERVIEW + " must exist");
 
-            // AM(38)〜AP(41)は非表示、AL(37)・AQ(42)・A〜AK(0-36)は非表示にしない
-            for (int col = 38; col <= 41; col++) {
-                assertTrue(sheet.isColumnHidden(col), "col" + col + "(AM-AP)は非表示のはず");
+            // AL(37)〜AR(43)は非表示、A〜AK(0-36)・AS以降(44+)は非表示にしない
+            for (int col = 37; col <= 43; col++) {
+                assertTrue(sheet.isColumnHidden(col), "col" + col + "(AL-AR)は非表示のはず");
             }
-            assertFalse(sheet.isColumnHidden(37), "AL(37)は対象外・非表示にしないはず");
-            assertFalse(sheet.isColumnHidden(42), "AQ(42)は対象外・非表示にしないはず");
             for (int col = 0; col <= 36; col++) {
                 assertFalse(sheet.isColumnHidden(col), "col" + col + "(A-AK)は非表示にしないはず");
             }
@@ -449,6 +449,31 @@ class ExcelExportServiceTest {
                 Row r = sheet.getRow(row);
                 assertNotNull(r, "row" + (row + 1) + "が存在すること");
             }
+        }
+    }
+
+    @Test
+    void annualClosingBook_form23_auxiliaryColumnsHiddenNotCleared() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = wb.getSheet(SHEET_23);
+            assertNotNull(sheet, SHEET_23 + " must exist");
+
+            // AL(37)〜AR(43)は非表示、A〜AK(0-36)は非表示にしない
+            for (int col = 37; col <= 43; col++) {
+                assertTrue(sheet.isColumnHidden(col), "col" + col + "(AL-AR)は非表示のはず");
+            }
+            for (int col = 0; col <= 36; col++) {
+                assertFalse(sheet.isColumnHidden(col), "col" + col + "(A-AK)は非表示にしないはず");
+            }
+
+            // 印刷範囲はA1:AK35のまま
+            int idx = wb.getSheetIndex(sheet);
+            String printArea = wb.getPrintArea(idx);
+            assertTrue(printArea != null && printArea.endsWith("!A1:AK35"),
+                    "printAreaはA1:AK35のままのはず。実際: " + printArea);
         }
     }
 
@@ -473,6 +498,38 @@ class ExcelExportServiceTest {
             assertNotNull(an20, "AN20セル自体は残っているはず（非表示化のみで削除はしない）");
             assertNotEquals(CellType.BLANK, an20.getCellType(),
                     "AN20は今回の方針変更でクリアされず、原本の値を保持しているはず");
+
+            // AR35 (0-indexed row34, col43) の総計式は今回拡張した非表示範囲の右端。
+            // 式・値とも保持され、セル自体が消えていないことを確認する。
+            Row row35 = sheet.getRow(34);
+            assertNotNull(row35, "row35が存在すること");
+            Cell ar35 = row35.getCell(43);
+            assertNotNull(ar35, "AR35セル自体は残っているはず（非表示化のみで削除はしない）");
+            assertNotEquals(CellType.BLANK, ar35.getCellType(),
+                    "AR35は今回の拡張後も値・式を保持しているはず");
+        }
+    }
+
+    /**
+     * 様式2-3側もAM19(0-indexed row18, col38、原本の"SUM(AM17:AM18)"合計式セル)が非表示化のみで
+     * クリアされず、式セルのまま残っていることを確認する。AM17/AM18自体はpopulateForm23が
+     * 既存仕様どおり値をクリアする対象セル（今回のTake3の変更範囲外）のため、その合計式セルである
+     * AM19で「非表示化＝削除ではない」ことを検証する。
+     */
+    @Test
+    void annualClosingBook_form23_auxiliaryColumnValuesPreserved() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = wb.getSheet(SHEET_23);
+            assertNotNull(sheet);
+            Row row19 = sheet.getRow(18);
+            assertNotNull(row19, "row19が存在すること");
+            Cell am19 = row19.getCell(38);
+            assertNotNull(am19, "AM19セル自体は残っているはず（非表示化のみで削除はしない）");
+            assertNotEquals(CellType.BLANK, am19.getCellType(),
+                    "AM19は非表示化のみでクリアされず、原本の合計式を保持しているはず");
         }
     }
 }

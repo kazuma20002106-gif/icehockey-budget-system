@@ -1034,7 +1034,7 @@ public class ExcelExportService {
         disableFitToPage(workbook, SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26);
         applyAnnualBasePrintSettings(workbook);
         Sheet sheet22Overview = workbook.getSheet(SHEET_22_OVERVIEW);
-        if (sheet22Overview != null) hideForm22OverviewAuxiliaryColumns(sheet22Overview);
+        if (sheet22Overview != null) hideAnnualAuxiliaryColumns(sheet22Overview);
 
         AnnualPreviewData preview = new AnnualPreviewData();
 
@@ -1052,7 +1052,10 @@ public class ExcelExportService {
         populateBudgetAllocationIncome(workbook, year);
 
         Sheet sheet23 = workbook.getSheet(SHEET_23);
-        if (sheet23 != null) populateForm23(sheet23, year, byTypeCategory, preview.getForm23());
+        if (sheet23 != null) {
+            populateForm23(sheet23, year, byTypeCategory, preview.getForm23());
+            hideAnnualAuxiliaryColumns(sheet23);
+        }
 
         int idx24 = workbook.getSheetIndex(SHEET_24);
         int idx25 = workbook.getSheetIndex(SHEET_25);
@@ -1807,16 +1810,18 @@ public class ExcelExportService {
      * scale値自体は一切変更しない。対象外のシート名は無視する（存在しなければ何もしない）。
      */
     /**
-     * Cycle 34 F-6: 様式２－２（SHEET_22_OVERVIEW）の印刷範囲(A1:AK42)外側にあるAM〜AP列
-     * (0-based 38〜41)には、原本作成時の決算例（特定年度の実データそのまま）が値として残っている。
-     * P2差し戻し方針により、値・数式・罫線は一切変更せず、列を非表示にするだけで原本を保つ
-     * （旧Cycle 28 Take1の clearForm22OverviewResidualValues による値クリアは、原本を書き換えてしまう
-     * ため今回廃止した）。事前に、印刷範囲内(A1:AK42)の数式がこの補助列を参照していないことを
-     * 実測確認済み（AM〜AQ列を参照する数式は、いずれもAM〜AQ列内で完結しており、A〜AK列からの
-     * 参照は存在しない）。AL(37)・AQ(42)は対象外とし、AM〜APの4列だけを非表示にする。
+     * Cycle 34 Take3 P4差し戻し対応: 様式２－２（SHEET_22_OVERVIEW）・様式２－３（SHEET_23）とも、
+     * 公式印刷範囲（それぞれA1:AK42・A1:AK35）の直後AL列から、原本の補助計算が続く右端AR列まで
+     * (0-based 37〜43)に、見出し・元データ・行計・総計といった補助計算が残っている。
+     * Take2までは様式2-2のAM:AP(38-41)だけを非表示にしていたが、Kazumax実機確認でAL・AQ:ARにも
+     * 補助数値（29,510等・753,459の総計）が残っていることが判明したため、対象範囲をAL:AR(37-43)へ
+     * 拡張し、様式2-3にも同じ非表示処理を適用する。値・数式・罫線・列幅・印刷範囲は変更しない
+     * （列を隠すだけで、Excelで再表示すれば原本状態を確認できる）。年度末出力ブック生成
+     * (exportAnnualClosingBook)だけで呼び出し、通常の活動別出力・様式2-4〜2-6・書類.xlsx本体・
+     * DB/Mapper/schemaには一切触れない。
      */
-    private void hideForm22OverviewAuxiliaryColumns(Sheet sheet) {
-        for (int col = 38; col <= 41; col++) {
+    private void hideAnnualAuxiliaryColumns(Sheet sheet) {
+        for (int col = 37; col <= 43; col++) {
             sheet.setColumnHidden(col, true);
         }
     }
