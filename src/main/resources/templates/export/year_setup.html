@@ -143,9 +143,9 @@
 
         <div class="text-center mb-5 pt-3 border-top">
             <button type="button" class="btn btn-outline-danger" onclick="confirmAllYearScope()">
-                現在の絞り込みを無視し、年度の全活動を出力する
+                この年度の全活動をまとめて出力する
             </button>
-            <p class="text-muted small mt-2 mb-0">補助金区分・種別・月・事業名の絞り込みをすべて無視し、選択した年度に属する全活動を対象にします（印刷状態も対象外）。</p>
+            <p class="text-muted small mt-2 mb-0">指定した年度に登録されたすべての活動を、1つの年度末決算ファイルにまとめます。未印刷・印刷済みの状態は関係ありません。</p>
         </div>
     </form>
 
@@ -153,7 +153,7 @@
         function confirmAllYearScope() {
             Swal.fire({
                 title: '年度の全活動を対象にしますか？',
-                text: '補助金区分・種別・月・事業名の絞り込みをすべて無視し、選択した年度に属する全活動が年度末ファイルの対象になります。',
+                text: '指定した年度に登録されたすべての活動を、1つの年度末決算ファイルにまとめます。未印刷・印刷済みの状態は関係ありません。',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'はい、全活動を対象にする',

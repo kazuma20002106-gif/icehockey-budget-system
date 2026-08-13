@@ -8,6 +8,7 @@ import com.miyazaki.icehockey.budgetsystem.model.BudgetAllocation;
 import com.miyazaki.icehockey.budgetsystem.model.BudgetType;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
 import com.miyazaki.icehockey.budgetsystem.model.YearlyBudgetIncome;
+import com.miyazaki.icehockey.budgetsystem.service.BudgetSaveService;
 import com.miyazaki.icehockey.budgetsystem.service.YearlyBudgetIncomeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -33,6 +34,7 @@ public class BudgetAllocationController {
     @Autowired private BudgetTypeMapper budgetTypeMapper;
     @Autowired private YearlyBudgetIncomeMapper yearlyBudgetIncomeMapper;
     @Autowired private YearlyBudgetIncomeService yearlyBudgetIncomeService;
+    @Autowired private BudgetSaveService budgetSaveService;
 
     // ===== 一覧・入力画面 =====
     @GetMapping
@@ -67,8 +69,7 @@ public class BudgetAllocationController {
 
         Map<String, Long> allocatedMap = new HashMap<>();
         for (BudgetAllocation a : budgetAllocationMapper.findByFiscalYear(year)) {
-            long amount = a.getAllocatedAmount() == null ? 0L : a.getAllocatedAmount();
-            allocatedMap.put(a.getBudgetTypeId() + "_" + a.getTargetCategory(), amount);
+            allocatedMap.put(a.getBudgetTypeId() + "_" + a.getTargetCategory(), a.getAllocatedAmount());
         }
 
         List<AllocationRow> rows = new ArrayList<>();
@@ -80,7 +81,8 @@ public class BudgetAllocationController {
             row.setBudgetTypeId(bt);
             row.setBudgetTypeLabel(typeNames.getOrDefault(bt, "区分" + bt));
             row.setTargetCategory(cat);
-            row.setAllocatedAmount(allocatedMap.getOrDefault(key, 0L));
+            // 未登録は空欄表示（null）、既存の0円はそのまま0を表示する
+            row.setAllocatedAmount(allocatedMap.get(key));
             rows.add(row);
         }
 
@@ -106,19 +108,48 @@ public class BudgetAllocationController {
         model.addAttribute("selectedYear", year);
         model.addAttribute("years", availableFiscalYears());
         model.addAttribute("saved", "1".equals(saved));
-        model.addAttribute("incomeSaved", "income".equals(saved));
         model.addAttribute("error", error);
         return "budget_allocations/index";
     }
 
-    // ===== 一括保存 =====
+    // ===== Cycle 34 F-2: 内示額・負担金・その他収入を1フォームで統合保存 =====
+    // 空欄は「更新しない」を意味する。0円にする場合は利用者が明示的に「0」を入力する。
+    // 不正値が1件でもあれば、allocation・incomeとも0件更新でエラー画面へ戻す（書込み開始前に全件検証）。
     @PostMapping("/save")
     public String save(@RequestParam("year") int year,
                        @RequestParam(value = "budgetTypeIds", required = false) List<Integer> budgetTypeIds,
                        @RequestParam(value = "targetCategories", required = false) List<String> targetCategories,
-                       @RequestParam(value = "allocatedAmounts", required = false) List<String> allocatedAmounts) {
+                       @RequestParam(value = "allocatedAmounts", required = false) List<String> allocatedAmounts,
+                       @RequestParam(value = "incomeBudgetTypeIds", required = false) List<Integer> incomeBudgetTypeIds,
+                       @RequestParam(value = "burdenCharges", required = false) List<String> burdenCharges,
+                       @RequestParam(value = "otherIncomes", required = false) List<String> otherIncomes) {
+        // Spring既知の挙動対策: @RequestParam List<String>は、その名前のパラメータが
+        // 「ちょうど1回だけ」出現し、かつ値が空文字の場合、単一Stringとして解決された後
+        // カンマ区切りとして分割され、要素0件の空リストになる（複数行・一部空欄の場合は
+        // 通常どおり空文字を含む配列として保持されるため、この収縮は「1行だけ・かつ空欄」の
+        // ときにだけ起きる）。年度末画面のhidden入力は行数ぶん必ず送信されるため、対応する
+        // キー配列（budgetTypeIds/incomeBudgetTypeIds）が1件のときに限り、値側が空リストへ
+        // 収縮していたら要素1件の空文字へ復元する。
+        allocatedAmounts = restoreSingleBlankElement(budgetTypeIds, allocatedAmounts);
+        burdenCharges = restoreSingleBlankElement(incomeBudgetTypeIds, burdenCharges);
+        otherIncomes = restoreSingleBlankElement(incomeBudgetTypeIds, otherIncomes);
+
+        // その年度に内示額の対象行が1件もない（=画面上テーブルごと非表示）場合、
+        // hidden入力自体が送信されず3つとも丸ごとnullになる。これは不正入力ではなく
+        // 「内示額の変更なし」を意味するため、空リストとして扱い、負担金・その他収入だけの
+        // 保存を妨げない。
+        if (budgetTypeIds == null && targetCategories == null && allocatedAmounts == null) {
+            budgetTypeIds = Collections.emptyList();
+            targetCategories = Collections.emptyList();
+            allocatedAmounts = Collections.emptyList();
+        }
+
         if (budgetTypeIds == null || targetCategories == null || allocatedAmounts == null
                 || budgetTypeIds.size() != targetCategories.size() || budgetTypeIds.size() != allocatedAmounts.size()) {
+            return "redirect:/budget-allocations?year=" + year + "&error=invalid_input";
+        }
+        if (incomeBudgetTypeIds == null || burdenCharges == null || otherIncomes == null
+                || incomeBudgetTypeIds.size() != burdenCharges.size() || incomeBudgetTypeIds.size() != otherIncomes.size()) {
             return "redirect:/budget-allocations?year=" + year + "&error=invalid_input";
         }
 
@@ -130,7 +161,6 @@ public class BudgetAllocationController {
             if (bt == null || cat == null || cat.isBlank()) continue;
             validKeys.add(bt + "_" + cat);
         }
-
         for (int i = 0; i < budgetTypeIds.size(); i++) {
             Integer bt = budgetTypeIds.get(i);
             String cat = targetCategories.get(i);
@@ -139,22 +169,77 @@ public class BudgetAllocationController {
             }
         }
 
-        for (int i = 0; i < budgetTypeIds.size(); i++) {
-            Long amount = parseAmount(allocatedAmounts.get(i));
-            if (amount == null) {
-                // 不正入力（負数・数値変換不可）は保存せず、同じ画面へエラー付きで戻す
-                return "redirect:/budget-allocations?year=" + year + "&error=invalid_amount";
+        // 既知の補助金区分・重複行チェック（負担金・その他収入）
+        Set<Integer> knownTypeIds = new java.util.HashSet<>();
+        for (BudgetType t : budgetTypeMapper.findAll()) knownTypeIds.add(t.getId());
+        Set<Integer> seenIncomeTypes = new java.util.HashSet<>();
+        for (Integer bt : incomeBudgetTypeIds) {
+            if (bt == null || !knownTypeIds.contains(bt) || !seenIncomeTypes.add(bt)) {
+                return "redirect:/budget-allocations?year=" + year + "&error=invalid_input";
             }
         }
 
+        // 書込み開始前に全件検証する（空欄=更新しない を表す null と、不正値の区別）
+        List<Long> parsedAllocationAmounts = new ArrayList<>();
+        for (String raw : allocatedAmounts) {
+            ParsedAmount parsed = parseNullableAmount(raw);
+            if (!parsed.valid) {
+                return "redirect:/budget-allocations?year=" + year + "&error=invalid_amount";
+            }
+            parsedAllocationAmounts.add(parsed.value);
+        }
+        List<Long> parsedBurdenCharges = new ArrayList<>();
+        List<Long> parsedOtherIncomes = new ArrayList<>();
+        for (int i = 0; i < incomeBudgetTypeIds.size(); i++) {
+            ParsedAmount burden = parseNullableAmount(burdenCharges.get(i));
+            ParsedAmount other = parseNullableAmount(otherIncomes.get(i));
+            if (!burden.valid || !other.valid) {
+                return "redirect:/budget-allocations?year=" + year + "&error=invalid_amount";
+            }
+            parsedBurdenCharges.add(burden.value);
+            parsedOtherIncomes.add(other.value);
+        }
+
+        // 空欄（null）の行・列は更新リストへ入れない。既存値は一切触らない。
+        List<BudgetAllocation> allocationUpdates = new ArrayList<>();
         for (int i = 0; i < budgetTypeIds.size(); i++) {
+            Long amount = parsedAllocationAmounts.get(i);
+            if (amount == null) continue; // 空欄 = 既存の内示額を変更しない
             BudgetAllocation a = new BudgetAllocation();
             a.setFiscalYear(year);
             a.setBudgetTypeId(budgetTypeIds.get(i));
             a.setTargetCategory(targetCategories.get(i));
-            a.setAllocatedAmount(parseAmount(allocatedAmounts.get(i)));
-            budgetAllocationMapper.upsert(a);
+            a.setAllocatedAmount(amount);
+            allocationUpdates.add(a);
         }
+
+        // 負担金・その他収入は行単位ではなく列単位で「更新しない」を保持する必要があるため、
+        // 既存値を取得し、空欄の列だけ既存値をそのまま引き継いでマージする（Mapper変更なしで実現）。
+        Map<Integer, YearlyBudgetIncome> existingIncome = new HashMap<>();
+        for (YearlyBudgetIncome inc : yearlyBudgetIncomeMapper.findByFiscalYear(year)) {
+            existingIncome.put(inc.getBudgetTypeId(), inc);
+        }
+        List<YearlyBudgetIncome> incomeUpdates = new ArrayList<>();
+        for (int i = 0; i < incomeBudgetTypeIds.size(); i++) {
+            Long burden = parsedBurdenCharges.get(i);
+            Long other = parsedOtherIncomes.get(i);
+            if (burden == null && other == null) continue; // 両方空欄 = 何も変更しない
+
+            Integer bt = incomeBudgetTypeIds.get(i);
+            YearlyBudgetIncome existing = existingIncome.get(bt);
+            Long finalBurden = burden != null ? burden : (existing != null ? existing.getBurdenCharge() : null);
+            Long finalOther = other != null ? other : (existing != null ? existing.getOtherIncome() : null);
+
+            YearlyBudgetIncome inc = new YearlyBudgetIncome();
+            inc.setFiscalYear(year);
+            inc.setBudgetTypeId(bt);
+            inc.setBurdenCharge(finalBurden);
+            inc.setOtherIncome(finalOther);
+            incomeUpdates.add(inc);
+        }
+
+        // 内示額・負担金その他収入を1トランザクションで実行。Mapper例外なら両表ともロールバック。
+        budgetSaveService.saveAll(allocationUpdates, incomeUpdates);
 
         return "redirect:/budget-allocations?year=" + year + "&saved=1";
     }
@@ -201,16 +286,16 @@ public class BudgetAllocationController {
         return "redirect:/budget-allocations?year=" + year + "&saved=income";
     }
 
-    /** カンマ区切りを除去して数値化。空欄は0円。負数・数値変換不可はnullを返す（保存しない） */
-    private Long parseAmount(String raw) {
-        if (raw == null || raw.isBlank()) return 0L;
-        String cleaned = raw.replace(",", "").trim();
-        try {
-            long v = Long.parseLong(cleaned);
-            return v < 0 ? null : v;
-        } catch (NumberFormatException e) {
-            return null;
+    /**
+     * キー配列（budgetTypeIds等）がちょうど1件で、対応する値配列がSpringの単一空文字収縮により
+     * 空リストになっている場合だけ、要素1件の空文字リストへ復元する。それ以外（null、行数不一致、
+     * 複数行）はそのまま返し、後続の通常のnull/サイズ検証に委ねる。
+     */
+    private List<String> restoreSingleBlankElement(List<?> keys, List<String> values) {
+        if (keys != null && keys.size() == 1 && values != null && values.isEmpty()) {
+            return Collections.singletonList("");
         }
+        return values;
     }
 
     /**
@@ -281,7 +366,7 @@ public class BudgetAllocationController {
         private int budgetTypeId;
         private String budgetTypeLabel;
         private String targetCategory;
-        private long allocatedAmount;
+        private Long allocatedAmount;
 
         public int getBudgetTypeId() { return budgetTypeId; }
         public void setBudgetTypeId(int budgetTypeId) { this.budgetTypeId = budgetTypeId; }
@@ -289,8 +374,8 @@ public class BudgetAllocationController {
         public void setBudgetTypeLabel(String budgetTypeLabel) { this.budgetTypeLabel = budgetTypeLabel; }
         public String getTargetCategory() { return targetCategory; }
         public void setTargetCategory(String targetCategory) { this.targetCategory = targetCategory; }
-        public long getAllocatedAmount() { return allocatedAmount; }
-        public void setAllocatedAmount(long allocatedAmount) { this.allocatedAmount = allocatedAmount; }
+        public Long getAllocatedAmount() { return allocatedAmount; }
+        public void setAllocatedAmount(Long allocatedAmount) { this.allocatedAmount = allocatedAmount; }
     }
 
     public static class IncomeRow {

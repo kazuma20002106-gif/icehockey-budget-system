@@ -42,6 +42,9 @@
                 <p class="mb-3 text-muted small">
                     印刷状態にかかわらず、下の検索条件（年度・月・補助金区分・種別・事業名）に該当する<strong>全活動</strong>が年度末ファイルへ入ります。「印刷ステータス」の絞り込みはこの出力には影響しません。
                 </p>
+                <p class="mb-3 text-muted small">
+                    様式2-3は、補助金額の移動・変更があった場合に使う帳票です。変更がない場合は、上部の「変更理由・移動額」は空欄のままで構いません。変更がある場合だけ、年度末Excelを出力した後にその欄を手入力してください。
+                </p>
                 <a class="btn btn-success btn-lg"
                    th:href="@{/export/year/setup(year=${selectedYear}, budgetTypeId=${selectedBudgetTypeId}, month=${selectedMonth}, targetCategory=${selectedTargetCategory}, projectName=${selectedProjectName})}">
                     年度末決算ファイル出力へ進む

@@ -91,7 +91,8 @@
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white fw-bold">② 名簿を準備する</div>
         <div class="card-body">
-            <p>「<a href="/members">名簿マスタ管理</a>」で氏名・年齢・主な出発地点を登録します。</p>
+            <p>「<a href="/members">名簿マスタ管理</a>」で氏名・年齢・主な出発地点を登録します。ここに登録した名簿は、③の活動入力で氏名を選ぶ候補として使われ、毎回の手入力の手間を減らします。</p>
+            <p class="mb-0">活動を保存すると、その活動で入力した参加者は名簿へ自動的に登録されます。また、活動入力で年齢・出発地などを書き換えた場合、既存の名簿の内容がその活動の入力値で更新されることがあります。</p>
         </div>
     </div>
 
@@ -130,15 +131,19 @@
         <div class="card-header bg-white fw-bold">⑥ 年度末にまとめる</div>
         <div class="card-body">
             <p>「<a href="/export">提出データ出力・集計</a>」の「年度末決算ファイル一括出力」から、対象の年度・条件と提出情報（提出日・団体名・代表者名）を入力し、様式2-1〜2-6をまとめた提出用ブックを作成します。</p>
-            <div class="alert alert-warning py-2 px-3 small mb-0">⚠️ 「年度の全活動を出力する」は、補助金区分・種別・月・事業名の条件をすべて無視します。年度全体を提出するときだけ使用してください。</div>
+            <div class="alert alert-warning py-2 px-3 small mb-2">⚠️ 「この年度の全活動をまとめて出力する」は、指定した年度に登録されたすべての活動を1つの年度末決算ファイルにまとめます（未印刷・印刷済みの状態は関係ありません）。年度全体を提出するときだけ使用してください。</div>
+            <div class="alert alert-info py-2 px-3 small mb-0">💡 様式2-3は、補助金額の移動・変更があった場合に使う帳票です。変更がない場合は、上部の「変更理由・移動額」は空欄のままで構いません。変更がある場合だけ、年度末Excelを出力した後にその欄を手入力してください。</div>
         </div>
     </div>
 
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white fw-bold">データを守る（バックアップ・復元）</div>
         <div class="card-body">
-            <p class="mb-2">大きな変更やPC移行の前は、フォルダー内の「データのバックアップ.bat」を実行して、バックアップファイルを作成します。</p>
-            <div class="alert alert-warning py-2 px-3 small mb-0">⚠️ 「データを復元.bat」は現在のデータを入れ替えます。必要な場合だけ、画面の確認に従って実行してください。</div>
+            <p class="mb-2"><strong>目的：</strong>入力してきた活動・金額・名簿などのデータを、誤操作やPCの不具合から守るための控えを作ります。</p>
+            <p class="mb-2"><strong>実行する時期：</strong>大きな変更やPC移行の前、年度末提出の前など、区切りのタイミングで「データのバックアップ.bat」を実行してください。</p>
+            <p class="mb-2"><strong>成功確認：</strong>実行後に「Backup complete.」と表示され、backupsフォルダーへ新しいファイルが作成されていれば成功です。作成したファイルは、USBメモリやクラウドストレージなど、PCとは別の場所にも控えを置いてください。</p>
+            <div class="alert alert-danger py-2 px-3 small mb-2">🚨 「データを復元.bat」を実行すると、選んだバックアップの内容で<strong>現在のデータを上書き</strong>します。復元後に入力した最新のデータへは戻れません。必要な場合だけ、画面の確認に従って慎重に実行してください。</div>
+            <div class="alert alert-info py-2 px-3 small mb-0">💡 復元を実行すると、上書きする前の現在のデータを自動的にバックアップしてから復元処理を行います（この自動バックアップに失敗した場合、復元自体は実行されません）。誤った復元をした場合でも、この自動バックアップから元の状態へ戻せます。</div>
         </div>
     </div>
 

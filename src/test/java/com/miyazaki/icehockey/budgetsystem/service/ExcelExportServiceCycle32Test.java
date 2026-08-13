@@ -325,13 +325,18 @@ class ExcelExportServiceCycle32Test {
      */
     @Test
     void exportForm24_strayEllipsesOutsidePrintAreaAreRemoved_exactlyEight() throws Exception {
+        // Cycle 34 F-3: 様式2-4テンプレートのdrawing1.xmlを、費用書類.xlsx(参照元)の
+        // 正しい12個の選択楕円へ機械的に置換した。旧テンプレートに残っていた
+        // 印刷範囲外(col37-39,row10-17)の8個の破損・重複楕円はこの移植で解消されたため、
+        // 原本ベースラインは0個が正しい状態になった（pruneStrayEllipses24自体は変更していない）。
         int baselineStrayCount;
         try (java.io.InputStream is = new org.springframework.core.io.ClassPathResource("書類.xlsx").getInputStream();
              Workbook wb = WorkbookFactory.create(is)) {
             Sheet templateSheet = wb.getSheet(SHEET_24);
             baselineStrayCount = countEllipsesInRange(templateSheet, 37, 39, 10, 17);
         }
-        assertEquals(8, baselineStrayCount, "原本の印刷範囲外(col37-39,row10-17)には未使用楕円が正確に8個あるはず");
+        assertEquals(0, baselineStrayCount,
+                "Cycle 34 F-3移植後、原本の印刷範囲外(col37-39,row10-17)には未使用楕円が残っていないはず");
 
         Project project = new Project();
         project.setId(1);

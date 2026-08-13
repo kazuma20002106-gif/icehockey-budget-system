@@ -4,18 +4,15 @@
 <body>
 <div>
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3 class="fw-bold mb-0">予算管理（内示額）
-            <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 予算管理（内示額）"
+        <h3 class="fw-bold mb-0">予算管理（内示額・負担金・その他収入）
+            <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 予算管理"
                     data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
-                    title="ここに入れるのは見込み・内示の予算額です。保存済み活動の使用額と残額はダッシュボードに自動反映されます。決算額をここへ入力する画面ではありません。">&#9432;</button>
+                    title="ここに入れるのは見込み・内示の予算額と、負担金・その他収入です。保存済み活動の使用額と残額はダッシュボードに自動反映されます。決算額をここへ入力する画面ではありません。">&#9432;</button>
         </h3>
     </div>
 
     <div th:if="${saved}" class="alert alert-success">
-        内示額を保存しました。
-    </div>
-    <div th:if="${incomeSaved}" class="alert alert-success">
-        負担金・その他収入を保存しました。
+        入力した金額を保存しました。
     </div>
     <div th:if="${error == 'invalid_amount'}" class="alert alert-danger">
         金額の入力に誤りがあります（負の値、小数、または数値として読み取れない値）。保存されていません。
@@ -40,18 +37,20 @@
         </div>
     </form>
 
-    <div th:if="${#lists.isEmpty(rows)}" class="alert alert-secondary">
-        <p class="mb-2">
-            <span th:text="${selectedYear} + '年度に登録済みの事業がないため、入力対象がありません。'"></span>
-            先に、使う補助金区分・種別を選んだ活動を1件登録すると、予算管理に入力欄が現れます。その後に内示額を入力します。
-        </p>
-        <a href="/activity/new" class="btn btn-primary">活動を登録する</a>
-        <p class="text-muted small mt-2 mb-0">登録後、予算管理へ戻って内示額を入力します。</p>
-    </div>
-
-    <form method="post" action="/budget-allocations/save" th:if="${!#lists.isEmpty(rows)}">
+    <form method="post" action="/budget-allocations/save">
         <input type="hidden" name="year" th:value="${selectedYear}">
-        <div class="card border-0 shadow-sm mb-3">
+
+        <h4 class="fw-bold mt-2">内示額</h4>
+        <div th:if="${#lists.isEmpty(rows)}" class="alert alert-secondary">
+            <p class="mb-2">
+                <span th:text="${selectedYear} + '年度に登録済みの事業がないため、入力対象がありません。'"></span>
+                先に、使う補助金区分・種別を選んだ活動を1件登録すると、予算管理に入力欄が現れます。その後に内示額を入力します。
+            </p>
+            <a href="/activity/new" class="btn btn-primary">活動を登録する</a>
+            <p class="text-muted small mt-2 mb-0">登録後、予算管理へ戻って内示額を入力します。</p>
+        </div>
+
+        <div th:if="${!#lists.isEmpty(rows)}" class="card border-0 shadow-sm mb-3">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="text-muted">
@@ -70,26 +69,15 @@
                                 <input type="hidden" name="targetCategories" th:value="${row.targetCategory}">
                                 <input type="number" name="allocatedAmounts" class="form-control form-control-sm budget-amount-input"
                                        style="max-width: 200px;" min="0" step="1" inputmode="numeric"
-                                       th:value="${row.allocatedAmount}">
+                                       th:value="${row.allocatedAmount}" placeholder="未入力">
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
-        <button type="submit" class="btn btn-primary">内示額を一括保存</button>
-    </form>
 
-    <div class="d-flex justify-content-between align-items-center mb-3 mt-4">
-        <h3 class="fw-bold mb-0">負担金・その他収入
-            <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 負担金・その他収入"
-                    data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
-                    title="補助金区分ごと（年度単位、対象区分は問いません）の負担金・その他収入です。空欄のままなら未入力（NULL）として扱い、0を入力すれば0円として保存します。">&#9432;</button>
-        </h3>
-    </div>
-
-    <form method="post" action="/budget-allocations/save-income">
-        <input type="hidden" name="year" th:value="${selectedYear}">
+        <h4 class="fw-bold mt-4">負担金・その他収入</h4>
         <div class="card border-0 shadow-sm mb-3">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -119,7 +107,9 @@
                 </table>
             </div>
         </div>
-        <button type="submit" class="btn btn-primary">負担金・その他収入を一括保存</button>
+
+        <p class="text-muted small">空欄は保存済み金額を変更しません。0円にする場合は「0」と入力してください。</p>
+        <button type="submit" class="btn btn-primary">入力した金額をまとめて保存</button>
     </form>
 </div>
 </body>

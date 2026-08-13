@@ -3,14 +3,24 @@ package com.miyazaki.icehockey.budgetsystem.service;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectMapper;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.junit.jupiter.api.Test;
+import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTDrawing;
+import org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTTwoCellAnchor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,6 +45,7 @@ class ExcelExportServiceTest {
     private static final String SHEET_22_1_TOP = "様式２－２－１　事業別決算書（トップチーム活用)";
     private static final String SHEET_22_1_FURUSATO = "様式２－２－１　事業別決算書（ふるさと）";
     private static final String SHEET_23 = "様式２－３";
+    private static final String SHEET_24 = "様式２－４①②事業実施・実績報告書（選手強化費）";
 
     @Test
     void annualClosingBook_2026_writesFiscalYearAndClearsForm23Dummies() throws Exception {
@@ -266,5 +277,178 @@ class ExcelExportServiceTest {
         Cell cell = row.getCell(colIndex);
         if (cell == null || cell.getCellType() != CellType.NUMERIC) return null;
         return cell.getNumericCellValue();
+    }
+
+    // ===== Cycle 34 F-3: 様式2-4テンプレートの12丸移植 回帰テスト =====
+    //
+    // 費用書類.xlsx(参照元)のdrawing1.xml丸12個を書類.xlsxへ機械的に移植した後、
+    // 「活動名2種(強化練習/遠征試合) × 種別4種(成年男子/女子/少年男子/女子)」の全8組合せについて、
+    // 左右それぞれ選択された1面には丸がちょうど2個(活動名1個+種別1個)、
+    // 未使用の反対面には丸が0個、印刷範囲外(pruneStrayEllipses24の対象範囲)にも丸が0個であることを検証する。
+    // DBへ新規テストデータを作らず、テンプレートを直接cloneして合成Projectを渡す純粋なExcelロジック検証。
+
+    private static final String[] FORM24_PROJECT_NAMES = {"強化練習", "遠征試合"};
+    private static final String[] FORM24_CATEGORIES = {"成年男子", "成年女子", "少年男子", "少年女子"};
+
+    @Test
+    void form24Template_allNameCategoryCombinations_selectExactlyOneEllipsePerSelectedSide() throws Exception {
+        for (String name : FORM24_PROJECT_NAMES) {
+            for (String category : FORM24_CATEGORIES) {
+                Project p = new Project();
+                p.setName(name);
+                p.setTargetCategory(category);
+
+                try (Workbook wb = loadTemplateWorkbookFresh()) {
+                    int templateIndex = wb.getSheetIndex(SHEET_24);
+                    assertTrue(templateIndex >= 0, "テンプレートに" + SHEET_24 + "が存在すること");
+                    Sheet newSheet = wb.cloneSheet(templateIndex);
+
+                    invokePruneSide(newSheet, 0, p);      // 左面: 選択あり
+                    invokePruneSide(newSheet, 17, null);  // 右面: 選択なし（未使用）
+                    invokePruneStray(newSheet);
+
+                    List<int[]> ellipses = collectEllipseFromColRow(newSheet);
+                    List<int[]> leftEllipses = filterByColRange(ellipses, 4, 17);
+                    List<int[]> rightEllipses = filterByColRange(ellipses, 21, 34);
+                    List<int[]> strayEllipses = filterStray(ellipses);
+
+                    String ctx = "name=" + name + ", category=" + category;
+                    assertEquals(2, leftEllipses.size(), "選択された左面(" + ctx + ")は丸ちょうど2個のはず");
+                    assertEquals(0, rightEllipses.size(), "未使用の右面(" + ctx + ")は丸0個のはず");
+                    assertEquals(0, strayEllipses.size(), "印刷範囲外(" + ctx + ")には丸が残らないはず");
+
+                    Set<String> leftLabels = new HashSet<>();
+                    for (int[] cr : leftEllipses) {
+                        String label = invokeClassify(cr[1], cr[0] - 0);
+                        assertNotNull(label, "左面の丸(" + ctx + ")はclassifyTemplateEllipse24の6分類のいずれかに一致するはず: col=" + cr[0] + " row=" + cr[1]);
+                        leftLabels.add(label);
+                    }
+                    assertEquals(new HashSet<>(List.of("PROJECT:" + name, "CATEGORY:" + category)), leftLabels,
+                            "左面(" + ctx + ")に残る丸は選択された活動名1個・種別1個ちょうどのはず");
+                }
+            }
+        }
+    }
+
+    private Workbook loadTemplateWorkbookFresh() throws Exception {
+        ClassPathResource resource = new ClassPathResource("書類.xlsx");
+        try (InputStream is = resource.getInputStream()) {
+            return WorkbookFactory.create(is);
+        }
+    }
+
+    private void invokePruneSide(Sheet sheet, int colOffset, Project project) throws Exception {
+        Method m = ExcelExportService.class.getDeclaredMethod("pruneTemplateEllipses24Side", Sheet.class, int.class, Project.class);
+        m.setAccessible(true);
+        m.invoke(excelExportService, sheet, colOffset, project);
+    }
+
+    private void invokePruneStray(Sheet sheet) throws Exception {
+        Method m = ExcelExportService.class.getDeclaredMethod("pruneStrayEllipses24", Sheet.class);
+        m.setAccessible(true);
+        m.invoke(excelExportService, sheet);
+    }
+
+    private String invokeClassify(int row1, int localCol) throws Exception {
+        Method m = ExcelExportService.class.getDeclaredMethod("classifyTemplateEllipse24", int.class, int.class);
+        m.setAccessible(true);
+        return (String) m.invoke(excelExportService, row1, localCol);
+    }
+
+    /** シート上のドローイングから、楕円(prstGeom=ellipse)図形の from(col,row) を全件収集する */
+    private List<int[]> collectEllipseFromColRow(Sheet sheet) {
+        List<int[]> result = new ArrayList<>();
+        if (!(sheet instanceof XSSFSheet)) return result;
+        XSSFDrawing drawing = ((XSSFSheet) sheet).getDrawingPatriarch();
+        if (drawing == null) return result;
+        CTDrawing ctd = drawing.getCTDrawing();
+        for (int i = 0; i < ctd.sizeOfTwoCellAnchorArray(); i++) {
+            CTTwoCellAnchor anchor = ctd.getTwoCellAnchorArray(i);
+            if (!anchor.isSetSp() || anchor.getSp() == null || anchor.getSp().getSpPr() == null) continue;
+            if (!anchor.getSp().getSpPr().isSetPrstGeom()) continue;
+            String prst = anchor.getSp().getSpPr().getPrstGeom().getPrst().toString();
+            if (!"ellipse".equals(prst)) continue;
+            result.add(new int[]{anchor.getFrom().getCol(), anchor.getFrom().getRow()});
+        }
+        return result;
+    }
+
+    private List<int[]> filterByColRange(List<int[]> ellipses, int colMin, int colMax) {
+        List<int[]> out = new ArrayList<>();
+        for (int[] cr : ellipses) {
+            if (cr[0] >= colMin && cr[0] <= colMax) out.add(cr);
+        }
+        return out;
+    }
+
+    /** pruneStrayEllipses24と同じ対象範囲(col37-39, row10-17)に残っている丸を検出する */
+    private List<int[]> filterStray(List<int[]> ellipses) {
+        List<int[]> out = new ArrayList<>();
+        for (int[] cr : ellipses) {
+            if (cr[0] >= 37 && cr[0] <= 39 && cr[1] >= 10 && cr[1] <= 17) out.add(cr);
+        }
+        return out;
+    }
+
+    // ===== Cycle 34 F-6: 様式2-2 補助列(AM:AP)非表示化 回帰テスト =====
+    //
+    // 印刷範囲外の補助欄AM:AP(0-based 38-41)は削除ではなく非表示にする方針への変更を検証する。
+    // 値・数式・印刷範囲・主要金額セルは変更しないことも合わせて確認する。
+
+    @Test
+    void annualClosingBook_form22Overview_auxiliaryColumnsHiddenNotCleared() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = wb.getSheet(SHEET_22_OVERVIEW);
+            assertNotNull(sheet, SHEET_22_OVERVIEW + " must exist");
+
+            // AM(38)〜AP(41)は非表示、AL(37)・AQ(42)・A〜AK(0-36)は非表示にしない
+            for (int col = 38; col <= 41; col++) {
+                assertTrue(sheet.isColumnHidden(col), "col" + col + "(AM-AP)は非表示のはず");
+            }
+            assertFalse(sheet.isColumnHidden(37), "AL(37)は対象外・非表示にしないはず");
+            assertFalse(sheet.isColumnHidden(42), "AQ(42)は対象外・非表示にしないはず");
+            for (int col = 0; col <= 36; col++) {
+                assertFalse(sheet.isColumnHidden(col), "col" + col + "(A-AK)は非表示にしないはず");
+            }
+
+            // 印刷範囲はA1:AK42のまま
+            int idx = wb.getSheetIndex(sheet);
+            String printArea = wb.getPrintArea(idx);
+            assertTrue(printArea != null && printArea.endsWith("!A1:AK42"),
+                    "printAreaはA1:AK42のままのはず。実際: " + printArea);
+
+            // 主要金額セル(J7:J9)は既存どおり存在し、非表示化の影響を受けない
+            for (int row = 6; row <= 8; row++) {
+                Row r = sheet.getRow(row);
+                assertNotNull(r, "row" + (row + 1) + "が存在すること");
+            }
+        }
+    }
+
+    /**
+     * 旧clearForm22OverviewResidualValuesが値クリア対象としていたAN20セルが、
+     * 今回の「非表示化のみ・値は保持」方針により、原本の値のまま残っていることを確認する。
+     * 値の中身そのもの（特定年度の決算例）は検証対象にしない。あくまで「クリアされていない＝
+     * cellがnullでもBLANKでもない」ことだけを確認する（原本テンプレート自体が変更されない限り安定する）。
+     */
+    @Test
+    void annualClosingBook_form22Overview_auxiliaryColumnValuesPreserved() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
+
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = wb.getSheet(SHEET_22_OVERVIEW);
+            assertNotNull(sheet);
+            // AN20 (0-indexed row19, col39) は旧実装でclearCellされていたセル
+            Row row20 = sheet.getRow(19);
+            assertNotNull(row20, "row20が存在すること");
+            Cell an20 = row20.getCell(39);
+            assertNotNull(an20, "AN20セル自体は残っているはず（非表示化のみで削除はしない）");
+            assertNotEquals(CellType.BLANK, an20.getCellType(),
+                    "AN20は今回の方針変更でクリアされず、原本の値を保持しているはず");
+        }
     }
 }

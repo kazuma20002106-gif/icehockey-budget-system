@@ -26,8 +26,12 @@
 
     <div th:if="${scope == 'all_year'}" class="alert alert-warning">
         <i class="bi bi-exclamation-triangle-fill"></i>
-        <strong>現在の絞り込みを無視し、年度の全活動を出力します。</strong>
-        補助金区分・種別・月・事業名の条件はすべて対象外です（印刷状態も対象外）。
+        <strong>この年度の全活動をまとめて出力します。</strong>
+        指定した年度に登録されたすべての活動を、1つの年度末決算ファイルにまとめます。未印刷・印刷済みの状態は関係ありません。
+    </div>
+
+    <div class="alert alert-info small">
+        様式2-3は、補助金額の移動・変更があった場合に使う帳票です。変更がない場合は、上部の「変更理由・移動額」は空欄のままで構いません。変更がある場合だけ、年度末Excelを出力した後にその欄を手入力してください。
     </div>
 
     <div th:if="${!#lists.isEmpty(preview.warnings)}" class="alert alert-danger">
