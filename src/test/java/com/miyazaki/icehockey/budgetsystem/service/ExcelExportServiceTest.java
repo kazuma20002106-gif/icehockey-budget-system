@@ -47,28 +47,42 @@ class ExcelExportServiceTest {
     private static final String SHEET_23 = "様式２－３";
     private static final String SHEET_24 = "様式２－４①②事業実施・実績報告書（選手強化費）";
 
+    /**
+     * Cycle 34 Take2 P4差し戻し(NG-1)対応: 実運用年度2026を使うと、Docker pilot DBに
+     * 実データ（選手強化費の内示額7,000,000円等）が投入され次第、様式2-3のRow26 K等の
+     * 期待値と衝突して結果が変わってしまう。テスト自体は「年度末Excelの完全性」を
+     * 確認するためのものであり、特定年度に実データが無いことへ依存すべきではないため、
+     * 他のテスト・実データと衝突しない固定の隔離年度(9099)を使う。Reiwa表記の期待値も
+     * その隔離年度から動的に計算する（西暦-2018）。exportAnnualClosingBookはprojectIds
+     * を空リストで呼ぶ読み取り専用の出力であり、DBへの追加・更新・削除は行わない。
+     */
+    private static final int ISOLATED_FISCAL_YEAR = 9099;
+
     @Test
-    void annualClosingBook_2026_writesFiscalYearAndClearsForm23Dummies() throws Exception {
+    void annualClosingBook_isolatedYear_writesFiscalYearAndClearsForm23Dummies() throws Exception {
+        int year = ISOLATED_FISCAL_YEAR;
+        double expectedReiwa = year - 2018;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
+        excelExportService.exportAnnualClosingBook(year, Collections.emptyList(), out);
 
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
-            // 要件1: 2-2-1（3シート）の年度が令和8年度(2026-2018)であること
-            assertEquals(8.0, numericValue(wb.getSheet(SHEET_22), 1, 7), "SHEET_22 H2 should be Reiwa 8");
-            assertEquals(8.0, numericValue(wb.getSheet(SHEET_22_1_TOP), 2, 7), "SHEET_22_1_TOP H3 should be Reiwa 8");
-            assertEquals(8.0, numericValue(wb.getSheet(SHEET_22_1_FURUSATO), 2, 7), "SHEET_22_1_FURUSATO H3 should be Reiwa 8");
+            // 要件1: 2-2-1（3シート）の年度が令和表記（隔離年度-2018）であること
+            assertEquals(expectedReiwa, numericValue(wb.getSheet(SHEET_22), 1, 7), "SHEET_22 H2 should be Reiwa " + expectedReiwa);
+            assertEquals(expectedReiwa, numericValue(wb.getSheet(SHEET_22_1_TOP), 2, 7), "SHEET_22_1_TOP H3 should be Reiwa " + expectedReiwa);
+            assertEquals(expectedReiwa, numericValue(wb.getSheet(SHEET_22_1_FURUSATO), 2, 7), "SHEET_22_1_FURUSATO H3 should be Reiwa " + expectedReiwa);
 
             // 要件2: 様式2-3 上部不可侵エリア（1〜23行目）は手を加えない
             Sheet sheet23 = wb.getSheet(SHEET_23);
             assertNotNull(sheet23, "Sheet 2-3 must exist");
             assertNotNull(sheet23.getRow(3), "Inviolable area (Row 4) should remain intact");
 
-            // 要件2: ③ふるさと（Row33）の原本ダミー値605000/750239が残っていないこと（2026年度はふるさと0件）
+            // 要件2: ③ふるさと（Row33）の原本ダミー値605000/750239が残っていないこと（隔離年度はふるさと0件）
             assertBlankOrZero(sheet23, 32, 10, 605000.0, "K33");
             assertBlankOrZero(sheet23, 32, 19, 750239.0, "T33");
             assertBlankOrZero(sheet23, 32, 28, null, "AC33");
 
             // 要件2: ①選手強化費セクション（Row25〜28）も、データなし年度なら空/ゼロであること
+            // （隔離年度にはbudget_allocations等の実データが存在しないため、他年度の入力状況に左右されない）
             for (int r = 24; r <= 27; r++) {
                 assertBlankOrZero(sheet23, r, 10, null, "Row" + (r + 1) + " K");
                 assertBlankOrZero(sheet23, r, 19, null, "Row" + (r + 1) + " T");
@@ -290,41 +304,51 @@ class ExcelExportServiceTest {
     private static final String[] FORM24_PROJECT_NAMES = {"強化練習", "遠征試合"};
     private static final String[] FORM24_CATEGORIES = {"成年男子", "成年女子", "少年男子", "少年女子"};
 
+    /**
+     * Cycle 34 Take2 P4差し戻し(NG-2)対応: 旧版は左側(colOffset=0)だけを選択面として検査し、
+     * 右側(colOffset=17)は常にnull(未使用)として0個であることしか見ていなかった。
+     * 費用書類.xlsxからの12丸移植は左右両面の座標を正本としているため、右側を実際に
+     * 選択した場合も同じ8組合せを検査し、活動名2種×種別4種×左右2面=16ケースを網羅する。
+     */
     @Test
     void form24Template_allNameCategoryCombinations_selectExactlyOneEllipsePerSelectedSide() throws Exception {
-        for (String name : FORM24_PROJECT_NAMES) {
-            for (String category : FORM24_CATEGORIES) {
-                Project p = new Project();
-                p.setName(name);
-                p.setTargetCategory(category);
+        int[] sides = {0, 17}; // 0=左面, 17=右面
+        for (int selectedSide : sides) {
+            int otherSide = (selectedSide == 0) ? 17 : 0;
+            for (String name : FORM24_PROJECT_NAMES) {
+                for (String category : FORM24_CATEGORIES) {
+                    Project p = new Project();
+                    p.setName(name);
+                    p.setTargetCategory(category);
 
-                try (Workbook wb = loadTemplateWorkbookFresh()) {
-                    int templateIndex = wb.getSheetIndex(SHEET_24);
-                    assertTrue(templateIndex >= 0, "テンプレートに" + SHEET_24 + "が存在すること");
-                    Sheet newSheet = wb.cloneSheet(templateIndex);
+                    try (Workbook wb = loadTemplateWorkbookFresh()) {
+                        int templateIndex = wb.getSheetIndex(SHEET_24);
+                        assertTrue(templateIndex >= 0, "テンプレートに" + SHEET_24 + "が存在すること");
+                        Sheet newSheet = wb.cloneSheet(templateIndex);
 
-                    invokePruneSide(newSheet, 0, p);      // 左面: 選択あり
-                    invokePruneSide(newSheet, 17, null);  // 右面: 選択なし（未使用）
-                    invokePruneStray(newSheet);
+                        invokePruneSide(newSheet, selectedSide, p);     // 選択面: 選択あり
+                        invokePruneSide(newSheet, otherSide, null);     // 反対面: 選択なし（未使用）
+                        invokePruneStray(newSheet);
 
-                    List<int[]> ellipses = collectEllipseFromColRow(newSheet);
-                    List<int[]> leftEllipses = filterByColRange(ellipses, 4, 17);
-                    List<int[]> rightEllipses = filterByColRange(ellipses, 21, 34);
-                    List<int[]> strayEllipses = filterStray(ellipses);
+                        List<int[]> ellipses = collectEllipseFromColRow(newSheet);
+                        List<int[]> selectedEllipses = filterByColRange(ellipses, selectedSide + 4, selectedSide + 17);
+                        List<int[]> otherEllipses = filterByColRange(ellipses, otherSide + 4, otherSide + 17);
+                        List<int[]> strayEllipses = filterStray(ellipses);
 
-                    String ctx = "name=" + name + ", category=" + category;
-                    assertEquals(2, leftEllipses.size(), "選択された左面(" + ctx + ")は丸ちょうど2個のはず");
-                    assertEquals(0, rightEllipses.size(), "未使用の右面(" + ctx + ")は丸0個のはず");
-                    assertEquals(0, strayEllipses.size(), "印刷範囲外(" + ctx + ")には丸が残らないはず");
+                        String ctx = "side=" + selectedSide + ", name=" + name + ", category=" + category;
+                        assertEquals(2, selectedEllipses.size(), "選択された面(" + ctx + ")は丸ちょうど2個のはず");
+                        assertEquals(0, otherEllipses.size(), "未使用の反対面(" + ctx + ")は丸0個のはず");
+                        assertEquals(0, strayEllipses.size(), "印刷範囲外(" + ctx + ")には丸が残らないはず");
 
-                    Set<String> leftLabels = new HashSet<>();
-                    for (int[] cr : leftEllipses) {
-                        String label = invokeClassify(cr[1], cr[0] - 0);
-                        assertNotNull(label, "左面の丸(" + ctx + ")はclassifyTemplateEllipse24の6分類のいずれかに一致するはず: col=" + cr[0] + " row=" + cr[1]);
-                        leftLabels.add(label);
+                        Set<String> labels = new HashSet<>();
+                        for (int[] cr : selectedEllipses) {
+                            String label = invokeClassify(cr[1], cr[0] - selectedSide);
+                            assertNotNull(label, "選択面の丸(" + ctx + ")はclassifyTemplateEllipse24の6分類のいずれかに一致するはず: col=" + cr[0] + " row=" + cr[1]);
+                            labels.add(label);
+                        }
+                        assertEquals(new HashSet<>(List.of("PROJECT:" + name, "CATEGORY:" + category)), labels,
+                                "選択面(" + ctx + ")に残る丸は選択された活動名1個・種別1個ちょうどのはず");
                     }
-                    assertEquals(new HashSet<>(List.of("PROJECT:" + name, "CATEGORY:" + category)), leftLabels,
-                            "左面(" + ctx + ")に残る丸は選択された活動名1個・種別1個ちょうどのはず");
                 }
             }
         }
