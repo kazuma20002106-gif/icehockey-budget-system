@@ -1,12 +1,14 @@
 # CURRENT STATUS
 
-## Cycle 34: 最終チェック指摘の一括修正（CC(P3)実装完了・Dex(P4)レビュー待ち）
+## Cycle 34: 最終チェック指摘の一括修正（Take2完了・Dex(P4)再レビュー待ち）
 
-- **状態**: F-1〜F-7すべて実装完了。予算管理の1フォーム統合保存（空欄=不変、0明示のみ更新、列単位マージ、`BudgetSaveService`で単一トランザクション）、様式2-4の12丸をdrawing XMLレベルで機械移植、様式2-2補助列AM:APの非表示化（値クリアではない）、UI文言4箇所。実装中に自己発見したSpring MVCの重大バグ（単一行・空欄送信で配列が収縮し誤ってinvalid_input判定される不具合）を修正。CCクルー3観点セルフレビューで金額保存側の重大指摘1件（内示額0行の年度で負担金保存が拒否される回帰）が見つかり修正済み。mvn test全件成功（既存の環境ドリフト1件を除く、Cycle 34無関係と実証済み）。Docker pilot実出力で4+1観点すべて確認。`app.version=v1.0.14`。
+- **状態**: P4差し戻し（NG-1: 年度末Excelテストの実データ依存、NG-2: 様式2-4右側選択面の網羅不足）に対応。テストのみ修正: 対象年度を実運用2026から隔離年度9099へ変更しRow26 K等の実データ衝突を解消、様式2-4丸テストを左右両面×8組合せ計16ケースへ拡張。実装ソース・テンプレート・DB・UI文言は無変更。`mvn test`全59件成功（失敗0件）。Docker pilot実出力で2-4丸・2-2非表示ともTake1と同一結果を再確認。`app.version=v1.0.15`。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_34_final_check_fixes.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_34_final_check_fixes.md`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_34_final_check_fixes.md`
-- **次担当**: Dex(P4)。P3報告のDIFFレビューを行うこと。
+- **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_34_final_check_fixes.md`
+- **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_34_final_check_fixes.md`
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_34_final_check_fixes_take2.md`
+- **次担当**: Dex(P4)。Take2の再レビューを行うこと。
 - **Stop Conditions**: DB schema・mapper変更禁止。ホストDBへ接続しない。配布ZIPを作成しない。`費用書類.xlsx`・帳票全体を置換しない。
 
 ---
@@ -27,7 +29,7 @@
 
 ## Current Cycle
 
-- Cycle 34 (Final Check Fixes) - CC(P3)実装完了、Dex(P4)レビュー待ち
+- Cycle 34 (Final Check Fixes) - Take2完了、Dex(P4)再レビュー待ち
 - Release Gate Take3 (Hotfix Take2) - Kazumax実機最終確認待ち
 - Cycle 33 (Final Polish: Print & UI) - 本体P4 OK
 - Cycle 32 (Excel Print & Capacity) - P4 OK
@@ -37,14 +39,14 @@
 
 ## 次の担当
 
-- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_34_final_check_fixes.md` を読み、DIFFレビューを行う。
+- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_34_final_check_fixes_take2.md` を読み、Take2のDIFFレビューを行う。
 
 ## 今回読むべきファイル
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
-4. `docs/handoff/P3_CC_to_Dex/cycle_34_final_check_fixes.md`
+4. `docs/handoff/P3_CC_to_Dex/cycle_34_final_check_fixes_take2.md`
 
 ## Stop Conditions
 
