@@ -699,45 +699,6 @@ public class ExcelExportService {
         }
     }
 
-    // ===== Cycle 33: 様式2-1/2-2/2-3の横幅をA4 1ページへ固定（縦は無制限） =====
-
-    /**
-     * 様式2-1・様式2-2・様式2-3の3シートにだけ、横幅を1ページへ固定する印刷設定を適用する。
-     * 2-4〜2-6用の applyPrintSettings とは完全に別のヘルパーであり、既存の対象外シートには一切影響しない。
-     * fitToHeight は明示的に 0（高さ無制限）を指定する。単に setFitHeight を呼ばずに省略すると、
-     * OOXML仕様上 pageSetup の fitToWidth/fitToHeight は未指定時にどちらも既定値 1 として扱われ、
-     * Cycle 28で修正した「縦1ページへ強制圧縮され文字が判読不能になる」致命的バグを再発させてしまう
-     * （実測で確認済み: setFitHeightを呼ばない場合、生成XMLのpageSetupにfitToHeight属性が一切出力されず、
-     * OOXML既定値の1として解釈される）。Dex P2指示は「setFitHeightを呼ばない」だったが、
-     * その通りに実装すると意図（縦を勝手に縮めない）と正反対の結果になるため、
-     * 「fitToHeight=1を書き込むことを禁止」という意図を汲み、0（無制限）を明示指定する形へ変更した。
-     */
-    private void applyAnnualBasePrintSettings(Workbook workbook) {
-        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_21, "A1:AN45");
-        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22_OVERVIEW, "A1:AK42");
-        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_23, "A1:AK35");
-        // Cycle 33 Hotfix: 様式2-2-1×3（選手強化費/トップチーム活用/ふるさと）も同じ横幅1ページ固定を適用する。
-        // disableFitToPage(SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26)の直後に呼ばれるため、
-        // このヘルパーが対象3シートのfitToPage/fitWidth/fitHeightの最終状態を意図どおり上書きする。
-        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22, "A1:AN44");
-        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22_1_TOP, "A1:AN43");
-        applyAnnualBasePrintSettingsForSheet(workbook, SHEET_22_1_FURUSATO, "A1:AN43");
-    }
-
-    private void applyAnnualBasePrintSettingsForSheet(Workbook workbook, String sheetName, String printArea) {
-        Sheet sheet = workbook.getSheet(sheetName);
-        if (sheet == null) return;
-        int sheetIndex = workbook.getSheetIndex(sheet);
-        workbook.setPrintArea(sheetIndex, printArea);
-        org.apache.poi.ss.usermodel.PrintSetup printSetup = sheet.getPrintSetup();
-        printSetup.setPaperSize(org.apache.poi.ss.usermodel.PrintSetup.A4_PAPERSIZE);
-        printSetup.setLandscape(false);
-        sheet.setAutobreaks(true);
-        sheet.setFitToPage(true);
-        printSetup.setFitWidth((short) 1);
-        printSetup.setFitHeight((short) 0);
-    }
-
     // ===== Cycle 32: 様式2-4テンプレート外側の未使用楕円削除 =====
 
     /**
@@ -1031,8 +992,13 @@ public class ExcelExportService {
         try (InputStream is = resource.getInputStream()) {
             workbook = WorkbookFactory.create(is);
         }
-        disableFitToPage(workbook, SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26);
-        applyAnnualBasePrintSettings(workbook);
+        // Cycle 35 P2差し戻し: 年度末6シート（様式2-1/2-2/2-2-1×3/2-3）は書類.xlsxを読み込んだ時点で
+        // 既に原本そのもののシート（クローンではない）であり、原本の印刷設定（scale/fitToPage/
+        // 印刷範囲等）をそのまま保持している。Cycle 33〜34で「横幅1ページ固定」を目的に
+        // disableFitToPage+applyAnnualBasePrintSettingsによる一律上書きを行っていたが、これが
+        // 原本の正しい設定（例: 様式2-2は複数ページ相当の縦長帳票）を破壊し、Kazumax実機で
+        // 様式2-2が1ページに収まらない不具合の原因となっていた。原本設定を変更しない（何もしない）
+        // ことが最小かつ最も正確な復元であるため、一律上書きは完全に撤廃した。
         Sheet sheet22Overview = workbook.getSheet(SHEET_22_OVERVIEW);
         if (sheet22Overview != null) hideAnnualAuxiliaryColumns(sheet22Overview);
 

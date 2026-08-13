@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -94,55 +95,121 @@ class ExcelExportServiceTest {
     }
 
     /**
-     * Cycle 33: 様式2-1/2-2/2-3の横幅だけを1ページへ固定し、縦は無制限であることを検証する。
-     * fitToHeightは明示的に0（無制限）が書き込まれていることまで確認する（OOXML仕様上、
-     * fitToHeight属性を省略すると既定値1として扱われ、Cycle28で修正した縦圧縮バグが再発するため、
-     * 単に「値を検証しない」ではなく「0が明示されていること」自体を仕様として固定する）。
+     * Cycle 35 P4差し戻し対応: Cycle 33〜34で年度末6シート（様式2-1/2-2/2-2-1×3/2-3）に
+     * 一律「横幅1ページ固定・縦無制限」を上書きしていたが、これが原本作成者が調整済みの
+     * 印刷設定を破壊し、Kazumax実機で様式2-2が正しく収まらない不具合の原因になっていた。
+     * 年度末6シートは書類.xlsxを読み込んだ時点で既に原本そのもの（クローンではない）であるため、
+     * 一切の印刷設定上書きを撤廃し、原本の印刷範囲・用紙・向き・scale・fitToPage・fitWidth・
+     * fitHeight・autobreaksがそのまま保持されることを、同じクラスパスの書類.xlsxと比較して検証する。
      */
+    private static final String[] ANNUAL_BASE_SHEET_NAMES = {
+        SHEET_21, SHEET_22_OVERVIEW, SHEET_22, SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_23
+    };
+
     @Test
-    void annualClosingBook_form21_22overview_23_printSettingsFixWidthOnly() throws Exception {
+    void annualClosingBook_baseSheets_printSettingsMatchOriginalTemplate() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
 
-        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
-            assertPrintSettingsFixWidthOnly(wb, SHEET_21, "A1:AN45");
-            assertPrintSettingsFixWidthOnly(wb, SHEET_22_OVERVIEW, "A1:AK42");
-            assertPrintSettingsFixWidthOnly(wb, SHEET_23, "A1:AK35");
+        try (Workbook generated = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()));
+             Workbook original = loadTemplateWorkbookFresh()) {
+            for (String sheetName : ANNUAL_BASE_SHEET_NAMES) {
+                assertPrintSettingsMatchOriginal(original, generated, sheetName);
+            }
         }
     }
 
-    private void assertPrintSettingsFixWidthOnly(Workbook wb, String sheetName, String expectedPrintArea) {
-        Sheet sheet = wb.getSheet(sheetName);
-        assertNotNull(sheet, sheetName + " must exist");
-        int idx = wb.getSheetIndex(sheet);
-        String printArea = wb.getPrintArea(idx);
-        assertTrue(printArea != null && printArea.endsWith("!" + expectedPrintArea),
-                sheetName + " printArea should end with !" + expectedPrintArea + " but was " + printArea);
-        assertEquals(PrintSetup.A4_PAPERSIZE, sheet.getPrintSetup().getPaperSize(), sheetName + " should be A4");
-        assertFalse(sheet.getPrintSetup().getLandscape(), sheetName + " should be portrait");
-        assertTrue(sheet.getFitToPage(), sheetName + " should have fitToPage=true");
-        assertEquals((short) 1, sheet.getPrintSetup().getFitWidth(), sheetName + " fitWidth should be 1");
-        assertEquals((short) 0, sheet.getPrintSetup().getFitHeight(),
-                sheetName + " fitHeight should be explicitly 0 (unconstrained), not left at the OOXML default of 1");
-        assertTrue(sheet.getAutobreaks(), sheetName + " should have autobreaks=true");
+    private void assertPrintSettingsMatchOriginal(Workbook original, Workbook generated, String sheetName) {
+        Sheet origSheet = original.getSheet(sheetName);
+        Sheet genSheet = generated.getSheet(sheetName);
+        assertNotNull(origSheet, sheetName + " must exist in original template");
+        assertNotNull(genSheet, sheetName + " must exist in generated annual workbook");
+
+        int origIdx = original.getSheetIndex(origSheet);
+        int genIdx = generated.getSheetIndex(genSheet);
+        String origPrintArea = original.getPrintArea(origIdx);
+        String genPrintArea = generated.getPrintArea(genIdx);
+        assertEquals(origPrintArea, genPrintArea, sheetName + " printArea should exactly match the original template (unchanged)");
+
+        PrintSetup origPs = origSheet.getPrintSetup();
+        PrintSetup genPs = genSheet.getPrintSetup();
+        assertEquals(origPs.getPaperSize(), genPs.getPaperSize(), sheetName + " paperSize should match original template");
+        assertEquals(origPs.getLandscape(), genPs.getLandscape(), sheetName + " landscape should match original template");
+        assertEquals(origPs.getScale(), genPs.getScale(), sheetName + " scale should match original template (untouched)");
+        assertEquals(origSheet.getFitToPage(), genSheet.getFitToPage(), sheetName + " fitToPage should match original template");
+        assertEquals(origPs.getFitWidth(), genPs.getFitWidth(), sheetName + " fitWidth should match original template");
+        assertEquals(origPs.getFitHeight(), genPs.getFitHeight(), sheetName + " fitHeight should match original template");
+        assertEquals(origSheet.getAutobreaks(), genSheet.getAutobreaks(), sheetName + " autobreaks should match original template");
     }
 
     /**
-     * Cycle 33 Hotfix: 様式2-2-1×3（選手強化費/トップチーム活用/ふるさと）にも
-     * 2-1/2-2/2-3と同じ横幅1ページ固定・縦無制限の印刷設定を適用する。
-     * disableFitToPage(SHEET_22_1_TOP, SHEET_22_1_FURUSATO, SHEET_26)がfitToPage=falseへ倒した後、
-     * applyAnnualBasePrintSettingsが対象3枚をfitToPage=trueへ確実に上書きしていることを検証する。
+     * POIのgetFitWidth/getFitHeightはOOXML未指定時に既定値1を返すため、上のPOIレベル比較だけでは
+     * 「原本がpageSetUpPr/fitToHeight属性を持たないシートに、生成物が新しい属性を書き込んでいないか」
+     * までは判別できない。年度末出力を直接zip展開し、原本と生成後のpageSetup/pageSetUpPr要素の
+     * 生XML属性文字列そのものが一致することを、対象6シート全件で確認する。
      */
     @Test
-    void annualClosingBook_form221x3_printSettingsFixWidthOnly() throws Exception {
+    void annualClosingBook_baseSheets_rawPageSetupXmlUnchangedFromOriginal() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
 
-        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
-            assertPrintSettingsFixWidthOnly(wb, SHEET_22, "A1:AN44");
-            assertPrintSettingsFixWidthOnly(wb, SHEET_22_1_TOP, "A1:AN43");
-            assertPrintSettingsFixWidthOnly(wb, SHEET_22_1_FURUSATO, "A1:AN43");
+        Map<String, String> originalPageSetupBySheetName = extractPageSetupXmlBySheetName(
+                new ClassPathResource("書類.xlsx").getInputStream().readAllBytes());
+        Map<String, String> generatedPageSetupBySheetName = extractPageSetupXmlBySheetName(out.toByteArray());
+
+        for (String sheetName : ANNUAL_BASE_SHEET_NAMES) {
+            String originalXml = originalPageSetupBySheetName.get(sheetName);
+            String generatedXml = generatedPageSetupBySheetName.get(sheetName);
+            assertNotNull(originalXml, sheetName + " should have a pageSetup element in the original template");
+            assertEquals(originalXml, generatedXml,
+                    sheetName + " pageSetup(+pageSetUpPr) raw XML should be byte-identical to the original template");
         }
+    }
+
+    /** xlsxのバイト列から、シート名 -> (pageSetUpPr + pageSetup) の生XML文字列 のマップを作る */
+    private Map<String, String> extractPageSetupXmlBySheetName(byte[] xlsxBytes) throws Exception {
+        Map<String, String> sheetNameToRid = new java.util.HashMap<>();
+        Map<String, String> ridToTarget = new java.util.HashMap<>();
+        Map<String, String> result = new java.util.HashMap<>();
+
+        try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(new ByteArrayInputStream(xlsxBytes))) {
+            java.util.zip.ZipEntry entry;
+            Map<String, byte[]> files = new java.util.HashMap<>();
+            while ((entry = zis.getNextEntry()) != null) {
+                files.put(entry.getName(), zis.readAllBytes());
+            }
+
+            String workbookXml = new String(files.get("xl/workbook.xml"), java.nio.charset.StandardCharsets.UTF_8);
+            java.util.regex.Matcher sm = java.util.regex.Pattern
+                    .compile("<sheet name=\"([^\"]*)\"[^>]*r:id=\"(rId\\d+)\"[^>]*/>")
+                    .matcher(workbookXml);
+            while (sm.find()) {
+                sheetNameToRid.put(sm.group(1), sm.group(2));
+            }
+
+            String relsXml = new String(files.get("xl/_rels/workbook.xml.rels"), java.nio.charset.StandardCharsets.UTF_8);
+            java.util.regex.Matcher rm = java.util.regex.Pattern
+                    .compile("<Relationship Id=\"(rId\\d+)\"[^>]*Target=\"([^\"]*)\"[^>]*/>")
+                    .matcher(relsXml);
+            while (rm.find()) {
+                ridToTarget.put(rm.group(1), rm.group(2));
+            }
+
+            for (Map.Entry<String, String> e : sheetNameToRid.entrySet()) {
+                String target = ridToTarget.get(e.getValue());
+                if (target == null) continue;
+                byte[] sheetBytes = files.get("xl/" + target);
+                if (sheetBytes == null) continue;
+                String sheetXml = new String(sheetBytes, java.nio.charset.StandardCharsets.UTF_8);
+                java.util.regex.Matcher pp = java.util.regex.Pattern.compile("<pageSetUpPr[^/]*/>").matcher(sheetXml);
+                java.util.regex.Matcher ps = java.util.regex.Pattern.compile("<pageSetup[^/]*/>").matcher(sheetXml);
+                String pageSetUpPr = pp.find() ? pp.group(0) : "";
+                // pageSetupのr:id部分（printerSettingsへの参照）は原本/生成物で番号が変わりうるため比較対象から除く
+                String pageSetup = ps.find() ? ps.group(0).replaceAll("\\s*r:id=\"rId\\d+\"", "") : "";
+                result.put(e.getKey(), pageSetUpPr + "|" + pageSetup);
+            }
+        }
+        return result;
     }
 
     /**
@@ -438,10 +505,12 @@ class ExcelExportServiceTest {
                 assertFalse(sheet.isColumnHidden(col), "col" + col + "(A-AK)は非表示にしないはず");
             }
 
-            // 印刷範囲はA1:AK42のまま
+            // 印刷範囲はA1:AK42のまま（Cycle 35で一律setPrintAreaの上書きを撤廃したため、
+            // 原本テンプレートどおり絶対参照$付きの表記($A$1:$AK$42)で返る。範囲としての
+            // 同一性だけを見るため、比較前に$記号を取り除く）
             int idx = wb.getSheetIndex(sheet);
             String printArea = wb.getPrintArea(idx);
-            assertTrue(printArea != null && printArea.endsWith("!A1:AK42"),
+            assertTrue(printArea != null && printArea.replace("$", "").endsWith("!A1:AK42"),
                     "printAreaはA1:AK42のままのはず。実際: " + printArea);
 
             // 主要金額セル(J7:J9)は既存どおり存在し、非表示化の影響を受けない
@@ -469,10 +538,10 @@ class ExcelExportServiceTest {
                 assertFalse(sheet.isColumnHidden(col), "col" + col + "(A-AK)は非表示にしないはず");
             }
 
-            // 印刷範囲はA1:AK35のまま
+            // 印刷範囲はA1:AK35のまま（原本どおり絶対参照$付き表記になるため$を除いて比較）
             int idx = wb.getSheetIndex(sheet);
             String printArea = wb.getPrintArea(idx);
-            assertTrue(printArea != null && printArea.endsWith("!A1:AK35"),
+            assertTrue(printArea != null && printArea.replace("$", "").endsWith("!A1:AK35"),
                     "printAreaはA1:AK35のままのはず。実際: " + printArea);
         }
     }
