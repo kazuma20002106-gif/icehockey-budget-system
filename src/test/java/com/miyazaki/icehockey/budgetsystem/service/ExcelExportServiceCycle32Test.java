@@ -422,4 +422,166 @@ class ExcelExportServiceCycle32Test {
         if (cell.getCellType() != CellType.NUMERIC) return null;
         return cell.getNumericCellValue();
     }
+
+    // ===== 緊急差し戻し: 様式2-4 参加人員「計」・任意3項目NULL・施設等経費5項目の原本値残存 =====
+    //
+    // Kazumax実機出力で「指導者0名・選手2名」なのに「計3名」と表示される不一致（原本の固定値残存）
+    // が見つかり、横断監査で任意入力欄NULL時の過去文言残存・summary欠損時の施設等経費原本値残存も
+    // 確定した。3件とも書類.xlsxを一切変更せず、ExcelExportService側の出力ロジックだけで解消する。
+
+    private Project baseProject24(int id, String category) {
+        Project project = new Project();
+        project.setId(id);
+        project.setBudgetTypeId(1);
+        project.setTargetCategory(category);
+        project.setEventDate(LocalDate.of(2026, 5, 10));
+        return project;
+    }
+
+    private ProjectParticipant coachParticipant(int id) {
+        ProjectParticipant p = new ProjectParticipant();
+        p.setId(id);
+        p.setMemberRole("指導者");
+        p.setIsAccommodated(false);
+        return p;
+    }
+
+    private ProjectParticipant playerParticipant(int id) {
+        ProjectParticipant p = new ProjectParticipant();
+        p.setId(id);
+        p.setMemberRole("選手");
+        p.setIsAccommodated(false);
+        return p;
+    }
+
+    private Sheet firstForm24Sheet(Workbook wb) {
+        for (Sheet s : wb) {
+            if (s.getSheetName().startsWith("2-4_")) return s;
+        }
+        throw new AssertionError("2-4シートが生成されていない");
+    }
+
+    private void assertCellBlank(Sheet sheet, int rowIndex, int colIndex, String message) {
+        Row row = sheet.getRow(rowIndex);
+        if (row == null) return; // 行自体が無ければ空欄扱い
+        Cell cell = row.getCell(colIndex);
+        boolean blank = cell == null || cell.getCellType() == CellType.BLANK
+                || (cell.getCellType() == CellType.STRING && cell.getStringCellValue().isEmpty());
+        assertTrue(blank, message);
+    }
+
+    /** 受入確認1: 左面のみ（指導者0・選手2）を出力し、単独出力の右面クリアが左面の計(R19)を巻き込んで消さないこと */
+    @Test
+    void exportForm24_soloExport_leftTotalSurvivesRightSideClear() throws Exception {
+        Project project = baseProject24(1, "成年男子");
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(List.of(playerParticipant(5001), playerParticipant(5002)));
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertEquals(2.0, numericOrNull(sheet, 18, 17), "左面の参加人員計(R19)は指導者0+選手2=2のはず");
+        }
+    }
+
+    /** 受入確認2: 左右両面それぞれの計が指導者+選手と一致する（指導者のみ・選手のみ・0人の各ケース） */
+    @Test
+    void exportForm24_pairedExport_bothSidesTotalsMatchCoachPlusPlayerSums() throws Exception {
+        Project left = baseProject24(1, "成年男子");   // 指導者2・選手0 => 計2
+        Project right = baseProject24(2, "成年男子");  // 指導者0・選手3 => 計3
+        when(projectMapper.findById(1)).thenReturn(left);
+        when(projectMapper.findById(2)).thenReturn(right);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(summaryMapper.findByProjectId(2)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(List.of(coachParticipant(6001), coachParticipant(6002)));
+        when(participantMapper.findByProjectId(2)).thenReturn(List.of(playerParticipant(6101), playerParticipant(6102), playerParticipant(6103)));
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1, 2), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertEquals(2.0, numericOrNull(sheet, 18, 17), "左面の計(R19)は指導者2+選手0=2のはず");
+            assertEquals(3.0, numericOrNull(sheet, 18, 34), "右面の計(AI19)は指導者0+選手3=3のはず（原本の数式に依存しない）");
+        }
+    }
+
+    /** 受入確認2の0人ケース: 参加者0人でも計を明示的に0で出力し、空欄のまま原本値が残らないこと */
+    @Test
+    void exportForm24_zeroParticipants_totalIsExplicitZero() throws Exception {
+        Project project = baseProject24(1, "成年男子");
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertEquals(0.0, numericOrNull(sheet, 18, 17), "0人でも計は明示的に0のはず（空欄のまま原本値が残ってはいけない）");
+        }
+    }
+
+    /** 受入確認3: 任意3項目(宿舎名/日程及び内容/事業の成果)がすべてNULLのとき、原本の過去文言でなく空欄になること */
+    @Test
+    void exportForm24_optionalTextFieldsNull_clearedNotStaleTemplateText() throws Exception {
+        Project project = baseProject24(1, "成年男子"); // locationAccommodation/scheduleContent/projectOutcomeは未設定=null
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertCellBlank(sheet, 16, 3, "宿舎名(D17)はNULL時に空欄のはず（原本の過去文言が残ってはいけない）");
+            assertCellBlank(sheet, 34, 3, "日程及び内容(D35)はNULL時に空欄のはず");
+            assertCellBlank(sheet, 40, 3, "事業の成果(D41)はNULL時に空欄のはず");
+        }
+    }
+
+    /** 受入確認4: summaryが存在しない活動でも、施設等経費5項目と合計が0で、原本の過去年金額が残らないこと */
+    @Test
+    void exportForm24_summaryNull_facilityCostsDefaultZeroNoStaleAmount() throws Exception {
+        Project project = baseProject24(1, "成年男子");
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null); // summary欠損
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            for (int row = 23; row <= 27; row++) {
+                assertEquals(0.0, numericOrNull(sheet, row, 3),
+                        "row" + (row + 1) + "(駐車料〜報償費)は0のはず。原本の過去年金額が残ってはいけない");
+            }
+            assertEquals(0.0, numericOrNull(sheet, 33, 3), "合計(row34)も0のはず");
+        }
+    }
+
+    /** 受入確認5: 旅行雑費の人数内訳は従来どおりcoachCount+playerCountと一致し、参加人員計と同じ値になること */
+    @Test
+    void exportForm24_travelMiscHeadcountBreakdown_unaffectedByParticipantTotalFix() throws Exception {
+        Project project = baseProject24(1, "成年男子");
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(
+                List.of(coachParticipant(7001), playerParticipant(7002), playerParticipant(7003)));
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertEquals(3.0, numericOrNull(sheet, 22, 13), "旅行雑費の人数内訳(countCol)は指導者1+選手2=3のまま変わらないはず");
+            assertEquals(3.0, numericOrNull(sheet, 18, 17), "参加人員計(R19)も同じ3のはず");
+        }
+    }
 }

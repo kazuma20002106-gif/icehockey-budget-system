@@ -1,54 +1,51 @@
 # CURRENT STATUS
 
-## Cycle 35: 印刷設定の原本復元（CC(P3)実装完了・Dex(P4)レビュー待ち）
+## Cycle 36: 提出漏れ・金額漏れを防ぐリリース安全修正（P2監査待ち）
 
-- **状態**: 年度末6シート（様式2-1・2-2・2-2-1×3・2-3）への一律印刷設定上書き（fitToPage=true, fitWidth=1, fitHeight=0の強制設定）を完全撤廃し、原本（書類.xlsx）の印刷設定を無加工のまま保持する方式へ変更。Docker pilot実出力で6シート全件のpageSetUpPr/pageSetupがバイト単位で原本と完全一致することを確認。mvn test全61件成功。CCクルー3観点セルフレビューで重大な問題なし。ただし様式2-2-1（トップチーム活用/ふるさと）はfitToPage=1かつfitToWidth/fitToHeight未指定のまま出力されるため、Excel実機での印刷プレビュー目視確認（特に様式2-2）がKazumax側で必須。`app.version=v1.0.17`。ZIP作成・提出は禁止を継続。
-- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_35_print_setup_restore.md`
-- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_35_print_setup_restore.md`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_35_print_setup_restore.md`
-- **次担当**: Dex(P4)。P3報告のDIFFレビューを行うこと。特に様式2-2-1×3のfitToPage=1状態の妥当性を確認し、Kazumaxへの印刷プレビュー確認依頼を判断すること。
-- **Stop Conditions**: DB schema・mapper変更禁止。ホストDBへ接続しない。配布ZIPを作成しない。`費用書類.xlsx`・帳票全体を置換しない。新たに `fitToHeight=1` を指定しない。
+- **状態**: リリース直前監査での指摘を受け、Air(P1)が対象5点のBlueprintを作成した。CC(P3)の緊急修正と並行して設計を先行中。
+- **対象**: 旧2-2導線非表示、scope=all_year往復保持、操作ユーザー未設定時の出力停止、報償費のUI追加、複製活動名の出力停止ガード。
+- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_36_release_safety_fixes.md`
+- **次担当**: Dex(P2)。上記Blueprintを監査し、CC向けの安全な実装指示書を作成すること。
 
----
+## 緊急差し戻し: 様式2-4 原本値残存3件（CC(P3)修正完了・Dex(P4)レビュー待ち）
+
+- **状態**: 参加人員「計」（左R19/右AI19）を必ず数値出力、`clearSide24()`の左右非対称バグ（右面クリア時に左面R19/T19を誤って消す）を修正、任意3項目（宿舎名/日程及び内容/事業の成果）NULL時の空欄化、summary欠損時の施設等経費5項目の初期値0化を実装。実装中、原本テンプレートの複数セル（AI19・D34/U34等）が数式付きで、POIのsetCellValue()が数式を残したままキャッシュ値だけ書き換えることを発見し、`writeSafeNumeric`へ数式除去処理を追加（89箇所へ影響するためCCクルーで副作用なしを確認済み）。mvn test全67件成功。Docker pilot実出力でR19/AI19/D34が数式なしの確定数値であることを確認。`app.version=v1.0.18`。
+- **修正指示**: `docs/handoff/P4_Rollback/urgent_form24_participant_total_stale_template.md`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/urgent_form24_participant_total_stale_template.md`
+- **次担当**: Dex(P4)。P3報告のDIFFレビューと、`writeSafeNumeric`の数式除去という範囲拡大の妥当性確認を行うこと。
+- **Stop Conditions**: ZIP作成・提出はこの修正のDex(P4) OKが出るまで禁止。
+
+## Cycle 35: 印刷設定の原本復元（P4 OK・Kazumax印刷確認済み）
+
+- **状態**: 6シート全件のpageSetUpPr/pageSetupがバイト単位で原本と完全一致することを確認。mvn test全61件成功。`app.version=v1.0.17`。ZIP作成・提出は禁止を継続。
 
 ## Cycle 34: 最終チェック指摘の一括修正（Take3 P4 OK・Kazumax最終確認保留中）
 
-- **状態**: Take3対応完了。年度末Excelの様式2-2・様式2-3で、公式印刷範囲直後の`AL`〜右端`AR`を非表示化。テスト61件全成功、Docker pilot実出力で両シートの非表示範囲・印刷範囲不変・AR35の式保持を確認。`app.version=v1.0.16`。
-- **次担当**: Kazumax。P4指定の最終Excel目視確認を行う予定だったが、Cycle 35の不具合対応を優先するため保留。
+- **状態**: Take3対応完了。`app.version=v1.0.16`。Kazumaxの最終Excel目視確認は保留中。
 
 ## リリースゲート: 総合厳格監査 Take3（Hotfix Take2・P4 OK）
 
-- **状態**: 2-2-1×3の横幅1ページ固定、2-4=84 / 2-5=属性なし(100) / 2-6=89、金額・DB・原本非干渉を確認。`app.version=v1.0.12`。（※このHotfix時の `fitToWidth=1, fitToHeight=0` が2-2等へ副作用を及ぼしたため、Cycle 35で是正中）
-
-## Cycle 33: 最終リリース前調整（印刷確実化・未入力UI）（本体 P4 OK）
-
-- **状態**: 本体P4 OK。`app.version=v1.0.10`。
-
-## Cycle 32: 提出帳票の印刷完全性・人数上限ガード（Take2完了・P4 OK）
-
-- **状態**: P4 OK。`app.version=v1.0.9`。
+- **状態**: 2-2-1×3の横幅1ページ固定、2-4=84 / 2-5=属性なし(100) / 2-6=89、金額・DB・原本非干渉を確認。`app.version=v1.0.12`。
 
 ## Current Cycle
 
-- Cycle 35 (Print Setup Restore) - CC(P3)実装完了、Dex(P4)レビュー待ち
+- Cycle 36 (Release Safety Fixes) - Dex(P2) 監査フェーズ
+- 緊急差し戻し (Form 2-4 Stale Template Fix) - CC(P3)修正完了、Dex(P4)レビュー待ち
+- Cycle 35 (Print Setup Restore) - P4 OK、Kazumax印刷プレビュー確認待ち
 - Cycle 34 (Final Check Fixes) - Take3 P4 OK、Kazumax実機確認保留中
 - Release Gate Take3 (Hotfix Take2) - Kazumax実機最終確認待ち
-- Cycle 33 (Final Polish: Print & UI) - 本体P4 OK
-- Cycle 32 (Excel Print & Capacity) - P4 OK
-- Cycle 31 (Budget UI & First-use guidance) - Kazumax軽い表示確認済み
-- Cycle 30 (Header Layout) - P4 OK、Kazumax軽い表示確認待ち
-- Cycle 29 (Docker Backup & Restore) - P4最終OK。最終ZIP再作成は全体完了後
 
 ## 次の担当
 
-- **Dex(P4)**: `docs/handoff/P3_CC_to_Dex/cycle_35_print_setup_restore.md` を読み、DIFFレビューを行う。
+- **Dex(P2)**: `docs/handoff/P1_Air_Blueprint/cycle_36_release_safety_fixes.md` を読み、CC向けの安全な実装指示書（P2）を作成する。
+- **CC(P3)**: 緊急差し戻しの修正を並行して進める。
 
 ## 今回読むべきファイル
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
 3. `docs/handoff/WORKFLOW_RULES.md`
-4. `docs/handoff/P3_CC_to_Dex/cycle_35_print_setup_restore.md`
+4. `docs/handoff/P1_Air_Blueprint/cycle_36_release_safety_fixes.md`
 
 ## Stop Conditions
 

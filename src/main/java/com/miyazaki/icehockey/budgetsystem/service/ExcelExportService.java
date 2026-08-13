@@ -86,6 +86,10 @@ public class ExcelExportService {
         clearCell(sheet, 16, 3 + colOffset);  // 宿舎名
         clearCell(sheet, 17, 6 + (colOffset > 0 ? 17 : 0)); // 指導者数 (R18C7/R18C24)
         clearCell(sheet, 17, 12 + (colOffset > 0 ? 17 : 0)); // 選手数 (R18C13/R18C30)
+        // 参加人員「計」（左R19/右AI19）は、クリアする面自身のセルだけを消す。
+        // 旧実装は colOffset>0（右面クリア）のときに左面R19まで誤って一緒に消すハードコードを
+        // 持っていたため、単独出力（右面クリア）で左面の「計」が消える危険があった（緊急差し戻し対応）。
+        clearCell(sheet, 18, 17 + colOffset);
         for (int r = 20; r <= 27; r++) {
             clearCell(sheet, r, 3 + colOffset); // 交通費〜報償費
         }
@@ -104,13 +108,6 @@ public class ExcelExportService {
         clearCell(sheet, 22, rateCol);   // 旅行雑費単価
         clearCell(sheet, 22, countCol);  // 旅行雑費人数
         clearCell(sheet, 22, daysCol);   // 旅行雑費日数
-
-        // 右側専用: テンプレート由来の参加人員ダミーデータを追加クリア
-        if (colOffset > 0) {
-            clearCell(sheet, 18, 17); // R19: 参加人員ダミー値 3
-            clearCell(sheet, 18, 19); // T19: 名
-            clearCell(sheet, 18, 34); // 参加人員 計の式 (R19C35)
-        }
     }
 
     public void exportProjectForms(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, OutputStream outputStream) throws Exception {
@@ -216,10 +213,15 @@ public class ExcelExportService {
         // 期日: 令和X年Y月Z日(曜) 形式
         writeSafe(sheet, 14, 3 + colOffset, formatJapaneseDateWithWeekday(project.getEventDate()));
         writeSafe(sheet, 15, 3 + colOffset, project.getLocationVenue());
-        writeSafe(sheet, 16, 3 + colOffset, project.getLocationAccommodation());
-        writeSafe(sheet, 34, 3 + colOffset, project.getScheduleContent());
-        writeSafe(sheet, 40, 3 + colOffset, project.getProjectOutcome());
+        // 宿舎名・日程及び内容・事業の成果は任意入力で、空欄保存はDB上NULLに正規化される。
+        // 共通のwriteSafe()はNULL時に何もしないため、原本テンプレートの過去年文言が残ってしまう
+        // （緊急差し戻し対応）。この3項目に限り、NULLのとき明示的に空欄化する専用ヘルパーを使う。
+        writeSafeOverwritingStaleTemplate(sheet, 16, 3 + colOffset, project.getLocationAccommodation());
+        writeSafeOverwritingStaleTemplate(sheet, 34, 3 + colOffset, project.getScheduleContent());
+        writeSafeOverwritingStaleTemplate(sheet, 40, 3 + colOffset, project.getProjectOutcome());
 
+        // 駐車料〜報償費(施設等経費5項目)は、summaryが存在しない既存データでも原本の過去年金額が
+        // 残らないよう、常に0を明示出力してからDB値があれば上書きする（緊急差し戻し対応）。
         int parkingCost = 0, rentalCost = 0, suppliesCost = 0, serviceCost = 0, compensationCost = 0;
         if (summary != null) {
             parkingCost = nz(summary.getParkingCost());
@@ -227,12 +229,12 @@ public class ExcelExportService {
             suppliesCost = nz(summary.getSuppliesCost());
             serviceCost = nz(summary.getServiceCost());
             compensationCost = nz(summary.getCompensationCost());
-            writeSafeNumeric(sheet, 23, 3 + colOffset, parkingCost);
-            writeSafeNumeric(sheet, 24, 3 + colOffset, rentalCost);
-            writeSafeNumeric(sheet, 25, 3 + colOffset, suppliesCost);
-            writeSafeNumeric(sheet, 26, 3 + colOffset, serviceCost);
-            writeSafeNumeric(sheet, 27, 3 + colOffset, compensationCost);
         }
+        writeSafeNumeric(sheet, 23, 3 + colOffset, parkingCost);
+        writeSafeNumeric(sheet, 24, 3 + colOffset, rentalCost);
+        writeSafeNumeric(sheet, 25, 3 + colOffset, suppliesCost);
+        writeSafeNumeric(sheet, 26, 3 + colOffset, serviceCost);
+        writeSafeNumeric(sheet, 27, 3 + colOffset, compensationCost);
 
         int transportSum = 0;
         int accommodationSum = 0;
@@ -270,6 +272,13 @@ public class ExcelExportService {
             writeSafeNumeric(sheet, 17, 23, coachCount);
             writeSafeNumeric(sheet, 17, 29, playerCount);
         }
+
+        // 参加人員「計」（左R19/右AI19）。原本の左面R19には固定値3が、右面AI19には
+        // X18+AD18の数式が残っており、指導者数・選手数を書き換えても計セルは自動更新されない
+        // （右面は偶然一致するだけで、左面は原本の固定値3のまま残ってしまう）。
+        // 指導者数・選手数と同じタイミングで、その面の「計」を必ず数値で明示上書きする（緊急差し戻し対応）。
+        int participantTotal = coachCount + playerCount;
+        writeSafeNumeric(sheet, 18, 17 + colOffset, participantTotal);
 
         // 旅行雑費・宿泊費の計算内訳を左右それぞれのセルへ書く
         // LEFT(colOffset=0):  単価→col8(I), 人数→col13(N), 日数/泊数→col17(R)
@@ -1857,11 +1866,26 @@ public class ExcelExportService {
         cell.setCellValue(value);
     }
 
+    /**
+     * 緊急差し戻し対応: writeSafe()はNULL時に何もしないため、任意入力（フォーム上は空欄保存可）の
+     * 項目にこれを使うと、原本テンプレートに残る過去年の文言が消えずに残ってしまう。
+     * 宿舎名・日程及び内容・事業の成果の3項目に限定して使う専用ヘルパー。
+     * NULLのときは明示的にセルを空欄化（clearCell）し、共通のwriteSafe()自体の仕様は変えない。
+     */
+    private void writeSafeOverwritingStaleTemplate(Sheet sheet, int rowIndex, int colIndex, String value) {
+        if (value == null) {
+            clearCell(sheet, rowIndex, colIndex);
+            return;
+        }
+        writeSafe(sheet, rowIndex, colIndex, value);
+    }
+
     private void writeSafeNumeric(Sheet sheet, int rowIndex, int colIndex, int value) {
         Row row = sheet.getRow(rowIndex);
         if (row == null) row = sheet.createRow(rowIndex);
         org.apache.poi.ss.usermodel.Cell cell = row.getCell(colIndex);
         if (cell == null) cell = row.createCell(colIndex);
+        clearFormulaIfPresent(cell);
         cell.setCellValue(value);
     }
 
@@ -1870,7 +1894,23 @@ public class ExcelExportService {
         if (row == null) row = sheet.createRow(rowIndex);
         org.apache.poi.ss.usermodel.Cell cell = row.getCell(colIndex);
         if (cell == null) cell = row.createCell(colIndex);
+        clearFormulaIfPresent(cell);
         cell.setCellValue((double) value);
+    }
+
+    /**
+     * 緊急差し戻し対応で判明: 原本テンプレートには、参加人員「計」(AI19)や合計セル(D34/U34)、
+     * 宿泊費内訳(rate*count*daysの数式)など、数式が残っているセルが複数ある。
+     * POIの Cell#setCellValue() は、セルがFORMULA型のとき数式自体は残したままキャッシュ値だけを
+     * 書き換えるため、Excelで実際に開いて再計算されると、数式が参照する他セル（列範囲内の
+     * 未管理列・原本の古い値等）を巻き込んで表示値が変わってしまう危険がある。
+     * writeSafeNumeric()が書き込むセルは常に「アプリ側で計算し確定した値」であるべきなので、
+     * 書込み前に数式そのものを除去し、真にNUMERIC型の確定値へ変換する。
+     */
+    private void clearFormulaIfPresent(org.apache.poi.ss.usermodel.Cell cell) {
+        if (cell.getCellType() == org.apache.poi.ss.usermodel.CellType.FORMULA) {
+            cell.removeFormula();
+        }
     }
 
     private String getCellString(Sheet sheet, int rowIndex, int colIndex) {
