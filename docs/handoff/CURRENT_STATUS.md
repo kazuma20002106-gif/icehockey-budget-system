@@ -7,15 +7,18 @@
 - **対象**: `docs/handoff/WORKFLOW_RULES.md`と`manuals/AI_TEAM_WORKFLOW.md`の削除、`manuals/WORKFLOW_RULES.md`への完全統合、`AGENTS.md`等の参照パス修正。
 - **次担当**: Dex。Blueprintをレビューし、そのまま不要ファイルの削除と統合実装まで完了させること。
 
-## Cycle 36: 提出漏れ・金額漏れを防ぐリリース安全修正（CC(P3) Take2完了・Dex(P4)レビュー待ち）
+## Cycle 36: 提出漏れ・金額漏れを防ぐリリース安全修正（CC(P3) Take3完了・Dex(P4)レビュー待ち）
 
-- **状態**: P4差し戻しNG-1/NG-2をTake2として最小修正。NG-1: `ActivityController`のlegacy Excel出力3経路（`/activity/{id}/export`、`/activity/export/year`、`/activity/export/annual`）に、`ExportController`と同基準の操作ユーザー未設定ガードを追加（Content-Type/header設定・Excel service呼出しより前）。NG-2: 通常/年度末downloadのnull・氏名空白・電話空白の全パターン、legacy 3経路の同パターンを自動テストで固定。pilot DBの`[コピー] 強化練習`(id=195)・Mapper/SQL/Excelテンプレート/金額計算/Docker/ZIP/版番号には触れていない。mvn test全104件成功(Docker pilot)。Docker pilot実出力で3経路の未設定時redirectを確認済み（`system_settings`は検証後に原状復帰）。`app.version=v1.0.18`のまま。
+- **状態**: P4差し戻し(Take2)のNG-3/NG-4をTake3として最小修正。NG-3: legacy 3経路（`/activity/{id}/export`(2-5/2-6以外)、`/activity/export/year`、`/activity/export/annual`）で、Excel生成前に`preflightOfficialProjectNames`を呼びコピー名(id=195)検知時は`/activity?...&error=non_official_name`へ302 redirectするよう修正（従来HTTP 500だった）。NG-4: legacy年度2経路の氏名空白・電話空白テスト、3経路のコピー名検知テスト、2-5/2-6除外テストを追加。id=195・Mapper/SQL/Excelテンプレート/金額計算/Docker/ZIP/版番号には触れていない。mvn test全114件成功(Docker pilot)。Docker pilot実出力でNG-3の改善（500→302）を確認済み。`app.version=v1.0.18`のまま。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_36_release_safety_fixes.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_36_release_safety_fixes.md`
 - **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes.md`
-- **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_36_release_safety_fixes.md`
+- **P4差し戻し(Take1)**: `docs/handoff/P4_Rollback/cycle_36_release_safety_fixes.md`
 - **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes_take2.md`
-- **次担当**: Dex(P4)。NG-1/NG-2の修正内容とテストをレビューすること。
+- **P4差し戻し(Take2)**: `docs/handoff/P4_Rollback/cycle_36_release_safety_fixes_take2.md`
+- **P3報告(Take3)**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes_take3.md`
+- **次担当**: Dex(P4)。Take3のNG-3/NG-4対応をレビューすること。
+- **P4 OK後の確定工程**: 画面版を`v1.00`へ変更後、初見利用者向けチェックリスト（DOCX/PDF）を最新版へ更新し、配布ZIP最上位へ同梱する。ZIP展開後にチェックリストを開けることも受入確認に含める。詳細は`docs/proposals/release_checklist_first_time_user_redesign.md`。
 
 ## 緊急差し戻し: 様式2-4 原本値残存3件（P4 OK）
 
@@ -38,7 +41,7 @@
 ## Current Cycle
 
 - マニュアル最適化タスク - Dex 作業待ち
-- Cycle 36 (Release Safety Fixes) - CC(P3) Take2完了、Dex(P4)レビュー待ち
+- Cycle 36 (Release Safety Fixes) - CC(P3) Take3完了、Dex(P4)レビュー待ち
 - 緊急差し戻し (Form 2-4 Stale Template Fix) - P4 OK
 - Cycle 35 (Print Setup Restore) - P4 OK、Kazumax印刷プレビュー確認待ち
 - Cycle 34 (Final Check Fixes) - Take3 P4 OK、Kazumax実機確認保留中
@@ -46,7 +49,7 @@
 
 ## 次の担当
 
-- **Dex**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes_take2.md` を読み、Cycle 36 Take2のP4レビューを行う。マニュアル最適化タスクは別途Dex担当。
+- **Dex**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes_take3.md` を読み、Cycle 36 Take3のP4レビューを行う。マニュアル最適化タスクは別途Dex担当。
 
 ## 今回読むべきファイル
 

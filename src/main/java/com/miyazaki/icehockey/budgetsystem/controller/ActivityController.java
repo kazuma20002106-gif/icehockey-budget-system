@@ -291,6 +291,17 @@ public class ActivityController {
 
         boolean need25 = "2-5".equals(form) || "all".equals(form);
         boolean need26 = "2-6".equals(form) || "all".equals(form);
+        // Cycle 36 Take3 NG-3: 様式2-4を含む出力(form=2-4/all、および未知formはallと同じ扱い)は、
+        // Excel生成前に活動名の正式性を検査する。2-5/2-6単独では止めない。
+        boolean need24 = !("2-5".equals(form) || "2-6".equals(form));
+        if (need24) {
+            try {
+                excelExportService.preflightOfficialProjectNames(ids);
+            } catch (ExcelExportService.NonOfficialProjectNameException e) {
+                response.sendRedirect("/activity?error=non_official_name");
+                return;
+            }
+        }
         if (need25 || need26) {
             try {
                 excelExportService.preflightCapacity(ids, need25, need26);
@@ -333,6 +344,14 @@ public class ActivityController {
         List<Project> projects = projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
 
+        // Cycle 36 Take3 NG-3: 年度まとめは常に様式2-4を含むため、Excel生成前に活動名の正式性を検査する。
+        try {
+            excelExportService.preflightOfficialProjectNames(ids);
+        } catch (ExcelExportService.NonOfficialProjectNameException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "non_official_name"));
+            return;
+        }
+
         try {
             excelExportService.preflightCapacity(ids, true, true);
         } catch (ExcelExportService.ExcelCapacityExceededException e) {
@@ -371,6 +390,14 @@ public class ActivityController {
             return;
         }
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
+
+        // Cycle 36 Take3 NG-3: 年度末決算ファイルは常に様式2-4を含むため、Excel生成前に活動名の正式性を検査する。
+        try {
+            excelExportService.preflightOfficialProjectNames(ids);
+        } catch (ExcelExportService.NonOfficialProjectNameException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "non_official_name"));
+            return;
+        }
 
         try {
             excelExportService.preflightCapacity(ids, true, true);
