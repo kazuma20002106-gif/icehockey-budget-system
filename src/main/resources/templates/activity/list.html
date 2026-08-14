@@ -37,6 +37,9 @@
     <div th:if="${error == 'form_capacity'}" class="alert alert-warning">
         様式2-5は1枚に28名まで、様式2-6は費用がある参加者を1枚に10名までです。参加者や活動を分けて登録してから出力してください。
     </div>
+    <div th:if="${error == 'user_required'}" class="alert alert-danger">
+        操作ユーザー（責任者名・電話番号）が未設定です。右上の操作ユーザーから登録してから出力してください。
+    </div>
 
     <!-- 絞り込み -->
     <form method="get" action="/activity" class="card border-0 shadow-sm p-2 mb-3">

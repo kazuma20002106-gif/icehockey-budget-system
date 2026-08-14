@@ -9,6 +9,7 @@ import com.miyazaki.icehockey.budgetsystem.mapper.ProjectSummaryExpenseMapper;
 import com.miyazaki.icehockey.budgetsystem.model.*;
 import com.miyazaki.icehockey.budgetsystem.service.ExcelExportService;
 import com.miyazaki.icehockey.budgetsystem.service.ProjectService;
+import com.miyazaki.icehockey.budgetsystem.service.UserSettingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -33,6 +34,7 @@ public class ActivityController {
     @Autowired private ProjectService projectService;
     @Autowired private ExcelExportService excelExportService;
     @Autowired private com.miyazaki.icehockey.budgetsystem.mapper.RouteMasterMapper routeMasterMapper;
+    @Autowired private UserSettingService userSettingService;
 
     // ===== 一覧画面 =====
     @GetMapping
@@ -280,6 +282,13 @@ public class ActivityController {
                           HttpServletResponse response) throws Exception {
         List<Integer> ids = Collections.singletonList(id);
 
+        // Cycle 36 Take2 NG-1: legacy直URLでも、Content-Type/header設定・Excel service呼出しより前に
+        // 操作ユーザーの有効性を確認する（通常出力画面(/export)と同じ基準）。
+        if (!isUsableActiveUser(userSettingService.getActiveUser())) {
+            response.sendRedirect("/activity?error=user_required");
+            return;
+        }
+
         boolean need25 = "2-5".equals(form) || "all".equals(form);
         boolean need26 = "2-6".equals(form) || "all".equals(form);
         if (need25 || need26) {
@@ -313,6 +322,14 @@ public class ActivityController {
                            @RequestParam(value = "projectName", required = false) String projectName,
                            HttpServletResponse response) throws Exception {
         if (year == null) year = currentFiscalYear();
+
+        // Cycle 36 Take2 NG-1: legacy直URLでも、Content-Type/header設定・Excel service呼出しより前に
+        // 操作ユーザーの有効性を確認する。
+        if (!isUsableActiveUser(userSettingService.getActiveUser())) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "user_required"));
+            return;
+        }
+
         List<Project> projects = projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
 
@@ -339,6 +356,14 @@ public class ActivityController {
                              @RequestParam(value = "projectName", required = false) String projectName,
                              HttpServletResponse response) throws Exception {
         if (year == null) year = currentFiscalYear();
+
+        // Cycle 36 Take2 NG-1: legacy直URLでも、Content-Type/header設定・Excel service呼出しより前に
+        // 操作ユーザーの有効性を確認する。
+        if (!isUsableActiveUser(userSettingService.getActiveUser())) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "user_required"));
+            return;
+        }
+
         List<Project> projects = projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         if (projects.isEmpty()) {
             // 対象事業0件のまま出力すると、様式2-1の対象年度等が誤った内容になり得るため出力を止める
@@ -400,6 +425,14 @@ public class ActivityController {
     }
 
     private long nz(Integer v) { return v == null ? 0 : v; }
+
+    /** Cycle 36 Take2 NG-1: activeUserがnull、氏名が空白のみ、または電話番号が空白のみの場合は出力不可とする */
+    private boolean isUsableActiveUser(User activeUser) {
+        if (activeUser == null) return false;
+        if (activeUser.getName() == null || activeUser.getName().isBlank()) return false;
+        if (activeUser.getPhoneNumber() == null || activeUser.getPhoneNumber().isBlank()) return false;
+        return true;
+    }
 
     private String budgetLabel(Integer budgetTypeId) {
         if (budgetTypeId == null) return "未設定";

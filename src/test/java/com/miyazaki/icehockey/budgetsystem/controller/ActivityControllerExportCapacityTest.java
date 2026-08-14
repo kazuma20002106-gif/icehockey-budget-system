@@ -8,9 +8,11 @@ import com.miyazaki.icehockey.budgetsystem.mapper.ProjectParticipantMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectSummaryExpenseMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.RouteMasterMapper;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
+import com.miyazaki.icehockey.budgetsystem.model.User;
 import com.miyazaki.icehockey.budgetsystem.service.ExcelExportService;
 import com.miyazaki.icehockey.budgetsystem.service.ProjectService;
 import com.miyazaki.icehockey.budgetsystem.service.UserSettingService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -50,6 +52,17 @@ class ActivityControllerExportCapacityTest {
     @MockitoBean private ExcelExportService excelExportService;
     @MockitoBean private RouteMasterMapper routeMasterMapper;
     @MockitoBean private UserSettingService userSettingService;
+
+    @BeforeEach
+    void stubUsableActiveUser() {
+        // Cycle 36 Take2 NG-1: legacy export経路も操作ユーザー未設定チェックが先頭に入ったため、
+        // 容量超過(この既存テスト群の本題)を検証したい場合は事前に有効な操作ユーザーをスタブする必要がある。
+        User user = new User();
+        user.setId(1);
+        user.setName("黒木 誠一郎");
+        user.setPhoneNumber("0985123456");
+        when(userSettingService.getActiveUser()).thenReturn(user);
+    }
 
     @Test
     void exportOne_form25CapacityExceeded_redirectsToActivityWithErrorCode_notServerError() throws Exception {

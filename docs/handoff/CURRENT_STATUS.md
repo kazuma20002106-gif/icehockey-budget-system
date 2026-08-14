@@ -7,13 +7,15 @@
 - **対象**: `docs/handoff/WORKFLOW_RULES.md`と`manuals/AI_TEAM_WORKFLOW.md`の削除、`manuals/WORKFLOW_RULES.md`への完全統合、`AGENTS.md`等の参照パス修正。
 - **次担当**: Dex。Blueprintをレビューし、そのまま不要ファイルの削除と統合実装まで完了させること。
 
-## Cycle 36: 提出漏れ・金額漏れを防ぐリリース安全修正（CC(P3)実装完了・Dex(P4)レビュー待ち）
+## Cycle 36: 提出漏れ・金額漏れを防ぐリリース安全修正（CC(P3) Take2完了・Dex(P4)レビュー待ち）
 
-- **状態**: Dex(P2)承認の指示書 `cycle_36_release_safety_fixes.md` に従い、CC(P3)がF-1(旧2-2導線非表示)・F-2(scope=all_year往復保持)・F-3(操作ユーザー未設定時のサーバー停止)・F-4(報償費UI可視化)・F-5(非正式活動名の様式2-4出力停止)を実装した。`書類.xlsx`・Mapper/SQL・金額計算式・版番号・ZIPは変更していない。実装中、pilot DBの複製検知テスト用データ（`[コピー] 強化練習`）で既存回帰テスト2件がF-5と衝突することが判明し、正式名のみを対象とするよう既存テストを補正した。mvn test全92件成功(Docker pilot)。Docker pilot実出力でF-1〜F-5すべてを確認。`app.version=v1.0.18`のまま。
+- **状態**: P4差し戻しNG-1/NG-2をTake2として最小修正。NG-1: `ActivityController`のlegacy Excel出力3経路（`/activity/{id}/export`、`/activity/export/year`、`/activity/export/annual`）に、`ExportController`と同基準の操作ユーザー未設定ガードを追加（Content-Type/header設定・Excel service呼出しより前）。NG-2: 通常/年度末downloadのnull・氏名空白・電話空白の全パターン、legacy 3経路の同パターンを自動テストで固定。pilot DBの`[コピー] 強化練習`(id=195)・Mapper/SQL/Excelテンプレート/金額計算/Docker/ZIP/版番号には触れていない。mvn test全104件成功(Docker pilot)。Docker pilot実出力で3経路の未設定時redirectを確認済み（`system_settings`は検証後に原状復帰）。`app.version=v1.0.18`のまま。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_36_release_safety_fixes.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_36_release_safety_fixes.md`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes.md`
-- **次担当**: Dex(P4)。P3報告のDIFFレビューと、金額・DB・Excel非干渉、全停止ガード(F-1〜F-5)の妥当性確認を行うこと。
+- **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes.md`
+- **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_36_release_safety_fixes.md`
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes_take2.md`
+- **次担当**: Dex(P4)。NG-1/NG-2の修正内容とテストをレビューすること。
 
 ## 緊急差し戻し: 様式2-4 原本値残存3件（P4 OK）
 
@@ -36,7 +38,7 @@
 ## Current Cycle
 
 - マニュアル最適化タスク - Dex 作業待ち
-- Cycle 36 (Release Safety Fixes) - CC(P3)実装完了、Dex(P4)レビュー待ち
+- Cycle 36 (Release Safety Fixes) - CC(P3) Take2完了、Dex(P4)レビュー待ち
 - 緊急差し戻し (Form 2-4 Stale Template Fix) - P4 OK
 - Cycle 35 (Print Setup Restore) - P4 OK、Kazumax印刷プレビュー確認待ち
 - Cycle 34 (Final Check Fixes) - Take3 P4 OK、Kazumax実機確認保留中
@@ -44,7 +46,7 @@
 
 ## 次の担当
 
-- **Dex**: マニュアル最適化タスク（`manual_optimization_v2.md`）のレビューと統合実装。および、Cycle 36 P3報告（`docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes.md`）のP4レビュー。
+- **Dex**: `docs/handoff/P3_CC_to_Dex/cycle_36_release_safety_fixes_take2.md` を読み、Cycle 36 Take2のP4レビューを行う。マニュアル最適化タスクは別途Dex担当。
 
 ## 今回読むべきファイル
 

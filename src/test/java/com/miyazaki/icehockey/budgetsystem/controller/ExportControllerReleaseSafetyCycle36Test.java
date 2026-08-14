@@ -133,6 +133,98 @@ class ExportControllerReleaseSafetyCycle36Test {
     }
 
     @Test
+    void download_activeUserBlankName_redirectsUserRequired() throws Exception {
+        User user = new User();
+        user.setName("   ");
+        user.setPhoneNumber("0985123456");
+        when(userSettingService.getActiveUser()).thenReturn(user);
+
+        mockMvc.perform(post("/export/download")
+                        .param("exportType", "2-4")
+                        .param("projectIds", "3"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/export?*error=user_required*"));
+
+        verifyNoInteractions(excelExportService);
+    }
+
+    @Test
+    void yearDownload_activeUserNull_redirectsToSetupWithScopePreserved() throws Exception {
+        when(userSettingService.getActiveUser()).thenReturn(null);
+        Project p = new Project();
+        p.setId(11);
+        p.setEventDate(LocalDate.of(2026, 5, 1));
+        when(projectMapper.findFiltered(2026, null, null, null, null, null)).thenReturn(List.of(p));
+
+        mockMvc.perform(post("/export/year/download")
+                        .param("year", "2026")
+                        .param("scope", "all_year")
+                        .param("submitYear", "8")
+                        .param("submitMonth", "4")
+                        .param("submitDay", "1")
+                        .param("organizationNamePart1", "宮崎県アイスホッケー")
+                        .param("organizationNamePart2", "連盟")
+                        .param("representativeTitleAndName", "会長　黒木 誠一郎"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/export/year/setup?*error=user_required*"))
+                .andExpect(redirectedUrlPattern("/export/year/setup?*scope=all_year*"));
+
+        verifyNoInteractions(excelExportService);
+    }
+
+    @Test
+    void yearDownload_activeUserBlankName_redirectsUserRequired() throws Exception {
+        User user = new User();
+        user.setName("   ");
+        user.setPhoneNumber("0985123456");
+        when(userSettingService.getActiveUser()).thenReturn(user);
+        Project p = new Project();
+        p.setId(12);
+        p.setEventDate(LocalDate.of(2026, 5, 1));
+        when(projectMapper.findFiltered(2026, null, null, null, null, null)).thenReturn(List.of(p));
+
+        mockMvc.perform(post("/export/year/download")
+                        .param("year", "2026")
+                        .param("scope", "all_year")
+                        .param("submitYear", "8")
+                        .param("submitMonth", "4")
+                        .param("submitDay", "1")
+                        .param("organizationNamePart1", "宮崎県アイスホッケー")
+                        .param("organizationNamePart2", "連盟")
+                        .param("representativeTitleAndName", "会長　黒木 誠一郎"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/export/year/setup?*error=user_required*"));
+
+        verifyNoInteractions(excelExportService);
+    }
+
+    @Test
+    void yearDownload_activeUserBlankPhone_redirectsUserRequired() throws Exception {
+        User user = new User();
+        user.setName("黒木 誠一郎");
+        user.setPhoneNumber("   ");
+        when(userSettingService.getActiveUser()).thenReturn(user);
+        Project p = new Project();
+        p.setId(13);
+        p.setEventDate(LocalDate.of(2026, 5, 1));
+        when(projectMapper.findFiltered(2026, null, null, null, null, null)).thenReturn(List.of(p));
+
+        mockMvc.perform(post("/export/year/download")
+                        .param("year", "2026")
+                        .param("scope", "all_year")
+                        .param("submitYear", "8")
+                        .param("submitMonth", "4")
+                        .param("submitDay", "1")
+                        .param("organizationNamePart1", "宮崎県アイスホッケー")
+                        .param("organizationNamePart2", "連盟")
+                        .param("representativeTitleAndName", "会長　黒木 誠一郎"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/export/year/setup?*error=user_required*"));
+
+        verifyNoInteractions(excelExportService);
+    }
+
+    @Test
     void download_usableActiveUser_proceedsToExcelService() throws Exception {
         when(userSettingService.getActiveUser()).thenReturn(usableUser());
 
