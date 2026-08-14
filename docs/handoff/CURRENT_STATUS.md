@@ -6,13 +6,17 @@
 > **2026-08-14 P4更新 — Cycle 36 Take3: OK**
 > legacy 3経路のコピー名はExcel生成前に302 `error=non_official_name` で停止し、年度2経路の責任者未設定テストも網羅済み。画面版番号は `v1.00` へ更新し、初見利用者チェックリストDOCXを準備済み。現在はこのPCでの確認待ち。ZIP作成・同梱・展開試験は、確認合格後にのみ行う。
 
-## Cycle 37: UIと年度末出力の安全停止（CC(P3)実装完了・Dex(P4)レビュー待ち）
+## Cycle 37: UIと年度末出力の安全停止（P4 OK・配布ZIP再作成済み・Kazumax実機確認待ち）
 
 - **状態**: Dex(P2)承認の指示書に従い、F-1(様式2-4「日程及び内容」「事業の成果」左右4セルを左詰め、専用CellStyleで他セル非干渉)・F-2(活動一覧`.sticky-table-wrap`のmax-height/overflow-y除去でドロップダウン切れ解消)・F-3(年度末様式2-2-1に存在しない費目を`AnnualFormCompatibilityException`でExcel生成前に検出し、`/export/year/preview`・`/export/year/download`・legacy `/activity/export/annual`のすべてで302 `error=annual_form_incompatible`へ安全停止。活動名・費目名・金額はURLに載せない)を実装。`書類.xlsx`・DB schema・Mapper/金額計算/Docker/版番号には触れていない。実装中、pilot DBの実データ(id=3, トップチーム活用, 駐車料金入力あり)がF-3の対象そのものであることが判明し、既存の実DB回帰テスト2件を追加フィルタで対応。mvn test全134件成功(Docker pilot)。Docker pilot実出力でF-1(XML書式比較)・F-2(360px/1280pxのドロップダウン表示)・F-3(実データでの302確認)をすべて確認済み。`app.version`はこのCycleでは変更していない。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_37_ui_and_annual_validation.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_37_ui_and_annual_validation.md`
 - **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_37_ui_and_annual_validation.md`
-- **次担当**: Dex(P4)。P3報告のDIFFレビューと、F-1のスタイル非干渉・F-3のガード順序/URL非漏洩の妥当性確認を行うこと。
+- **P4レビュー**: `docs/handoff/P4_Dex_Review/cycle_37_ui_and_annual_validation.md`
+- **P4判定**: OK。F-1はCellStyleを対象4セルだけに複製して横位置のみ変更しており、共有スタイルに干渉しない。F-3は既存ガード順序を維持し、実機でも不適合データがHTTP 302で設定画面へ戻り、URLに活動名・費目名・金額が出ないことを確認。
+- **配布ZIP再作成**: Kazumax明示指示によりCC(P3)が`アイスホッケー書類ツール_v1.00_配布用.zip`（86ファイル、約2.58MB）を白リスト方式で再作成済み。必須ファイル20項目・禁止物0件・`app.version=v1.00`・展開後のチェックリストDOCX（OOXML構造として正常、`v1.00`表記あり）を確認。Docker起動試験・Explorer展開実機確認は未実施（Kazumax確認レベル: 必須確認/軽い確認、詳細は報告書参照）。DB・既存データは変更していない。
+- **ZIP報告**: `docs/handoff/P3_CC_to_Dex/delivery_zip_v1_00_recreation.md`
+- **次担当**: Kazumax。Docker初回起動試験・Explorer展開・チェックリストDOCXの実機確認を行い、配布可否を判断すること。
 
 ## マニュアル最適化・大統合タスク（Dex担当）
 
@@ -54,7 +58,7 @@
 
 ## Current Cycle
 
-- Cycle 37 (UI & Annual Validation) - CC(P3)実装完了、Dex(P4)レビュー待ち
+- Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
 - マニュアル最適化タスク - Dex 作業待ち
 - Cycle 36 (Release Safety Fixes) - CC(P3) Take3完了、Dex(P4)レビュー待ち
 - 緊急差し戻し (Form 2-4 Stale Template Fix) - P4 OK
@@ -64,7 +68,8 @@
 
 ## 次の担当
 
-- **Dex**: `docs/handoff/P3_CC_to_Dex/cycle_37_ui_and_annual_validation.md` を読み、Cycle 37のP4レビューを行う。および、マニュアル整理、Cycle 36 Take3のP4レビュー。
+- **Kazumax**: `docs/handoff/P3_CC_to_Dex/delivery_zip_v1_00_recreation.md` を読み、配布ZIPのDocker初回起動試験・Explorer展開・チェックリストDOCXの実機確認を行う。
+- **Dex**: マニュアル整理、Cycle 36 Take3のP4レビュー。
 
 ## 今回読むべきファイル
 
