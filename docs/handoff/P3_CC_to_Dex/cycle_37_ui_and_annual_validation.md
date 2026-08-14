@@ -95,4 +95,4 @@ pilot DBの実データ（id=3, budget_type_id=2「トップチーム活用」, 
 ## commit / version
 
 - `app.version`: `v1.0.18`のまま（`application.properties`の`v1.00`更新は別セッション由来で、このcommitには含めていない）。
-- commit hash: （このファイルのcommit後に追記）
+- commit hash: `d25b537`
