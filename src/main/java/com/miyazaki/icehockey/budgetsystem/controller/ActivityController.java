@@ -406,6 +406,15 @@ public class ActivityController {
             return;
         }
 
+        // Cycle 37 F-3: 年度末決算ファイルは様式2-2-1を含むため、Excel生成前に費目の適合性を検査する。
+        // 活動名・補助金区分・実際の費目名はURLへは載せず、エラーコードのみで既存一覧へ安全に戻す。
+        try {
+            excelExportService.preflightAnnualFormCompatibility(ids);
+        } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "annual_form_incompatible"));
+            return;
+        }
+
         String fname = year + "年度_年度末決算書類.xlsx";
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition",

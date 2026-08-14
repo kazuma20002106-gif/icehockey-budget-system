@@ -227,9 +227,14 @@ class ExcelExportServiceTest {
         // Cycle 36 F-5: pilot DBには複製検知テスト用の非正式名活動（例:「[コピー] 強化練習」）が
         // 意図的に含まれており、年度末ブック生成は様式2-4を含むためNonOfficialProjectNameExceptionで
         // 停止する。本テストの目的は正式名の実データに対する印刷設定回帰確認であるため、正式名のみ対象にする。
+        // Cycle 37 F-3: 加えて、トップチーム活用/ふるさとの年度末様式に書き込む欄がない費目
+        // （旅行雑費・駐車料金・借用料・報償費）が実際に入力されている実データも
+        // AnnualFormCompatibilityExceptionで安全停止する対象のため、同様に除外する。
         List<Integer> projectIds = allProjects.stream()
                 .filter(ExcelExportServiceTest::isOfficialProjectName)
-                .map(Project::getId).collect(Collectors.toList());
+                .map(Project::getId)
+                .filter(id -> isAnnualFormCompatible(excelExportService, id))
+                .collect(Collectors.toList());
         if (projectIds.isEmpty()) {
             return; // ローカル環境にデータが無い場合はスキップ（DBを書き換えない）
         }
@@ -268,11 +273,13 @@ class ExcelExportServiceTest {
     @Test
     void annualClosingBook_realData_hasNoFormulaErrorsAndPreservesLegitimateValues() throws Exception {
         List<Project> allProjects = projectMapper.findAll();
-        // Cycle 36 F-5: 非正式名の活動はNonOfficialProjectNameExceptionで安全停止する対象のため、
-        // 正式名の実データだけを対象に既存の回帰確認を続行する。
+        // Cycle 36 F-5 / Cycle 37 F-3: 非正式名、および年度末様式に欄がない費目を含む実データは
+        // 専用例外で安全停止する対象のため、正式名かつ費目適合の実データだけを対象に回帰確認を続行する。
         List<Integer> projectIds = allProjects.stream()
                 .filter(ExcelExportServiceTest::isOfficialProjectName)
-                .map(Project::getId).collect(Collectors.toList());
+                .map(Project::getId)
+                .filter(id -> isAnnualFormCompatible(excelExportService, id))
+                .collect(Collectors.toList());
         if (projectIds.isEmpty()) {
             return; // ローカル環境にデータが無い場合はスキップ（DBを書き換えない）
         }
@@ -615,5 +622,20 @@ class ExcelExportServiceTest {
     private static boolean isOfficialProjectName(Project p) {
         String name = p.getName();
         return "強化練習".equals(name) || "遠征試合".equals(name);
+    }
+
+    /**
+     * Cycle 37 F-3: 年度末様式2-2-1に書き込む欄がない費目（トップチーム活用の旅行雑費・駐車料金、
+     * ふるさとの借用料・駐車料金・報償費）が実際に入力されている活動を除外するため、
+     * ExcelExportService本体のpreflightAnnualFormCompatibility()をそのまま1件ずつ呼んで判定する
+     * （ルールをテスト側で重複定義しない）。
+     */
+    private static boolean isAnnualFormCompatible(ExcelExportService service, int projectId) {
+        try {
+            service.preflightAnnualFormCompatibility(List.of(projectId));
+            return true;
+        } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+            return false;
+        }
     }
 }

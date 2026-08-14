@@ -35,6 +35,16 @@
     <div th:if="${error == 'user_required'}" class="alert alert-danger">
         操作ユーザー（責任者名・電話番号）が未設定です。右上の操作ユーザーから登録してから出力してください。
     </div>
+    <div th:if="${error == 'annual_form_incompatible'}" class="alert alert-danger">
+        <strong>年度末様式に書き込む欄がない費目が入力されている活動があるため、出力を中止しました。</strong>
+        <ul th:if="${annualFormIncompatibilities != null and !annualFormIncompatibilities.isEmpty()}" class="mb-2">
+            <li th:each="item : ${annualFormIncompatibilities}">
+                <span th:text="${item.projectName}">活動名</span>（<span th:text="${item.budgetTypeLabel}">補助金区分</span>）：
+                <span th:text="${#strings.listJoin(item.excessCostLabels, '・')}">費目</span>
+            </li>
+        </ul>
+        <p class="mb-0"><strong>金額は変更されていません。</strong>活動を編集し、提出先の扱いを確認してから再度出力してください。</p>
+    </div>
 
     <div th:if="${scope == 'all_year'}" class="alert alert-warning d-flex justify-content-between align-items-center">
         <div><strong>この年度の全活動を対象にしています。</strong> 未印刷・印刷済みの状態は関係ありません。</div>

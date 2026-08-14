@@ -324,6 +324,21 @@ public class ExportController {
         model.addAttribute("defaultOrgPart1", "宮崎県アイスホッケー");
         model.addAttribute("defaultOrgPart2", "連盟");
         model.addAttribute("defaultRepresentative", "会長　黒木 誠一郎");
+
+        // Cycle 37 F-3: 年度末費目不適合で戻ってきた場合、活動名・補助金区分・実際の費目名を
+        // URLへは載せず、同じ絞り込み条件から読み取り専用で再取得して表示する（DB更新は行わない）。
+        if ("annual_form_incompatible".equals(error)) {
+            boolean allYear = "all_year".equals(normalizedScope);
+            List<Project> projects = allYear
+                    ? projectMapper.findFiltered(year, null, null, null, null, null)
+                    : projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
+            List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
+            try {
+                excelExportService.preflightAnnualFormCompatibility(ids);
+            } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+                model.addAttribute("annualFormIncompatibilities", e.getIncompatibilities());
+            }
+        }
         return "export/year_setup";
     }
 
@@ -376,6 +391,17 @@ public class ExportController {
             return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     e.getCode());
+        }
+
+        // Cycle 37 F-3: 年度末様式に存在しない費目があれば、Excel生成より先に安全停止する。
+        // 活動名・補助金区分・実際の費目名はURLへ載せない。エラーコードだけをURLへ渡し、
+        // 詳細表示はyearSetup()側で同じ条件から読み取り専用で再取得する（金額・DB変更なし）。
+        try {
+            excelExportService.preflightAnnualFormCompatibility(ids);
+        } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "annual_form_incompatible");
         }
 
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
@@ -451,6 +477,18 @@ public class ExportController {
             response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     e.getCode()));
+            return;
+        }
+
+        // Cycle 37 F-3: 年度末様式に存在しない費目があれば、Excel生成より先に安全停止する。
+        // 活動名・補助金区分・実際の費目名はURLへ載せない。エラーコードだけをURLへ渡し、
+        // 詳細表示はyearSetup()側で同じ条件から読み取り専用で再取得する（金額・DB変更なし）。
+        try {
+            excelExportService.preflightAnnualFormCompatibility(ids);
+        } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "annual_form_incompatible"));
             return;
         }
 

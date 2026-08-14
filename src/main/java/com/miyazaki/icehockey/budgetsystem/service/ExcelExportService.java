@@ -30,6 +30,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -222,7 +223,10 @@ public class ExcelExportService {
         // （緊急差し戻し対応）。この3項目に限り、NULLのとき明示的に空欄化する専用ヘルパーを使う。
         writeSafeOverwritingStaleTemplate(sheet, 16, 3 + colOffset, project.getLocationAccommodation());
         writeSafeOverwritingStaleTemplate(sheet, 34, 3 + colOffset, project.getScheduleContent());
+        // Cycle 37 F-1: 日程及び内容・事業の成果(左右両面)は文章欄のため、中央寄りではなく左詰めで表示する
+        applyLeftAlignment(sheet, 34, 3 + colOffset);
         writeSafeOverwritingStaleTemplate(sheet, 40, 3 + colOffset, project.getProjectOutcome());
+        applyLeftAlignment(sheet, 40, 3 + colOffset);
 
         // 駐車料〜報償費(施設等経費5項目)は、summaryが存在しない既存データでも原本の過去年金額が
         // 残らないよう、常に0を明示出力してからDB値があれば上書きする（緊急差し戻し対応）。
@@ -827,6 +831,87 @@ public class ExcelExportService {
         }
     }
 
+    // ===== Cycle 37 F-3: 年度末様式(2-2-1)に存在しない費目を、Excel生成前に安全停止する read-only preflight =====
+
+    /** 1件の活動について、年度末様式に書き込む欄がない費目（実際に正数だったものだけ）を表す。金額は含めない。 */
+    public static class AnnualFormIncompatibility {
+        private final String projectName;
+        private final String budgetTypeLabel;
+        private final List<String> excessCostLabels;
+
+        public AnnualFormIncompatibility(String projectName, String budgetTypeLabel, List<String> excessCostLabels) {
+            this.projectName = projectName;
+            this.budgetTypeLabel = budgetTypeLabel;
+            this.excessCostLabels = excessCostLabels;
+        }
+
+        public String getProjectName() { return projectName; }
+        public String getBudgetTypeLabel() { return budgetTypeLabel; }
+        public List<String> getExcessCostLabels() { return excessCostLabels; }
+    }
+
+    /** 年度末様式に存在しない費目が入力されている場合に、Excel生成前で安全停止するための専用例外。 */
+    public static class AnnualFormCompatibilityException extends RuntimeException {
+        private final List<AnnualFormIncompatibility> incompatibilities;
+
+        public AnnualFormCompatibilityException(List<AnnualFormIncompatibility> incompatibilities) {
+            super("年度末様式に存在しない費目が入力されています");
+            this.incompatibilities = incompatibilities;
+        }
+
+        public List<AnnualFormIncompatibility> getIncompatibilities() { return incompatibilities; }
+    }
+
+    /**
+     * 補助金区分2(トップチーム活用)・3(ふるさと)の年度末様式2-2-1には欄がない費目のルールを、
+     * populateAnnual221()の実際の書込み欄とここだけで一致させ、二重定義しない。
+     * 金額そのものは返さず、正数だった費目名だけを返す（0円・未入力の費目は含めない）。
+     */
+    private List<String> annualFormExcessCostLabels(Integer budgetTypeId, ProjectSummaryExpense summary, int participantCount) {
+        if (summary == null) return Collections.emptyList();
+        long travelMisc = (long) nz(summary.getTravelMiscCost()) * participantCount * nz(summary.getTravelMiscDays());
+        long parking = nz(summary.getParkingCost());
+        long rental = nz(summary.getRentalCost());
+        long compensation = nz(summary.getCompensationCost());
+
+        List<String> excess = new ArrayList<>();
+        if (budgetTypeId != null && budgetTypeId == 2) {
+            if (travelMisc > 0) excess.add("旅行雑費");
+            if (parking > 0) excess.add("駐車料金");
+        } else if (budgetTypeId != null && budgetTypeId == 3) {
+            if (rental > 0) excess.add("借用料");
+            if (parking > 0) excess.add("駐車料金");
+            if (compensation > 0) excess.add("報償費");
+        }
+        return excess;
+    }
+
+    /**
+     * 年度末出力（プレビュー・ダウンロードとも）の入口で、Excel生成前に費目の適合性を検査する。
+     * DB更新・Excel作成・金額の変更は一切行わない読み取り専用の検査。不適合がある活動をすべて
+     * 集めてから一括で例外化する（1件見つけて即停止ではなく、利用者が一度で全件把握できるようにする）。
+     */
+    public void preflightAnnualFormCompatibility(List<Integer> projectIds) {
+        if (projectIds == null) return;
+        List<AnnualFormIncompatibility> problems = new ArrayList<>();
+        for (int id : projectIds) {
+            Project p = projectMapper.findById(id);
+            if (p == null) continue;
+            Integer bt = p.getBudgetTypeId();
+            if (bt == null || (bt != 2 && bt != 3)) continue;
+
+            ProjectSummaryExpense summary = summaryMapper.findByProjectId(id);
+            int participantCount = getLoadedParticipants(id).size();
+            List<String> excess = annualFormExcessCostLabels(bt, summary, participantCount);
+            if (!excess.isEmpty()) {
+                problems.add(new AnnualFormIncompatibility(p.getName(), budgetTypeLabel(bt), excess));
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new AnnualFormCompatibilityException(problems);
+        }
+    }
+
     /** populate26のvalidParticipants判定と同じ基準（hasAnyCost）を検査でも共有する */
     private int countForm26EligibleParticipants(int projectId) {
         List<ProjectParticipant> participants = getLoadedParticipants(projectId);
@@ -1035,6 +1120,10 @@ public class ExcelExportService {
         // F-5: 年度末ブックは必ず様式2-4を含むため、buildAnnualPreview/exportAnnualClosingBookの
         // どちらの呼び出し経路でも、ここで最終防御する。
         preflightOfficialProjectNames(projectIds);
+        // Cycle 37 F-3: 年度末様式2-2-1に書き込む欄がない費目も、同様にここで最終防御する。
+        // Controller側のpreflightAnnualFormCompatibility()より後に必ず通るため、legacy経路や
+        // 直接Service呼び出し時でも広いIllegalStateExceptionではなく専用例外で安全停止する。
+        preflightAnnualFormCompatibility(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         Workbook workbook;
         try (InputStream is = resource.getInputStream()) {
@@ -1418,15 +1507,15 @@ public class ExcelExportService {
                 service = nz(summary.getServiceCost());
             }
 
-            if (bt == 2 && (travelMisc > 0 || parking > 0)) {
-                throw new IllegalStateException("トップチーム活用事業「" + p.getName()
-                        + "」に旅行雑費または駐車料金の入力がありますが、様式２－２－１　事業別決算書（トップチーム活用)には"
-                        + "これらを書き込む欄がありません。年度末出力を中止しました。データを確認してください。");
-            }
-            if (bt == 3 && (rental > 0 || parking > 0 || compensation > 0)) {
-                throw new IllegalStateException("ふるさと選手活動支援「" + p.getName()
-                        + "」に借用料・駐車料金・報償費のいずれかの入力がありますが、様式２－２－１　事業別決算書（ふるさと）には"
-                        + "これらを書き込む欄がありません。年度末出力を中止しました。データを確認してください。");
+            // Cycle 37 F-3: ここでの適合性判定はannualFormExcessCostLabels()に一本化し、
+            // preflightAnnualFormCompatibility()と同じルールを共有する。広い IllegalStateException
+            // ではなく、Controller側が識別してExcel生成前の安全なredirectへ変換できる専用例外を使う。
+            // 通常はController側のpreflightAnnualFormCompatibility()が先に検査を通しているため、
+            // ここに到達するのはlegacy経路や直接Service呼び出し時の最終防御としてのみ。
+            List<String> excess = annualFormExcessCostLabels(bt, summary, participants.size());
+            if (!excess.isEmpty()) {
+                throw new AnnualFormCompatibilityException(
+                        List.of(new AnnualFormIncompatibility(p.getName(), budgetTypeLabel(bt), excess)));
             }
 
             CostTotals totals = totalsByType.computeIfAbsent(bt, k -> new CostTotals());
@@ -1917,6 +2006,24 @@ public class ExcelExportService {
             return;
         }
         writeSafe(sheet, rowIndex, colIndex, value);
+    }
+
+    /**
+     * Cycle 37 F-1: 様式2-4の「日程及び内容」「事業の成果」(左右両面、対象4セル限定)だけを
+     * 左詰めにする。対象セル専用の新規CellStyleをcloneStyleFromで作り、既存の罫線・塗り・
+     * フォント・表示形式・折返し・縦位置・結合はそのまま維持したまま、横位置だけをLEFTへ変更する。
+     * cell.getCellStyle().setAlignment(...)のように既存スタイルを直接書き換えると、同じスタイルを
+     * 共有する他セルまで左詰めになってしまうため、必ず新規スタイルを作成して適用する。
+     */
+    private void applyLeftAlignment(Sheet sheet, int rowIndex, int colIndex) {
+        Row row = sheet.getRow(rowIndex);
+        if (row == null) row = sheet.createRow(rowIndex);
+        org.apache.poi.ss.usermodel.Cell cell = row.getCell(colIndex);
+        if (cell == null) cell = row.createCell(colIndex);
+        CellStyle leftAligned = sheet.getWorkbook().createCellStyle();
+        leftAligned.cloneStyleFrom(cell.getCellStyle());
+        leftAligned.setAlignment(HorizontalAlignment.LEFT);
+        cell.setCellStyle(leftAligned);
     }
 
     private void writeSafeNumeric(Sheet sheet, int rowIndex, int colIndex, int value) {

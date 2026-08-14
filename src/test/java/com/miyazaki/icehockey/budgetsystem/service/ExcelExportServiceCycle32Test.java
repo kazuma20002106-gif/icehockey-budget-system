@@ -9,8 +9,11 @@ import com.miyazaki.icehockey.budgetsystem.mapper.YearlyBudgetIncomeMapper;
 import com.miyazaki.icehockey.budgetsystem.model.Expense;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
 import com.miyazaki.icehockey.budgetsystem.model.ProjectParticipant;
+import com.miyazaki.icehockey.budgetsystem.model.ProjectSummaryExpense;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -662,5 +665,263 @@ class ExcelExportServiceCycle32Test {
             assertEquals(3.0, numericOrNull(sheet, 22, 13), "旅行雑費の人数内訳(countCol)は指導者1+選手2=3のまま変わらないはず");
             assertEquals(3.0, numericOrNull(sheet, 18, 17), "参加人員計(R19)も同じ3のはず");
         }
+    }
+
+    // ===== Cycle 37 F-1: 様式2-4「日程及び内容」「事業の成果」(左右両面)を左詰めにする =====
+
+    @Test
+    void exportForm24_scheduleAndOutcomeCells_leftAlignedOnBothSides() throws Exception {
+        Project left = baseProject24(1, "成年男子");
+        left.setScheduleContent("21:15～ 大分選抜との練習試合");
+        left.setProjectOutcome("接戦の末に勝利した");
+        Project right = baseProject24(2, "成年男子");
+        right.setScheduleContent("右面の日程");
+        right.setProjectOutcome("右面の成果");
+        when(projectMapper.findById(1)).thenReturn(left);
+        when(projectMapper.findById(2)).thenReturn(right);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(summaryMapper.findByProjectId(2)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+        when(participantMapper.findByProjectId(2)).thenReturn(new ArrayList<>());
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1, 2), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 34, 3).getCellStyle().getAlignment(), "D35(日程及び内容・左面)は左詰め");
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 34, 20).getCellStyle().getAlignment(), "U35(日程及び内容・右面)は左詰め");
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 40, 3).getCellStyle().getAlignment(), "D41(事業の成果・左面)は左詰め");
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 40, 20).getCellStyle().getAlignment(), "U41(事業の成果・右面)は左詰め");
+        }
+    }
+
+    @Test
+    void exportForm24_scheduleAndOutcomeCells_otherStyleAttributesUnchanged() throws Exception {
+        Project project = baseProject24(1, "成年男子");
+        project.setScheduleContent("日程テキスト");
+        project.setProjectOutcome("成果テキスト");
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        CellStyle templateD35, templateD41;
+        try (java.io.InputStream is = new org.springframework.core.io.ClassPathResource("書類.xlsx").getInputStream();
+             Workbook templateWb = WorkbookFactory.create(is)) {
+            Sheet templateSheet = templateWb.getSheet(SHEET_24);
+            templateD35 = cellAt(templateSheet, 34, 3).getCellStyle();
+            templateD41 = cellAt(templateSheet, 40, 3).getCellStyle();
+            // 事前確認: 原本は左詰めではない(今回の修正対象であることの前提確認)
+            assertTrue(templateD35.getAlignment() != HorizontalAlignment.LEFT
+                            || templateD41.getAlignment() != HorizontalAlignment.LEFT,
+                    "原本は少なくとも一方が左詰め以外のはず(前提確認)");
+        }
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertStylePreservedExceptAlignment(templateD35, cellAt(sheet, 34, 3).getCellStyle(), "D35");
+            assertStylePreservedExceptAlignment(templateD41, cellAt(sheet, 40, 3).getCellStyle(), "D41");
+        }
+    }
+
+    @Test
+    void exportForm24_scheduleAndOutcomeNull_clearedNotStaleTemplateText_evenWithAlignmentChange() throws Exception {
+        Project project = baseProject24(1, "成年男子"); // scheduleContent/projectOutcome未設定=null
+        when(projectMapper.findById(1)).thenReturn(project);
+        when(summaryMapper.findByProjectId(1)).thenReturn(null);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+        when(userSettingService.getActiveUser()).thenReturn(null);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.exportForm24(List.of(1), out);
+        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
+            Sheet sheet = firstForm24Sheet(wb);
+            assertCellBlank(sheet, 34, 3, "日程及び内容がnullなら原本文言が残らず空欄のはず");
+            assertCellBlank(sheet, 40, 3, "事業の成果がnullなら原本文言が残らず空欄のはず");
+        }
+    }
+
+    private Cell cellAt(Sheet sheet, int rowIndex, int colIndex) {
+        Row row = sheet.getRow(rowIndex);
+        return row == null ? null : row.getCell(colIndex);
+    }
+
+    /** 横位置(alignment)以外の罫線4辺・塗り・フォント・表示形式・折返し・縦位置が変わっていないことを確認する */
+    private void assertStylePreservedExceptAlignment(CellStyle before, CellStyle after, String label) {
+        assertEquals(before.getBorderTop(), after.getBorderTop(), label + ": 上罫線が変わっている");
+        assertEquals(before.getBorderBottom(), after.getBorderBottom(), label + ": 下罫線が変わっている");
+        assertEquals(before.getBorderLeft(), after.getBorderLeft(), label + ": 左罫線が変わっている");
+        assertEquals(before.getBorderRight(), after.getBorderRight(), label + ": 右罫線が変わっている");
+        assertEquals(before.getFillPattern(), after.getFillPattern(), label + ": 塗りパターンが変わっている");
+        assertEquals(before.getFillForegroundColor(), after.getFillForegroundColor(), label + ": 塗り色が変わっている");
+        assertEquals(before.getVerticalAlignment(), after.getVerticalAlignment(), label + ": 縦位置が変わっている");
+        assertEquals(before.getWrapText(), after.getWrapText(), label + ": 折返し設定が変わっている");
+        assertEquals(before.getDataFormatString(), after.getDataFormatString(), label + ": 表示形式が変わっている");
+    }
+
+    // ===== Cycle 37 F-3: 年度末様式(2-2-1)に存在しない費目を、Excel生成前に安全停止する =====
+
+    private Project bt2Project(int id) {
+        Project p = new Project();
+        p.setId(id);
+        p.setName("強化練習");
+        p.setBudgetTypeId(2); // トップチーム活用
+        p.setTargetCategory("成年男子");
+        p.setEventDate(LocalDate.of(2026, 5, 10));
+        return p;
+    }
+
+    private Project bt3Project(int id) {
+        Project p = new Project();
+        p.setId(id);
+        p.setName("強化練習");
+        p.setBudgetTypeId(3); // ふるさと選手活動支援
+        p.setTargetCategory("成年男子");
+        p.setEventDate(LocalDate.of(2026, 5, 10));
+        return p;
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_topTeam_travelMiscOnly_reportsTravelMiscLabel() {
+        Project p = bt2Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setTravelMiscCost(1000);
+        summary.setTravelMiscDays(1);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(List.of(playerParticipant(9001)));
+
+        ExcelExportService.AnnualFormCompatibilityException ex = assertThrows(
+                ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+        assertEquals(1, ex.getIncompatibilities().size());
+        assertEquals(List.of("旅行雑費"), ex.getIncompatibilities().get(0).getExcessCostLabels());
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_topTeam_parkingOnly_reportsParkingLabel() {
+        Project p = bt2Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setParkingCost(500);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+
+        ExcelExportService.AnnualFormCompatibilityException ex = assertThrows(
+                ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+        assertEquals(List.of("駐車料金"), ex.getIncompatibilities().get(0).getExcessCostLabels());
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_topTeam_travelMiscAndParking_reportsBothLabels() {
+        Project p = bt2Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setTravelMiscCost(1000);
+        summary.setTravelMiscDays(1);
+        summary.setParkingCost(500);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(List.of(playerParticipant(9002)));
+
+        ExcelExportService.AnnualFormCompatibilityException ex = assertThrows(
+                ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+        assertEquals(List.of("旅行雑費", "駐車料金"), ex.getIncompatibilities().get(0).getExcessCostLabels());
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_furusato_rentalOnly_reportsRentalLabel() {
+        Project p = bt3Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setRentalCost(700);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+
+        ExcelExportService.AnnualFormCompatibilityException ex = assertThrows(
+                ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+        assertEquals(List.of("借用料"), ex.getIncompatibilities().get(0).getExcessCostLabels());
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_furusato_parkingOnly_reportsParkingLabel() {
+        Project p = bt3Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setParkingCost(300);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+
+        ExcelExportService.AnnualFormCompatibilityException ex = assertThrows(
+                ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+        assertEquals(List.of("駐車料金"), ex.getIncompatibilities().get(0).getExcessCostLabels());
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_furusato_compensationOnly_reportsCompensationLabel() {
+        Project p = bt3Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setCompensationCost(200);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+
+        ExcelExportService.AnnualFormCompatibilityException ex = assertThrows(
+                ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+        assertEquals(List.of("報償費"), ex.getIncompatibilities().get(0).getExcessCostLabels());
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_furusato_rentalParkingCompensation_reportsAllThreeLabels() {
+        Project p = bt3Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setRentalCost(100);
+        summary.setParkingCost(200);
+        summary.setCompensationCost(300);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+
+        ExcelExportService.AnnualFormCompatibilityException ex = assertThrows(
+                ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+        assertEquals(List.of("借用料", "駐車料金", "報償費"), ex.getIncompatibilities().get(0).getExcessCostLabels());
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_compatibleData_doesNotThrow() {
+        Project topTeam = bt2Project(1); // 交通費・宿泊費・需用費・役務費のみ許容費目
+        when(projectMapper.findById(1)).thenReturn(topTeam);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setSuppliesCost(1000);
+        summary.setServiceCost(500);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+
+        assertDoesNotThrow(() -> service.preflightAnnualFormCompatibility(List.of(1)));
+    }
+
+    @Test
+    void preflightAnnualFormCompatibility_neverCallsAnyMapperUpdateMethod() {
+        Project p = bt2Project(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        ProjectSummaryExpense summary = new ProjectSummaryExpense();
+        summary.setParkingCost(500);
+        when(summaryMapper.findByProjectId(1)).thenReturn(summary);
+        when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
+
+        assertThrows(ExcelExportService.AnnualFormCompatibilityException.class,
+                () -> service.preflightAnnualFormCompatibility(List.of(1)));
+
+        // 検査は読み取りのみで、DB更新系メソッドは一切呼ばれないこと
+        org.mockito.Mockito.verify(projectMapper, org.mockito.Mockito.never()).update(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(summaryMapper, org.mockito.Mockito.never()).update(org.mockito.ArgumentMatchers.any());
     }
 }

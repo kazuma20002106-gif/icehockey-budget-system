@@ -256,6 +256,28 @@ class ActivityControllerReleaseSafetyCycle36Take2Test {
                 .andExpect(status().isOk());
     }
 
+    // ===== Cycle 37 F-3: /activity/export/annual の年度末費目不適合ガード =====
+
+    @Test
+    void exportAnnual_annualFormIncompatible_redirects_exportAnnualClosingBookNeverCalled() throws Exception {
+        when(userSettingService.getActiveUser()).thenReturn(usableUser());
+        Project p = new Project();
+        p.setId(24);
+        p.setEventDate(LocalDate.of(2026, 5, 1));
+        when(projectMapper.findFiltered(2026, null, null, null, null, null)).thenReturn(List.of(p));
+        org.mockito.Mockito.doThrow(new ExcelExportService.AnnualFormCompatibilityException(List.of(
+                        new ExcelExportService.AnnualFormIncompatibility("遠征試合", "トップチーム活用事業", List.of("駐車料金"))))
+        ).when(excelExportService).preflightAnnualFormCompatibility(List.of(24));
+
+        mockMvc.perform(get("/activity/export/annual").param("year", "2026"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/activity?year=2026&error=annual_form_incompatible"));
+
+        org.mockito.Mockito.verify(excelExportService, org.mockito.Mockito.never())
+                .exportAnnualClosingBook(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyList(),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
     // ===== Take3 NG-3: /activity/{id}/export の非正式活動名ガード =====
 
     @Test
