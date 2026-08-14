@@ -29,6 +29,12 @@
         <div th:if="${error == 'form_capacity'}" class="alert alert-warning">
             様式2-5は1枚に28名まで、様式2-6は費用がある参加者を1枚に10名までです。参加者や活動を分けて登録してから出力してください。
         </div>
+        <div th:if="${error == 'non_official_name'}" class="alert alert-danger">
+            活動名が正式ではありません。活動入力画面で「強化練習」または「遠征試合」に修正してから出力してください。
+        </div>
+        <div th:if="${error == 'user_required'}" class="alert alert-danger">
+            操作ユーザー（責任者名・電話番号）が未設定です。右上の操作ユーザーから登録してから出力してください。
+        </div>
 
         <!-- 年度末公式決算ファイル一括出力（最重要・最上部） -->
         <div class="card border-success shadow-sm mb-3">
@@ -44,6 +50,9 @@
                 </p>
                 <p class="mb-3 text-muted small">
                     様式2-3は、補助金額の移動・変更があった場合に使う帳票です。変更がない場合は、上部の「変更理由・移動額」は空欄のままで構いません。変更がある場合だけ、年度末Excelを出力した後にその欄を手入力してください。
+                </p>
+                <p class="mb-3 text-muted small">
+                    正式な様式2-2（年間収支報告書）は、下の「年度末決算ファイル出力へ進む」からのみ作成できます。通常の出力画面には様式2-2の選択肢はありません。
                 </p>
                 <a class="btn btn-success btn-lg"
                    th:href="@{/export/year/setup(year=${selectedYear}, budgetTypeId=${selectedBudgetTypeId}, month=${selectedMonth}, targetCategory=${selectedTargetCategory}, projectName=${selectedProjectName})}">
@@ -210,7 +219,6 @@
                             <option value="2-4">様式2-4 (事業実施報告書)</option>
                             <option value="2-5">様式2-5 (参加者名簿)</option>
                             <option value="2-6">様式2-6 (事業別領収書)</option>
-                            <option value="2-2">様式2-2 (年間収支報告書 ※選択事業を合算)</option>
                         </select>
                         <div class="d-flex gap-2 ms-auto">
                             <button type="submit" formaction="/export/preview" class="btn btn-outline-primary btn-sm shadow-sm">

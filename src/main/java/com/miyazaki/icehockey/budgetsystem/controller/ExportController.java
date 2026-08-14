@@ -9,6 +9,7 @@ import com.miyazaki.icehockey.budgetsystem.model.Expense;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
 import com.miyazaki.icehockey.budgetsystem.model.ProjectParticipant;
 import com.miyazaki.icehockey.budgetsystem.model.ProjectSummaryExpense;
+import com.miyazaki.icehockey.budgetsystem.model.User;
 import com.miyazaki.icehockey.budgetsystem.service.ExcelExportService;
 import com.miyazaki.icehockey.budgetsystem.service.UserSettingService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -231,6 +232,25 @@ public class ExportController {
         boolean isAllForms = !("2-2".equals(exportType) || "2-4".equals(exportType) || isForm25 || isForm26);
         boolean need25 = isForm25 || isAllForms;
         boolean need26 = isForm26 || isAllForms;
+        // F-5: 様式2-4を含む出力(単票2-4・まとめて)は、出力streamを開く前に活動名の正式性を検査する
+        boolean need24 = "2-4".equals(exportType) || isAllForms;
+
+        // F-3: 操作ユーザー未設定ならExcel serviceを呼ぶ前にサーバー側で停止する
+        User activeUser = userSettingService.getActiveUser();
+        if (!isUsableActiveUser(activeUser)) {
+            response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "user_required"));
+            return;
+        }
+
+        if (need24) {
+            try {
+                excelExportService.preflightOfficialProjectNames(projectIds);
+            } catch (ExcelExportService.NonOfficialProjectNameException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "non_official_name"));
+                return;
+            }
+        }
+
         if (need25 || need26) {
             try {
                 excelExportService.preflightCapacity(projectIds, need25, need26);
@@ -266,6 +286,7 @@ public class ExportController {
                             @RequestParam(value = "month", required = false) Integer month,
                             @RequestParam(value = "targetCategory", required = false) String targetCategory,
                             @RequestParam(value = "projectName", required = false) String projectName,
+                            @RequestParam(value = "scope", required = false) String scope,
                             @RequestParam(value = "submitYear", required = false) Integer submitYear,
                             @RequestParam(value = "submitMonth", required = false) Integer submitMonth,
                             @RequestParam(value = "submitDay", required = false) Integer submitDay,
@@ -276,6 +297,11 @@ public class ExportController {
                             Model model) {
         if (year == null) year = currentFiscalYear();
         LocalDate today = LocalDate.now();
+        // F-2: all_year以外(空欄含む)は常にfilteredへ正規化する。黙ってfilteredへ戻すのは
+        // 「条件編集から戻る」等でscope未指定になった場合の既定復帰のみで、一度all_yearを選んだ
+        // 状態はCC側では消さず、呼び出し元(year_preview.htmlの「条件を編集」リンク)がscopeを
+        // 明示的に引き継ぐことでall_yearを維持する。
+        String normalizedScope = "all_year".equals(scope) ? "all_year" : "filtered";
 
         model.addAttribute("year", year);
         model.addAttribute("years", availableFiscalYears());
@@ -283,6 +309,7 @@ public class ExportController {
         model.addAttribute("month", month);
         model.addAttribute("targetCategory", targetCategory);
         model.addAttribute("projectName", projectName);
+        model.addAttribute("scope", normalizedScope);
         model.addAttribute("error", error);
         // プレビュー画面の「条件を編集」から戻ってきた場合は、渡された提出情報をそのまま引き継ぐ（Finding P2対応）
         model.addAttribute("submitYear", submitYear);
@@ -321,15 +348,32 @@ public class ExportController {
                 ? projectMapper.findFiltered(year, null, null, null, null, null)
                 : projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         if (projects.isEmpty()) {
-            return "redirect:" + noDataRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+            return "redirect:" + noDataRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
         }
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
 
+        // F-3: 操作ユーザー未設定ならExcel生成前にサーバー側で停止する
+        User activeUser = userSettingService.getActiveUser();
+        if (!isUsableActiveUser(activeUser)) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "user_required");
+        }
+
+        // F-5: 様式2-4を含むため、Excel生成より先に活動名の正式性を検査する
+        try {
+            excelExportService.preflightOfficialProjectNames(ids);
+        } catch (ExcelExportService.NonOfficialProjectNameException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "non_official_name");
+        }
+
         try {
             excelExportService.preflightCapacity(ids, true, true);
         } catch (ExcelExportService.ExcelCapacityExceededException e) {
-            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     e.getCode());
         }
@@ -352,6 +396,8 @@ public class ExportController {
         model.addAttribute("organizationNamePart2", organizationNamePart2);
         model.addAttribute("representativeTitleAndName", representativeTitleAndName);
         model.addAttribute("projectCount", ids.size());
+        // F-3: GlobalControllerAdviceに依存せず、この画面自身でもactiveUserをセットする(二重防御)
+        model.addAttribute("activeUser", activeUser);
         return "export/year_preview";
     }
 
@@ -374,16 +420,35 @@ public class ExportController {
                 ? projectMapper.findFiltered(year, null, null, null, null, null)
                 : projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
         if (projects.isEmpty()) {
-            response.sendRedirect(noDataRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+            response.sendRedirect(noDataRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName));
             return;
         }
         List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
 
+        // F-3: 操作ユーザー未設定ならExcel serviceを呼ぶ前にサーバー側で停止する
+        User activeUser = userSettingService.getActiveUser();
+        if (!isUsableActiveUser(activeUser)) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "user_required"));
+            return;
+        }
+
+        // F-5: 様式2-4を含むため、Excel生成より先に活動名の正式性を検査する
+        try {
+            excelExportService.preflightOfficialProjectNames(ids);
+        } catch (ExcelExportService.NonOfficialProjectNameException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "non_official_name"));
+            return;
+        }
+
         try {
             excelExportService.preflightCapacity(ids, true, true);
         } catch (ExcelExportService.ExcelCapacityExceededException e) {
-            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     e.getCode()));
             return;
@@ -404,9 +469,9 @@ public class ExportController {
      * （Finding P1/P2対応：条件が意図せず失われないようにする）。
      */
     private String noDataRedirectUrl(int year, Integer budgetTypeId, Integer month, String targetCategory, String projectName,
-            int submitYear, int submitMonth, int submitDay,
+            String scope, int submitYear, int submitMonth, int submitDay,
             String organizationNamePart1, String organizationNamePart2, String representativeTitleAndName) {
-        return setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName,
+        return setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                 submitYear, submitMonth, submitDay,
                 organizationNamePart1, organizationNamePart2, representativeTitleAndName, "no_data");
     }
@@ -414,9 +479,10 @@ public class ExportController {
     /**
      * Cycle 32: 様式2-5/2-6の人数上限超過時など、対象事業0件時と同じ入力済み条件保持で
      * /export/year/setup へ戻すための汎用版。errorCodeだけを差し替える。
+     * Cycle 36 F-2: scopeも他条件と同じく必ず引き継ぎ、all_yearが黙ってfilteredへ戻らないようにする。
      */
     private String setupRedirectUrl(int year, Integer budgetTypeId, Integer month, String targetCategory, String projectName,
-            int submitYear, int submitMonth, int submitDay,
+            String scope, int submitYear, int submitMonth, int submitDay,
             String organizationNamePart1, String organizationNamePart2, String representativeTitleAndName,
             String errorCode) {
         return org.springframework.web.util.UriComponentsBuilder.fromPath("/export/year/setup")
@@ -425,6 +491,7 @@ public class ExportController {
                 .queryParamIfPresent("month", java.util.Optional.ofNullable(month))
                 .queryParamIfPresent("targetCategory", java.util.Optional.ofNullable(targetCategory))
                 .queryParamIfPresent("projectName", java.util.Optional.ofNullable(projectName))
+                .queryParamIfPresent("scope", java.util.Optional.ofNullable(scope))
                 .queryParam("submitYear", submitYear)
                 .queryParam("submitMonth", submitMonth)
                 .queryParam("submitDay", submitDay)
@@ -435,6 +502,14 @@ public class ExportController {
                 .encode(java.nio.charset.StandardCharsets.UTF_8)
                 .build()
                 .toUriString();
+    }
+
+    /** F-3: activeUserがnull、氏名が空白のみ、または電話番号が空白のみの場合は出力不可とする */
+    private boolean isUsableActiveUser(User activeUser) {
+        if (activeUser == null) return false;
+        if (activeUser.getName() == null || activeUser.getName().isBlank()) return false;
+        if (activeUser.getPhoneNumber() == null || activeUser.getPhoneNumber().isBlank()) return false;
+        return true;
     }
 
     private ExcelExportService.AnnualSubmissionInfo buildSubmissionInfo(int submitYear, int submitMonth, int submitDay,

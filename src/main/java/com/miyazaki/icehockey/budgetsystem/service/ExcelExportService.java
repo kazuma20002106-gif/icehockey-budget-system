@@ -34,6 +34,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ExcelExportService {
@@ -117,6 +118,9 @@ public class ExcelExportService {
     }
 
     public void exportForm24(List<Integer> projectIds, OutputStream outputStream) throws Exception {
+        // F-5: legacy呼び出し元(ActivityController等)がController側で個別検査していなくても、
+        // 様式2-4を含む生成は必ずこのメソッドを通るため、ここで最終防御する。
+        preflightOfficialProjectNames(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -794,6 +798,35 @@ public class ExcelExportService {
         }
     }
 
+    // ===== Cycle 36 F-5: 非正式な活動名(コピー等)での様式2-4出力を安全停止する read-only preflight =====
+
+    private static final Set<String> OFFICIAL_PROJECT_NAMES = Set.of("強化練習", "遠征試合");
+
+    /** 様式2-4を含む出力の前に安全停止するための例外。活動データそのものは含めない。 */
+    public static class NonOfficialProjectNameException extends RuntimeException {
+        public NonOfficialProjectNameException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * 活動名が正式名（「強化練習」「遠征試合」の完全一致）のみであることを、様式2-4を含む
+     * 出力ストリームへ書き込む前に検査する。DB更新・テンプレート更新は行わない副作用なしの検査。
+     * Controllerからの事前検査だけでなく、exportForm24/buildCombinedWorkbook/年度末生成の各生成経路
+     * 内部でも同じ基準を使うことで、legacy経路（Controller側で個別に検査していない旧URL等）でも
+     * 不正な○付き/○なしの帳票が生成されないようにする。
+     */
+    public void preflightOfficialProjectNames(List<Integer> projectIds) {
+        if (projectIds == null) return;
+        for (int id : projectIds) {
+            Project p = projectMapper.findById(id);
+            String name = (p != null) ? p.getName() : null;
+            if (name == null || !OFFICIAL_PROJECT_NAMES.contains(name)) {
+                throw new NonOfficialProjectNameException(name == null ? "(未設定)" : name);
+            }
+        }
+    }
+
     /** populate26のvalidParticipants判定と同じ基準（hasAnyCost）を検査でも共有する */
     private int countForm26EligibleParticipants(int projectId) {
         List<ProjectParticipant> participants = getLoadedParticipants(projectId);
@@ -833,6 +866,9 @@ public class ExcelExportService {
     }
 
     private void buildCombinedWorkbook(List<Integer> projectIds, boolean includeSummary22, OutputStream outputStream) throws Exception {
+        // F-5: このメソッドは必ず様式2-4を含むため(SHEET_24はテンプレートに常在)、legacy呼び出し元
+        // (/activity/export/year 等)を含め、ここで最終防御する。
+        preflightOfficialProjectNames(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -996,6 +1032,9 @@ public class ExcelExportService {
     }
 
     private AnnualBuildResult buildAnnualClosingWorkbook(int year, List<Integer> projectIds, AnnualSubmissionInfo submissionInfo) throws Exception {
+        // F-5: 年度末ブックは必ず様式2-4を含むため、buildAnnualPreview/exportAnnualClosingBookの
+        // どちらの呼び出し経路でも、ここで最終防御する。
+        preflightOfficialProjectNames(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         Workbook workbook;
         try (InputStream is = resource.getInputStream()) {

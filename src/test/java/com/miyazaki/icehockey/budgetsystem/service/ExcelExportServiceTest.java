@@ -224,7 +224,12 @@ class ExcelExportServiceTest {
     @Test
     void annualClosingBook_form24to26_printSettingsUnchangedByHotfix() throws Exception {
         List<Project> allProjects = projectMapper.findAll();
-        List<Integer> projectIds = allProjects.stream().map(Project::getId).collect(Collectors.toList());
+        // Cycle 36 F-5: pilot DBには複製検知テスト用の非正式名活動（例:「[コピー] 強化練習」）が
+        // 意図的に含まれており、年度末ブック生成は様式2-4を含むためNonOfficialProjectNameExceptionで
+        // 停止する。本テストの目的は正式名の実データに対する印刷設定回帰確認であるため、正式名のみ対象にする。
+        List<Integer> projectIds = allProjects.stream()
+                .filter(ExcelExportServiceTest::isOfficialProjectName)
+                .map(Project::getId).collect(Collectors.toList());
         if (projectIds.isEmpty()) {
             return; // ローカル環境にデータが無い場合はスキップ（DBを書き換えない）
         }
@@ -263,7 +268,11 @@ class ExcelExportServiceTest {
     @Test
     void annualClosingBook_realData_hasNoFormulaErrorsAndPreservesLegitimateValues() throws Exception {
         List<Project> allProjects = projectMapper.findAll();
-        List<Integer> projectIds = allProjects.stream().map(Project::getId).collect(Collectors.toList());
+        // Cycle 36 F-5: 非正式名の活動はNonOfficialProjectNameExceptionで安全停止する対象のため、
+        // 正式名の実データだけを対象に既存の回帰確認を続行する。
+        List<Integer> projectIds = allProjects.stream()
+                .filter(ExcelExportServiceTest::isOfficialProjectName)
+                .map(Project::getId).collect(Collectors.toList());
         if (projectIds.isEmpty()) {
             return; // ローカル環境にデータが無い場合はスキップ（DBを書き換えない）
         }
@@ -600,5 +609,11 @@ class ExcelExportServiceTest {
             assertNotEquals(CellType.BLANK, am19.getCellType(),
                     "AM19は非表示化のみでクリアされず、原本の合計式を保持しているはず");
         }
+    }
+
+    /** Cycle 36 F-5: 様式2-4を含む生成の前提となる正式活動名（強化練習/遠征試合）判定 */
+    private static boolean isOfficialProjectName(Project p) {
+        String name = p.getName();
+        return "強化練習".equals(name) || "遠征試合".equals(name);
     }
 }

@@ -317,6 +317,16 @@
                                th:value="${activityForm.summary.parkingCost != null ? activityForm.summary.parkingCost : 0}"
                                onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
                     </div>
+                    <div class="col-md-3">
+                        <label class="form-label">報償費（円）
+                            <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 報償費"
+                                    data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+                                    title="講師・謝金など。使わない場合は 0 円のまま保存します。">&#9432;</button>
+                        </label>
+                        <input type="number" class="form-control text-end cost-input" name="summary.compensationCost" min="0"
+                               th:value="${activityForm.summary.compensationCost != null ? activityForm.summary.compensationCost : 0}"
+                               onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
+                    </div>
                     <div class="col-12">
                         <label class="form-label">旅行雑費 <span class="text-muted small">（1人1日あたりの単価 × 日数 × 名簿人数〔自動〕）</span></label>
                         <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 旅行雑費"
@@ -340,8 +350,6 @@
                             <span class="input-group-text">円</span>
                         </div>
                     </div>
-                    <input type="hidden" name="summary.compensationCost"
-                           th:value="${activityForm.summary.compensationCost != null ? activityForm.summary.compensationCost : 0}">
                 </div>
             </div>
         </div>

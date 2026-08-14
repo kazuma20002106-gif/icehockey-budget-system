@@ -29,6 +29,17 @@
     <div th:if="${error == 'form_capacity'}" class="alert alert-warning">
         様式2-5は1枚に28名まで、様式2-6は費用がある参加者を1枚に10名までです。参加者や活動を分けて登録してから出力してください。
     </div>
+    <div th:if="${error == 'non_official_name'}" class="alert alert-danger">
+        活動名が正式ではありません。活動入力画面で「強化練習」または「遠征試合」に修正してから出力してください。
+    </div>
+    <div th:if="${error == 'user_required'}" class="alert alert-danger">
+        操作ユーザー（責任者名・電話番号）が未設定です。右上の操作ユーザーから登録してから出力してください。
+    </div>
+
+    <div th:if="${scope == 'all_year'}" class="alert alert-warning d-flex justify-content-between align-items-center">
+        <div><strong>この年度の全活動を対象にしています。</strong> 未印刷・印刷済みの状態は関係ありません。</div>
+        <button type="button" class="btn btn-sm btn-outline-dark" onclick="document.getElementById('yearSetupScope').value='filtered'; document.querySelector('form[action=\'/export/year/preview\']').submit();">絞り込み条件に戻す</button>
+    </div>
 
     <form method="post" action="/export/year/preview">
         <div class="card shadow-sm mb-3">
@@ -132,7 +143,7 @@
             </div>
         </div>
 
-        <input type="hidden" name="scope" id="yearSetupScope" value="filtered">
+        <input type="hidden" name="scope" id="yearSetupScope" th:value="${scope}">
 
         <div class="text-center mb-5">
             <button type="submit" class="btn btn-lg btn-primary shadow-sm px-5">

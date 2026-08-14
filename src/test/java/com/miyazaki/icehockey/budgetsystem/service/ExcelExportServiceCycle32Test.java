@@ -150,6 +150,75 @@ class ExcelExportServiceCycle32Test {
         }
     }
 
+    // ===== Cycle 36 F-5: 非正式な活動名(コピー等)での様式2-4出力を安全停止する =====
+
+    @Test
+    void preflightOfficialProjectNames_trainingName_passes() {
+        Project p = new Project();
+        p.setId(1);
+        p.setName("強化練習");
+        when(projectMapper.findById(1)).thenReturn(p);
+        assertDoesNotThrow(() -> service.preflightOfficialProjectNames(List.of(1)));
+    }
+
+    @Test
+    void preflightOfficialProjectNames_expeditionName_passes() {
+        Project p = new Project();
+        p.setId(1);
+        p.setName("遠征試合");
+        when(projectMapper.findById(1)).thenReturn(p);
+        assertDoesNotThrow(() -> service.preflightOfficialProjectNames(List.of(1)));
+    }
+
+    @Test
+    void preflightOfficialProjectNames_copiedName_throws() {
+        Project p = new Project();
+        p.setId(1);
+        p.setName("[コピー] 強化練習");
+        when(projectMapper.findById(1)).thenReturn(p);
+        assertThrows(ExcelExportService.NonOfficialProjectNameException.class,
+                () -> service.preflightOfficialProjectNames(List.of(1)));
+    }
+
+    @Test
+    void preflightOfficialProjectNames_nullName_throws() {
+        Project p = new Project();
+        p.setId(1);
+        when(projectMapper.findById(1)).thenReturn(p);
+        assertThrows(ExcelExportService.NonOfficialProjectNameException.class,
+                () -> service.preflightOfficialProjectNames(List.of(1)));
+    }
+
+    @Test
+    void preflightOfficialProjectNames_oneOfMultipleIsNonOfficial_throws() {
+        Project ok = new Project();
+        ok.setId(1);
+        ok.setName("強化練習");
+        Project bad = new Project();
+        bad.setId(2);
+        bad.setName("[コピー] 遠征試合");
+        when(projectMapper.findById(1)).thenReturn(ok);
+        when(projectMapper.findById(2)).thenReturn(bad);
+        assertThrows(ExcelExportService.NonOfficialProjectNameException.class,
+                () -> service.preflightOfficialProjectNames(List.of(1, 2)));
+    }
+
+    @Test
+    void exportForm24_nonOfficialProjectName_throwsBeforeWritingAnyBytes() {
+        Project bad = new Project();
+        bad.setId(1);
+        bad.setName("[コピー] 強化練習");
+        bad.setBudgetTypeId(1);
+        bad.setTargetCategory("成年男子");
+        bad.setEventDate(LocalDate.of(2026, 5, 10));
+        when(projectMapper.findById(1)).thenReturn(bad);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThrows(ExcelExportService.NonOfficialProjectNameException.class,
+                () -> service.exportForm24(List.of(1), out));
+        assertEquals(0, out.size(), "非正式名の場合はExcel生成前に停止し、1バイトも書き込まれないこと");
+    }
+
     // ===== Cycle32 Take2 NG-2対応: 上限超過時は出力streamへ1バイトも書かないことを確認 =====
 
     @Test
@@ -206,6 +275,7 @@ class ExcelExportServiceCycle32Test {
         project.setBudgetTypeId(1);
         project.setTargetCategory(targetCategory);
         project.setEventDate(LocalDate.of(2026, 5, 10));
+        project.setName("強化練習"); // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可される
         when(projectMapper.findById(projectId)).thenReturn(project);
         when(summaryMapper.findByProjectId(projectId)).thenReturn(null);
         when(userSettingService.getActiveUser()).thenReturn(null);
@@ -250,6 +320,7 @@ class ExcelExportServiceCycle32Test {
         project.setTargetCategory("成年男子");
         project.setEventDate(LocalDate.of(2026, 5, 10));
         project.setAccommodationNights(1);
+        project.setName("強化練習"); // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可される
         when(projectMapper.findById(1)).thenReturn(project);
         when(summaryMapper.findByProjectId(1)).thenReturn(null);
 
@@ -297,6 +368,7 @@ class ExcelExportServiceCycle32Test {
         project.setBudgetTypeId(1);
         project.setTargetCategory("成年男子");
         project.setEventDate(LocalDate.of(2026, 5, 10));
+        project.setName("強化練習"); // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可される
         when(projectMapper.findById(1)).thenReturn(project);
         when(summaryMapper.findByProjectId(1)).thenReturn(null);
         when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
@@ -343,6 +415,7 @@ class ExcelExportServiceCycle32Test {
         project.setBudgetTypeId(1);
         project.setTargetCategory("成年男子");
         project.setEventDate(LocalDate.of(2026, 5, 10));
+        project.setName("強化練習"); // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可される
         when(projectMapper.findById(1)).thenReturn(project);
         when(summaryMapper.findByProjectId(1)).thenReturn(null);
         when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
@@ -369,8 +442,11 @@ class ExcelExportServiceCycle32Test {
         Project project = new Project();
         project.setId(1);
         project.setBudgetTypeId(1);
-        project.setTargetCategory("成年男子"); // 原本に実在する唯一のCATEGORY丸
+        project.setTargetCategory("成年男子"); // 原本に実在するCATEGORY丸
         project.setEventDate(LocalDate.of(2026, 5, 10));
+        // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可されるため、正式名「強化練習」を設定する。
+        // 原本にはPROJECT:強化練習の丸も実在するため、CATEGORY丸と合わせて2個keepされるのが正しい挙動。
+        project.setName("強化練習");
         when(projectMapper.findById(1)).thenReturn(project);
         when(summaryMapper.findByProjectId(1)).thenReturn(null);
         when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
@@ -380,8 +456,8 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = wb.getSheetAt(0);
-            assertEquals(1, countEllipsesInRange(sheet, 4, 17, 0, 47),
-                    "targetCategory=成年男子に一致するLEFT側の選択丸1個が残っているはず");
+            assertEquals(2, countEllipsesInRange(sheet, 4, 17, 0, 47),
+                    "targetCategory=成年男子とPROJECT=強化練習の両方に一致するLEFT側の選択丸が残っているはず");
             assertEquals(0, countEllipsesInRange(sheet, 21, 34, 0, 47),
                     "対象プロジェクトのないRIGHT側は選択丸も全て消えるはず");
             assertEquals(0, countEllipsesInRange(sheet, 37, 39, 10, 17),
@@ -435,6 +511,9 @@ class ExcelExportServiceCycle32Test {
         project.setBudgetTypeId(1);
         project.setTargetCategory(category);
         project.setEventDate(LocalDate.of(2026, 5, 10));
+        // Cycle 36 F-5: 様式2-4を含む生成は正式名(強化練習/遠征試合)のみ許可されるため、
+        // この単体テスト群の対象外である活動名検証で誤って弾かれないよう正式名を設定する。
+        project.setName("強化練習");
         return project;
     }
 

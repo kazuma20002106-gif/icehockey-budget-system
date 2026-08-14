@@ -6,9 +6,11 @@ import com.miyazaki.icehockey.budgetsystem.mapper.ProjectMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectParticipantMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectSummaryExpenseMapper;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
+import com.miyazaki.icehockey.budgetsystem.model.User;
 import com.miyazaki.icehockey.budgetsystem.service.ExcelExportService;
 import com.miyazaki.icehockey.budgetsystem.service.ProjectService;
 import com.miyazaki.icehockey.budgetsystem.service.UserSettingService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -28,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Cycle 32: /export/download と /export/year/preview・/export/year/download が、
  * 様式2-5/2-6の人数上限超過時にHTTP 500や空レスポンスにならず、
  * 入力済みの絞り込み条件・提出情報を保持したままredirectすることをDB接続なしで確認する。
+ * Cycle 36 F-3: これらのdownload/preview系はすべて操作ユーザー未設定ならExcel生成前に停止するため、
+ * 容量超過(この既存テスト群の本題)を検証したい場合は事前に有効な操作ユーザーをスタブする必要がある。
  */
 @WebMvcTest(ExportController.class)
 class ExportControllerCapacityTest {
@@ -43,6 +47,15 @@ class ExportControllerCapacityTest {
     @MockitoBean private UserSettingService userSettingService;
     @MockitoBean private BudgetTypeMapper budgetTypeMapper;
     @MockitoBean private ProjectService projectService;
+
+    @BeforeEach
+    void stubUsableActiveUser() {
+        User user = new User();
+        user.setId(1);
+        user.setName("黒木 誠一郎");
+        user.setPhoneNumber("0985123456");
+        when(userSettingService.getActiveUser()).thenReturn(user);
+    }
 
     @Test
     void download_exportTypeAll_form26CapacityExceeded_redirectsWithFiltersPreserved_notServerError() throws Exception {
