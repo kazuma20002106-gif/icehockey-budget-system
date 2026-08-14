@@ -78,7 +78,7 @@ DB書込みを伴うテストはすべてMockitoモックのみ（`ExportControl
 
 - `app.version`: `v1.0.18`のまま（指示書どおり、コード変更を伴うがCycle 36中は版番号を変更しない）。
 - `target/classes/application.properties`の`app.version=v1.0.18`とsource側の一致を確認済み。
-- commit hash: （このファイルのcommit後に追記）
+- commit hash: `810569e`
 
 ## Dex(P4)への申し送り事項
 
