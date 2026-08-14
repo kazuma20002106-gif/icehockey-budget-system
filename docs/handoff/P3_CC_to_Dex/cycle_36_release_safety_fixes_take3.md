@@ -52,7 +52,7 @@ Take1・Take2と同様、自主的にCCクルーレビューを実施した。
 ## commit / version
 
 - `app.version`: `v1.0.18`のまま。
-- commit hash: （このファイルのcommit後に追記）
+- commit hash: `6634107`
 
 ## Dex(P4)への申し送り事項
 
