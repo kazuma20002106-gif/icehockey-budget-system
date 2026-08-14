@@ -14,7 +14,7 @@
 - **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_37_ui_and_annual_validation.md`
 - **P4レビュー**: `docs/handoff/P4_Dex_Review/cycle_37_ui_and_annual_validation.md`
 - **P4判定**: OK。F-1はCellStyleを対象4セルだけに複製して横位置のみ変更しており、共有スタイルに干渉しない。F-3は既存ガード順序を維持し、実機でも不適合データがHTTP 302で設定画面へ戻り、URLに活動名・費目名・金額が出ないことを確認。
-- **配布ZIP再作成**: Kazumax明示指示によりCC(P3)が`アイスホッケー書類ツール_v1.00_配布用.zip`（86ファイル、約2.58MB）を白リスト方式で再作成済み。必須ファイル20項目・禁止物0件・`app.version=v1.00`・展開後のチェックリストDOCX（OOXML構造として正常、`v1.00`表記あり）を確認。Docker起動試験・Explorer展開実機確認は未実施（Kazumax確認レベル: 必須確認/軽い確認、詳細は報告書参照）。DB・既存データは変更していない。
+- **配布ZIP再作成**: Kazumax明示指示によりCC(P3)が`アイスホッケー書類ツール_v1.00_配布用.zip`（87ファイル、約2.62MB）を白リスト方式で再作成済み。最上位に`はじめに_初期確認チェックリスト_v1.00.docx`と`データ移行・バックアップ復元_かんたん手順_v1.00.docx`の2本のDOCXを同梱（Kazumax追加指示で後者を追加）。必須ファイル21項目・禁止物0件・`app.version=v1.00`・展開後の両DOCX（OOXML構造として正常、`v1.00`表記あり）を確認。Docker起動試験・Explorer展開実機確認は未実施（Kazumax確認レベル: 必須確認/軽い確認、詳細は報告書参照）。DB・既存データは変更していない。
 - **ZIP報告**: `docs/handoff/P3_CC_to_Dex/delivery_zip_v1_00_recreation.md`
 - **次担当**: Kazumax。Docker初回起動試験・Explorer展開・チェックリストDOCXの実機確認を行い、配布可否を判断すること。
 

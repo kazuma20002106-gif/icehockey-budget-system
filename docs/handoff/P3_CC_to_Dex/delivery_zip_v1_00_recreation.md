@@ -6,7 +6,7 @@ Kazumaxの直接指示（Cycle 37 P4 OK後の最新承認済み状態からの�
 
 - ファイル名: `アイスホッケー書類ツール_v1.00_配布用.zip`
 - 保存先: プロジェクト直下（`アイスホッケー書類ツール_v1.0_配布用.zip`〔旧版〕とは別名のため、旧版は削除せずそのまま残している）
-- サイズ: **2,710,054 bytes（約2.58 MB）**、**86ファイル**
+- サイズ: **2,749,435 bytes（約2.62 MB）**、**87ファイル**（Kazumax追加指示により`データ移行・バックアップ復元_かんたん手順_v1.00.docx`を追加同梱。当初版は86ファイル・約2.58 MBだった）
 - ZIP最上位フォルダー名: `アイスホッケー書類ツール_v1.00`
 
 ## 作成手順
@@ -29,12 +29,13 @@ Kazumaxの直接指示（Cycle 37 P4 OK後の最新承認済み状態からの�
 - `batch-messages-start.txt` / `batch-messages-stop.txt` / `batch-messages-backup.txt` / `batch-messages-restore.txt`
 - `scripts/db-dump.sh` / `scripts/db-restore.sh`（`scripts/`ディレクトリ丸ごとではなく、この2ファイルのみ個別コピー）
 - `はじめに_初期確認チェックリスト_v1.00.docx`（ZIP最上位）
+- `データ移行・バックアップ復元_かんたん手順_v1.00.docx`（ZIP最上位、Kazumax追加指示により同梱）
 
 ## 検査結果
 
-### 1. 必須ファイル（20項目）
+### 1. 必須ファイル（21項目）
 
-`pom.xml`・`Dockerfile`・`compose.yaml`・`.dockerignore`・`.env.example`・`mvnw`・`mvnw.cmd`・4本のbat・4本のメッセージtxt・`scripts/db-dump.sh`・`scripts/db-restore.sh`・チェックリストDOCX・`src/main/resources/application.properties`・`src/main/resources/書類.xlsx` の**20項目すべてが`True`（存在確認）**。
+`pom.xml`・`Dockerfile`・`compose.yaml`・`.dockerignore`・`.env.example`・`mvnw`・`mvnw.cmd`・4本のbat・4本のメッセージtxt・`scripts/db-dump.sh`・`scripts/db-restore.sh`・チェックリストDOCX・`データ移行・バックアップ復元_かんたん手順_v1.00.docx`・`src/main/resources/application.properties`・`src/main/resources/書類.xlsx` の**21項目すべてが存在確認済み**。
 
 ### 2. 禁止物（0件）
 
@@ -68,7 +69,7 @@ ZIP内`src/main/resources/application.properties`を直接読み取り、`app.ve
 
 - 最上位フォルダー名・ファイル名の日本語が文字化けしていない（`.NET`の`UTF8`エンコーディング指定と、Local File HeaderのEFS(UTF-8)フラグが実際に立っていることをバイナリレベルでも確認済み）。
 - `compose.yaml`・`.dockerignore`・`.env.example`・4本のbat・チェックリストDOCXが最上位に存在する。
-- **チェックリストDOCXが開けること**: `zipfile.testzip()`で内部圧縮データの破損なし（`None`＝正常）、`[Content_Types].xml`・`word/document.xml`が存在するOOXML形式として正しい構造であること、本文に`v1.00`の文字列が含まれることを確認した（CCの環境にWord/LibreOfficeがないため、実際にWordアプリで開く確認はできていない。下記「Kazumaxが行う最小チェック」参照）。
+- **両DOCXが開けること**: `はじめに_初期確認チェックリスト_v1.00.docx`（43,029 bytes）・`データ移行・バックアップ復元_かんたん手順_v1.00.docx`（41,559 bytes）の両方について、`zipfile.testzip()`で内部圧縮データの破損なし（`None`＝正常）、`[Content_Types].xml`・`word/document.xml`が存在するOOXML形式として正しい構造であること、本文に`v1.00`の文字列が含まれることを確認した（CCの環境にWord/LibreOfficeがないため、実際にWordアプリで開く確認はできていない。下記「Kazumaxが行う最小チェック」参照）。
 
 ## 未実施の確認・Kazumaxが行う最小チェック
 
