@@ -88,4 +88,4 @@ docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_take2.md (新規�
 ## 9. commit / version
 
 - `app.version`: `v1.01`（NG-3対応）。
-- commit hashはP4提出後に追記する。
+- commit: `e28f2e5`（"[v1.01] Cycle 38 Take2: P4差し戻しNG-1〜4対応"）
