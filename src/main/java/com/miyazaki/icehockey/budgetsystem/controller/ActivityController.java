@@ -108,6 +108,8 @@ public class ActivityController {
         ActivityForm form = new ActivityForm();
         Project p = new Project();
         p.setLocationAccommodation("宿泊なし");
+        // Cycle 38: 新規活動は選手強化費のみのため、唯一の選択肢をあらかじめ選択しておく
+        p.setBudgetTypeId(1);
         form.setProject(p);
         prepareFormModel(model, form, null);
         return "activity/form";
@@ -154,14 +156,25 @@ public class ActivityController {
     public String save(@ModelAttribute("activityForm") ActivityForm form) {
         Project project = form.getProject();
 
+        // Cycle 38: 新規活動は選手強化費(id=1)のみ登録可能とする。画面の選択肢は選手強化費だけに
+        // 絞っているが、POST値の改ざんに対する多層防御として、新規作成時のみサーバー側でも検査する。
+        // 既存活動（編集）は区分2/3のまま保存できる必要があるため、この検査は新規作成のみに限定する。
+        if (project.getId() == null && project.getBudgetTypeId() != null && project.getBudgetTypeId() != 1) {
+            return "redirect:/activity?error=budget_type_restricted";
+        }
+
         // projects本体のinsert/updateと、複数Expenseガード・参加者/Expense再作成のすべてを
         // ProjectService.saveProject()内の単一トランザクションで行う。Controller側で
         // projectMapper.insert/updateを先に（別トランザクションで）呼ばない
         // （Cycle 21 P4差戻し P1-1対応: 後段の失敗でprojects本体だけが部分保存される事故を防ぐ）
         try {
-            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses());
+            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate());
         } catch (com.miyazaki.icehockey.budgetsystem.service.MultiExpenseGuardException e) {
             return "redirect:/activity?error=multi_expense_guard";
+        } catch (com.miyazaki.icehockey.budgetsystem.service.InvalidTransportRateException e) {
+            // Cycle 38: ガソリン単価が範囲外・未入力。@Transactionalによりprojects本体を含めて
+            // すべてロールバック済み。既存の活動・費用・既定値はいずれも変わらない。
+            return "redirect:/activity?error=invalid_transport_rate";
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // expenses.project_participant_id の一意制約違反等。@Transactionalによりここまでの変更は
             // projects本体を含めてすべてロールバック済み。成功扱い・部分保存・自動リトライはしない
@@ -441,9 +454,17 @@ public class ActivityController {
 
     private void prepareFormModel(Model model, ActivityForm form, Integer editId) {
         model.addAttribute("activityForm", form);
-        model.addAttribute("budgetTypes", budgetTypeMapper.findAll());
+        // Cycle 38: 新規作成では選手強化費(id=1)のみ選択肢に表示する。トップチーム活用・ふるさとの
+        // 既存DBレコードは削除・変換しないため、編集画面では従来どおり全区分を表示し、元の区分を保持する。
+        List<BudgetType> allTypes = budgetTypeMapper.findAll();
+        model.addAttribute("budgetTypes", editId == null
+                ? allTypes.stream().filter(bt -> bt.getId() == 1).collect(Collectors.toList())
+                : allTypes);
         model.addAttribute("members", memberMapper.findAll());
         model.addAttribute("editId", editId);
+        if (form.getTransportRate() == null) {
+            form.setTransportRate(userSettingService.getDefaultTransportRate());
+        }
     }
 
     private int currentFiscalYear() {

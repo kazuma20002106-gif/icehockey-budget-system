@@ -12,6 +12,8 @@ public class ActivityForm {
     private ProjectSummaryExpense summary = new ProjectSummaryExpense();
     private List<ProjectParticipant> participants = new ArrayList<>();
     private List<Expense> expenses = new ArrayList<>();
+    /** 自家用車ガソリン単価（円/km）。次回以降の新規入力の既定値として保存する（Cycle 38）。保存済み交通費の再計算には使わない。 */
+    private Integer transportRate;
 
     public Project getProject() { return project; }
     public void setProject(Project project) { this.project = project; }
@@ -24,4 +26,7 @@ public class ActivityForm {
 
     public List<Expense> getExpenses() { return expenses; }
     public void setExpenses(List<Expense> expenses) { this.expenses = expenses; }
+
+    public Integer getTransportRate() { return transportRate; }
+    public void setTransportRate(Integer transportRate) { this.transportRate = transportRate; }
 }

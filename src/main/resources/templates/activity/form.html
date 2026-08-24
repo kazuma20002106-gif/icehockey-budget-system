@@ -208,8 +208,9 @@
                         <label class="form-label mb-0 text-white small fw-normal">交通費単価（円/km）</label>
                         <button type="button" class="help-tip-btn text-white" tabindex="0" aria-label="ヘルプ: 交通費単価"
                                 data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
-                                title="自家用車の交通費を計算するための単価です。公共交通機関や航空機などは、実際にかかった金額を入力します。">&#9432;</button>
-                        <input type="number" id="transportRate" class="form-control form-control-sm text-end" value="17" style="width:80px;" oninput="recalculateTransportCosts()">
+                                title="自家用車の交通費を計算する単価です。保存すると次回の入力の初期値になります。すでに保存した活動の交通費は変わりません。">&#9432;</button>
+                        <input type="number" id="transportRate" name="transportRate" class="form-control form-control-sm text-end"
+                               th:value="${activityForm.transportRate}" min="1" max="999" style="width:80px;" oninput="recalculateTransportCosts()">
                     </div>
                 </div>
             </div>
@@ -733,7 +734,7 @@
 
         // ===== 交通費単価・距離自動取得 =====
         function calculateTransportCostForRow(row){
-            const rate=parseInt(document.getElementById('transportRate').value,10)||17;
+            const rate=parseInt(document.getElementById('transportRate').value,10)||18;
             const distInput=row.querySelector('.distance-input');
             const costInput=row.querySelector('input[name*=".transportCost"]');
             if(!distInput||!costInput) return;
@@ -760,7 +761,7 @@
                     updateRoute(routeInputs[1]);
                     const distInput=expenseRow.querySelector('.distance-input');
                     distInput.value=data.distanceKm;
-                    const rate=parseInt(document.getElementById('transportRate').value,10)||17;
+                    const rate=parseInt(document.getElementById('transportRate').value,10)||18;
                     const costInput=expenseRow.querySelector('input[name*=".transportCost"]');
                     costInput.value=data.distanceKm*rate;
                     calculateTotals();

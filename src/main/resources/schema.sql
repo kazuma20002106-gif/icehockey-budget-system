@@ -131,6 +131,11 @@ ORDER BY id
 LIMIT 1
 ON DUPLICATE KEY UPDATE setting_value = setting_value;
 
+-- Cycle 38: 自家用車ガソリン単価の既定値（初回のみ18を登録。既に利用者が保存した値は上書きしない）
+INSERT INTO system_settings (setting_key, setting_value)
+VALUES ('default_transport_rate', '18')
+ON DUPLICATE KEY UPDATE setting_value = setting_value;
+
 -- 過去データの交通手段マイグレーション（旧複合値 → 新単体値）
 UPDATE expenses SET transport_method = '電車'  WHERE transport_method = '電車・車';
 UPDATE expenses SET transport_method = '航空機' WHERE transport_method = '航空機・バス';

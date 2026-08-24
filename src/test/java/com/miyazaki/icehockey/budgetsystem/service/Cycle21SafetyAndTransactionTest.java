@@ -153,7 +153,7 @@ class Cycle21SafetyAndTransactionTest {
         p1.setLocationAccommodation("宿泊なし");
         p1.setScheduleContent("テスト日程");
         p1.setProjectOutcome("テスト成果");
-        projectService.saveProject(p1, new ProjectSummaryExpense(), List.of(), List.of());
+        projectService.saveProject(p1, new ProjectSummaryExpense(), List.of(), List.of(), 18);
 
         Project afterFirstSave = projectMapper.findById(projectId);
         assertEquals("テスト日程", afterFirstSave.getScheduleContent());
@@ -170,7 +170,7 @@ class Cycle21SafetyAndTransactionTest {
         p2.setLocationAccommodation("宿泊なし");
         p2.setScheduleContent("");
         p2.setProjectOutcome("   "); // 空白のみの入力も同様にNULL化されるべき
-        projectService.saveProject(p2, new ProjectSummaryExpense(), List.of(), List.of());
+        projectService.saveProject(p2, new ProjectSummaryExpense(), List.of(), List.of(), 18);
 
         Project afterSecondSave = projectMapper.findById(projectId);
         assertEquals("【テスト出力】候補外の事業名", afterSecondSave.getName(),
@@ -214,7 +214,7 @@ class Cycle21SafetyAndTransactionTest {
             assertThrows(DataIntegrityViolationException.class, () ->
                     runInNewTransactionExpectingRollback(() ->
                             projectService.saveProject(newProject, new ProjectSummaryExpense(),
-                                    List.of(participant), List.of(expense))));
+                                    List.of(participant), List.of(expense), 18)));
         } finally {
             ReflectionTestUtils.setField(projectService, "expenseMapper", expenseMapper);
         }
@@ -282,7 +282,7 @@ class Cycle21SafetyAndTransactionTest {
                 assertThrows(DataIntegrityViolationException.class, () ->
                         runInNewTransactionExpectingRollback(() ->
                                 projectService.saveProject(updated, new ProjectSummaryExpense(),
-                                        List.of(participant), List.of(expense))));
+                                        List.of(participant), List.of(expense), 18)));
             } finally {
                 ReflectionTestUtils.setField(projectService, "expenseMapper", expenseMapper);
             }

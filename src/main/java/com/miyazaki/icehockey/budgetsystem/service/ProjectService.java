@@ -34,6 +34,9 @@ public class ProjectService {
     @Autowired
     private MemberMapper memberMapper;
 
+    @Autowired
+    private UserSettingService userSettingService;
+
     /**
      * 対象活動の参加者のうち、1人でもExpenseが2件以上あればtrueを返す（Cycle 21）。
      * 「1参加者・1事業 = 1精算集約行」の前提が崩れている状態を検出し、
@@ -59,8 +62,13 @@ public class ProjectService {
      * すべてをこのメソッド1つの中で行い、途中で例外が起きればprojectsを含めて全件ロールバックする。
      */
     @Transactional
-    public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses) {
+    public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate) {
         boolean isNew = (project.getId() == null);
+        // Cycle 38: ガソリン単価は1〜999円/kmのみ受け入れる。範囲外・未入力は保存全体を失敗させ、
+        // 既存の活動・費用・既定値のいずれも変更しない（projects本体を含めて全件ロールバック）。
+        if (transportRate == null || transportRate < 1 || transportRate > 999) {
+            throw new InvalidTransportRateException("ガソリン単価は1〜999円/kmの範囲で入力してください。");
+        }
         // HTMLのtextareaは「未入力」を空文字でしか表現できないため、無編集で保存しても
         // DBのNULLが空文字へ変わってしまう。空白のみの入力はNULLへ正規化し、既存のNULLを
         // 保存のたびに書き換えない（Cycle 21 Take3 P1-3対応）。
@@ -97,6 +105,11 @@ public class ProjectService {
 
         summary.setProjectId(projectId);
         saveProjectData(projectId, summary, participants, expenses);
+
+        // Cycle 38: プロジェクト本体・参加者・経費の保存が成功した場合に限り、同じトランザクションで
+        // ガソリン単価の既定値を更新する（次回以降の新規入力の初期値。保存済み交通費は再計算しない）。
+        userSettingService.setDefaultTransportRate(transportRate);
+
         return projectId;
     }
 

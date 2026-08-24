@@ -48,6 +48,12 @@
     <div th:if="${error == 'annual_form_incompatible'}" class="alert alert-danger">
         年度末様式に書き込む欄がない費目が入力されている活動があるため、出力を中止しました。金額は変更されていません。活動を編集し、提出先の扱いを確認してから再度出力してください。
     </div>
+    <div th:if="${error == 'budget_type_restricted'}" class="alert alert-danger">
+        新規活動は選手強化費のみ登録できます。保存は中止されました（変更は反映されていません）。
+    </div>
+    <div th:if="${error == 'invalid_transport_rate'}" class="alert alert-danger">
+        ガソリン単価は1〜999円/kmの範囲で入力してください。保存は中止されました（変更は反映されていません）。
+    </div>
 
     <!-- 絞り込み -->
     <form method="get" action="/activity" class="card border-0 shadow-sm p-2 mb-3">
