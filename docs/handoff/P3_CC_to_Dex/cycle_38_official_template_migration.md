@@ -161,4 +161,4 @@ Take2で着手すべき順序を提案する。
 ## 7. commit / version
 
 - `app.version`: 変更なし（Javaコード変更を伴うため通常はバンプ対象だが、P2 7章「app.versionの更新...（P4 OKまで禁止）」に従い今回は据え置く）。
-- commit hashはP4提出後に追記する。
+- commit: `3872158`（"Cycle 38: ガソリン単価18円の永続化・新規活動の予算区分制限(Stage1)"）
