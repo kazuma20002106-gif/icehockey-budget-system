@@ -80,6 +80,25 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
     }
 
     @Test
+    void newForm_transportRateInput_usesSameOneClickSpinnerAsOtherCostFields() throws Exception {
+        // Cycle 38 Take2 NG-2: 交通費単価は既存の金額欄（cost-input + openDigitSpinner）と
+        // 同じワンクリック操作でなければならない。新しい別スピナーを作らないこと。
+        when(budgetTypeMapper.findAll()).thenReturn(List.of(type(1, "選手強化費")));
+        when(userSettingService.getDefaultTransportRate()).thenReturn(18);
+
+        mockMvc.perform(get("/activity/new"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(org.hamcrest.Matchers.containsString(
+                                "id=\"transportRate\" name=\"transportRate\" class=\"form-control form-control-sm text-end cost-input\"")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(org.hamcrest.Matchers.containsString("value=\"18\"")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(org.hamcrest.Matchers.containsString(
+                                "oninput=\"recalculateTransportCosts()\" onclick=\"openDigitSpinner(this)\" onfocus=\"openDigitSpinner(this)\"")));
+    }
+
+    @Test
     void editForm_showsAllBudgetTypes_existingRegionPreserved() throws Exception {
         com.miyazaki.icehockey.budgetsystem.model.Project existing = new com.miyazaki.icehockey.budgetsystem.model.Project();
         existing.setId(99);
@@ -143,10 +162,38 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
     }
 
     @Test
-    void save_newActivity_budgetTypeUnset_notBlockedByRestriction_stillCallsService() throws Exception {
-        // budgetTypeId未指定(null)は「区分2/3への改ざん」ではないため、この防御では止めない。
-        // 通常のrequired属性・後続バリデーションに委ねる。
+    void save_newActivity_budgetTypeUnset_rejectedBeforeServiceCall() throws Exception {
+        // Cycle 38 Take2 NG-1: budgetTypeIdを送らない改ざんPOST（画面のrequiredをすり抜ける経路）でも
+        // null（未設定）の新規活動が保存されてはならない。「1のみ許可」であり、未設定も拒否対象。
         mockMvc.perform(post("/activity/save")
+                        .param("project.targetCategory", "成年男子")
+                        .param("project.name", "強化練習")
+                        .param("project.eventDate", "2026-05-01")
+                        .param("transportRate", "18"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/activity?error=budget_type_restricted"));
+
+        verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void save_newActivity_budgetType3_rejectedBeforeServiceCall() throws Exception {
+        mockMvc.perform(post("/activity/save")
+                        .param("project.budgetTypeId", "3")
+                        .param("project.targetCategory", "成年男子")
+                        .param("project.name", "強化練習")
+                        .param("project.eventDate", "2026-05-01")
+                        .param("transportRate", "18"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/activity?error=budget_type_restricted"));
+
+        verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void save_newActivity_budgetType1_allowed_serviceCalled() throws Exception {
+        mockMvc.perform(post("/activity/save")
+                        .param("project.budgetTypeId", "1")
                         .param("project.targetCategory", "成年男子")
                         .param("project.name", "強化練習")
                         .param("project.eventDate", "2026-05-01")

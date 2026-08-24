@@ -156,10 +156,12 @@ public class ActivityController {
     public String save(@ModelAttribute("activityForm") ActivityForm form) {
         Project project = form.getProject();
 
-        // Cycle 38: 新規活動は選手強化費(id=1)のみ登録可能とする。画面の選択肢は選手強化費だけに
-        // 絞っているが、POST値の改ざんに対する多層防御として、新規作成時のみサーバー側でも検査する。
-        // 既存活動（編集）は区分2/3のまま保存できる必要があるため、この検査は新規作成のみに限定する。
-        if (project.getId() == null && project.getBudgetTypeId() != null && project.getBudgetTypeId() != 1) {
+        // Cycle 38 Take2 NG-1: 新規活動は選手強化費(id=1)のみ登録可能とする。画面の選択肢は選手強化費
+        // だけに絞っているが、HTMLのrequiredは操作の補助にすぎずサーバーの安全策にはならない。
+        // budgetTypeIdを送らない改ざんPOSTでnull（未設定）の新規活動が保存されないよう、
+        // 「1のみ許可（null/2/3/その他はすべて拒否）」の形で検査する。
+        // 既存活動（編集、project.idあり）は区分2/3のまま保存できる必要があるため対象外。
+        if (project.getId() == null && !Integer.valueOf(1).equals(project.getBudgetTypeId())) {
             return "redirect:/activity?error=budget_type_restricted";
         }
 

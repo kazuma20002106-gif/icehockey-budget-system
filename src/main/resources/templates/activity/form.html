@@ -209,8 +209,9 @@
                         <button type="button" class="help-tip-btn text-white" tabindex="0" aria-label="ヘルプ: 交通費単価"
                                 data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
                                 title="自家用車の交通費を計算する単価です。保存すると次回の入力の初期値になります。すでに保存した活動の交通費は変わりません。">&#9432;</button>
-                        <input type="number" id="transportRate" name="transportRate" class="form-control form-control-sm text-end"
-                               th:value="${activityForm.transportRate}" min="1" max="999" style="width:80px;" oninput="recalculateTransportCosts()">
+                        <input type="number" id="transportRate" name="transportRate" class="form-control form-control-sm text-end cost-input"
+                               th:value="${activityForm.transportRate}" min="1" max="999" style="width:80px;"
+                               oninput="recalculateTransportCosts()" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
                     </div>
                 </div>
             </div>
@@ -481,7 +482,7 @@
         function closeDigitSpinner(){ const s=document.getElementById('digitSpinner'); if(s) s.style.display='none'; }
         function openDistanceSpinner(el){ if(el.disabled) return; closeDigitSpinner(); currentSpinnerTarget = el; const s=document.getElementById('distanceSpinner'); s.style.display='block'; const r=el.getBoundingClientRect(); const sh=s.offsetHeight; s.style.top=(window.scrollY+r.top-sh-4)+'px'; let leftX=window.scrollX+r.left-30; if(leftX<0) leftX=10; s.style.left=leftX+'px'; }
         function closeDistanceSpinner(){ const s=document.getElementById('distanceSpinner'); if(s) s.style.display='none'; }
-        function spinDigit(amount, dir){ if(!currentSpinnerTarget) return; let v=parseInt(currentSpinnerTarget.value,10); if(isNaN(v)) v=0; v+=amount*dir; if(v<0) v=0; currentSpinnerTarget.value=v; if(currentSpinnerTarget.classList.contains('distance-input')) recalculateTransportCosts(); else if(currentSpinnerTarget.id==='accommodationRate') recalculateAccommodationCosts(); else calculateTotals(); }
+        function spinDigit(amount, dir){ if(!currentSpinnerTarget) return; let v=parseInt(currentSpinnerTarget.value,10); if(isNaN(v)) v=0; v+=amount*dir; if(v<0) v=0; currentSpinnerTarget.value=v; if(currentSpinnerTarget.classList.contains('distance-input')||currentSpinnerTarget.id==='transportRate') recalculateTransportCosts(); else if(currentSpinnerTarget.id==='accommodationRate') recalculateAccommodationCosts(); else calculateTotals(); }
         document.addEventListener('click', function(e){
             const sp=document.getElementById('digitSpinner'), dp=document.getElementById('distanceSpinner');
             if(sp && sp.style.display==='block' && !sp.contains(e.target) && !e.target.classList.contains('cost-input')) closeDigitSpinner();
@@ -714,7 +715,10 @@
             const sel=row.querySelector('select[name*=".transportMethod"]');
             return sel ? sel.value : '';
         }
-        function syncDistanceLock(row){
+        // recalc=false のときは距離欄の有効/無効切替だけを行い、交通費(costInput)は上書きしない。
+        // 編集画面の初期表示で保存済み交通費が現在の単価設定で再計算・上書きされることを防ぐため
+        // （Cycle 38 Take2 NG-2: 保存済み交通費は単価設定の変更や画面読込だけで変化してはならない）。
+        function syncDistanceLock(row, recalc){
             const method=getTransportMethod(row);
             const distInput=row.querySelector('.distance-input');
             if(!distInput) return;
@@ -725,11 +729,11 @@
             } else {
                 distInput.disabled=false;
             }
-            calculateTransportCostForRow(row);
+            if(recalc!==false) calculateTransportCostForRow(row);
             calculateTotals();
         }
-        function syncAllDistanceLocks(){
-            expenseBody.querySelectorAll('.expense-row').forEach(syncDistanceLock);
+        function syncAllDistanceLocks(recalc){
+            expenseBody.querySelectorAll('.expense-row').forEach(row=>syncDistanceLock(row, recalc));
         }
 
         // ===== 交通費単価・距離自動取得 =====
@@ -785,7 +789,7 @@
             else { reindexAll(); }
             initRoutes();
             rosterBody.querySelectorAll('.name-input').forEach(mirrorName);
-            syncAllDistanceLocks();
+            syncAllDistanceLocks(false); // 初期表示: 距離欄の有効/無効切替のみ。保存済み交通費は再計算しない
             calculateTotals();
             initAccommodationRate(); // 編集時: 保存済み宿泊費から単価を逆算して表示
             updateTravelMiscTotal(); // 旅行雑費合計を初期表示
