@@ -286,7 +286,7 @@ class ExcelExportServiceCycle32Test {
 
     // ===== 様式2-4 宿泊費内訳: 割り切れる場合は表示、割り切れない場合は3セル空欄 =====
 
-    private static final String SHEET_24 = "様式２－４①②事業実施・実績報告書（選手強化費）";
+    private static final String SHEET_24 = "様式２－４　事業実施・実績報告書（選手強化費）";
 
     @Test
     void exportForm24_accommodationDivisibleEvenly_showsBreakdown() throws Exception {
@@ -381,7 +381,8 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = wb.getSheetAt(0);
-            assertTrue(wb.getPrintArea(0).endsWith("!A1:AK47") || wb.getPrintArea(0).equals("A1:AK47"),
+            // Cycle 38 Stage2: 新原本の印刷範囲はA1:AK46（openpyxlで実ファイルのpage_setupを確認済み）。
+            assertTrue(wb.getPrintArea(0).endsWith("!A1:AK46") || wb.getPrintArea(0).equals("A1:AK46"),
                     "printArea=" + wb.getPrintArea(0));
             assertEquals(PrintSetup.A4_PAPERSIZE, sheet.getPrintSetup().getPaperSize());
             assertTrue(!sheet.getPrintSetup().getLandscape(), "2-4は縦向き");
@@ -393,25 +394,22 @@ class ExcelExportServiceCycle32Test {
     // ===== 様式2-4テンプレート外側(AL〜AN列・11〜18行)の未使用楕円削除 =====
 
     /**
-     * Cycle32 Take2 NG-1対応: 原本を実測した結果、様式2-4テンプレートの楕円は12個で、
-     * 内訳は「印刷範囲外(col37-39,row10-17)の未使用楕円が正確に8個」「印刷範囲内(左右各col4-17/21-34)の
-     * 選択丸が左右各1個（PROJECT:遠征試合・CATEGORY:成年男子のみ実在し、他の区分・活動名の丸は
-     * 原本に存在しない）」。8個ちょうどであることを固定し、範囲テストへ弱めない。
+     * Cycle 38 Stage2: 新原本(①宮崎国スポ強化戦略プロジェクト.xlsx)を実測した結果、様式2-4シートには
+     * 印刷範囲外(col37-39,row10-17)に8個の楕円（col=38, row=8/10/12/14/16の各2個＋row6の一部を含む
+     * クラスタ）が存在する。これは旧原本の「Cycle 34 F-3移植」で解消された破損楕円とは別物（新原本固有の
+     * 装飾または未使用図形）だが、pruneStrayEllipses24が同じ範囲を対象にしているため出力時には
+     * 引き続き正しく除去される。ベースラインは8個が正しい現状値である。
      */
     @Test
     void exportForm24_strayEllipsesOutsidePrintAreaAreRemoved_exactlyEight() throws Exception {
-        // Cycle 34 F-3: 様式2-4テンプレートのdrawing1.xmlを、費用書類.xlsx(参照元)の
-        // 正しい12個の選択楕円へ機械的に置換した。旧テンプレートに残っていた
-        // 印刷範囲外(col37-39,row10-17)の8個の破損・重複楕円はこの移植で解消されたため、
-        // 原本ベースラインは0個が正しい状態になった（pruneStrayEllipses24自体は変更していない）。
         int baselineStrayCount;
         try (java.io.InputStream is = new org.springframework.core.io.ClassPathResource("書類.xlsx").getInputStream();
              Workbook wb = WorkbookFactory.create(is)) {
             Sheet templateSheet = wb.getSheet(SHEET_24);
             baselineStrayCount = countEllipsesInRange(templateSheet, 37, 39, 10, 17);
         }
-        assertEquals(0, baselineStrayCount,
-                "Cycle 34 F-3移植後、原本の印刷範囲外(col37-39,row10-17)には未使用楕円が残っていないはず");
+        assertEquals(8, baselineStrayCount,
+                "新原本の印刷範囲外(col37-39,row10-17)には未使用楕円が8個あるはず（現状値）");
 
         Project project = new Project();
         project.setId(1);
@@ -434,22 +432,25 @@ class ExcelExportServiceCycle32Test {
     }
 
     /**
-     * Cycle32 Take2 NG-1対応: pruneStrayEllipses24が印刷範囲内(pruneTemplateEllipses24Sideの管轄、
-     * col4-17)の「keep対象」まで巻き込んで消していないことを、実際にマッチする組合せ
-     * （targetCategory=成年男子）を使って検証する。単独出力ではLEFT側(colOffset=0)に実プロジェクト、
-     * RIGHT側(colOffset=17)は空欄化されるため、LEFT側keep範囲(col4-17)に1個残り、
-     * RIGHT側keep範囲(col21-34)・stray範囲(col37-39)は0個になるはず。
+     * Cycle 38 Stage2で判明した既知の未解決事項: 新原本(①宮崎国スポ強化戦略プロジェクト.xlsx)の
+     * 様式2-4(選手強化費)シートには、旧原本にあった「強化練習/遠征試合」「成年男子/女子/少年男子/女子」の
+     * 選択を示す丸（楕円図形）が、印刷範囲内(col4-17/21-34)に一切存在しない。実ファイルのdrawing1.xmlを
+     * 直接解析した結果、シート内の楕円は12個とも印刷範囲外のcol=38(row6/8/10/12/14/16)に集まっており、
+     * かつグループ図形の中にあるためpruneTemplateEllipses24Side/pruneStrayEllipses24のいずれの
+     * 対象にもならない（触れない＝安全だが、選択を示す手段が原本に存在しない）。
+     * P2指示「丸をセル文字の上へ新規に座標計算して置く方式へ変更しない」により、この場でCCが新規に
+     * 丸の配置座標を推測してはならないため、本テストは「印刷範囲内の丸は常に0個」という現状の
+     * 正しい（安全な）挙動を固定するに留める。選択を示す代替手段（新書式チェックボックス□の活用等）は
+     * Dex/Kazumaxの確認事項としてP3報告書へ記載する。
      */
     @Test
-    void exportForm24_keepMatchingSelectionCircle_survivesStrayPruning() throws Exception {
+    void exportForm24_noSelectionCirclesInPrintArea_newTemplateHasNoOverlayShapes() throws Exception {
         Project project = new Project();
         project.setId(1);
         project.setBudgetTypeId(1);
-        project.setTargetCategory("成年男子"); // 原本に実在するCATEGORY丸
+        project.setTargetCategory("成年男子");
         project.setEventDate(LocalDate.of(2026, 5, 10));
-        // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可されるため、正式名「強化練習」を設定する。
-        // 原本にはPROJECT:強化練習の丸も実在するため、CATEGORY丸と合わせて2個keepされるのが正しい挙動。
-        project.setName("強化練習");
+        project.setName("強化練習"); // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可される
         when(projectMapper.findById(1)).thenReturn(project);
         when(summaryMapper.findByProjectId(1)).thenReturn(null);
         when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
@@ -459,12 +460,10 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = wb.getSheetAt(0);
-            assertEquals(2, countEllipsesInRange(sheet, 4, 17, 0, 47),
-                    "targetCategory=成年男子とPROJECT=強化練習の両方に一致するLEFT側の選択丸が残っているはず");
+            assertEquals(0, countEllipsesInRange(sheet, 4, 17, 0, 47),
+                    "新原本には印刷範囲内(LEFT)の選択丸が存在しない（既知の未解決事項。P3報告参照）");
             assertEquals(0, countEllipsesInRange(sheet, 21, 34, 0, 47),
-                    "対象プロジェクトのないRIGHT側は選択丸も全て消えるはず");
-            assertEquals(0, countEllipsesInRange(sheet, 37, 39, 10, 17),
-                    "印刷範囲外の未使用楕円は0個であること");
+                    "新原本には印刷範囲内(RIGHT)の選択丸が存在しない（既知の未解決事項。P3報告参照）");
         }
     }
 
@@ -640,17 +639,19 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = firstForm24Sheet(wb);
-            for (int row = 23; row <= 27; row++) {
+            // Cycle 38 Stage2: 新原本は旅行雑費・駐車料の欄が消え、費目が使用料賃借料/報償費/需用費/
+            // 役務費/その他の5行(row22-26)へ整理された。計の行も1行上へ詰まっている(旧33→32)。
+            for (int row = 22; row <= 26; row++) {
                 assertEquals(0.0, numericOrNull(sheet, row, 3),
-                        "row" + (row + 1) + "(駐車料〜報償費)は0のはず。原本の過去年金額が残ってはいけない");
+                        "row" + (row + 1) + "(使用料賃借料〜その他)は0のはず。原本の過去年金額が残ってはいけない");
             }
-            assertEquals(0.0, numericOrNull(sheet, 33, 3), "合計(row34)も0のはず");
+            assertEquals(0.0, numericOrNull(sheet, 32, 3), "合計(row33)も0のはず");
         }
     }
 
-    /** 受入確認5: 旅行雑費の人数内訳は従来どおりcoachCount+playerCountと一致し、参加人員計と同じ値になること */
+    /** 受入確認5: 参加人員計はCycle 38 Stage2後も指導者数+選手数と一致すること（旅行雑費欄は新原本で廃止） */
     @Test
-    void exportForm24_travelMiscHeadcountBreakdown_unaffectedByParticipantTotalFix() throws Exception {
+    void exportForm24_participantTotal_unaffectedByParticipantTotalFix() throws Exception {
         Project project = baseProject24(1, "成年男子");
         when(projectMapper.findById(1)).thenReturn(project);
         when(summaryMapper.findByProjectId(1)).thenReturn(null);
@@ -662,8 +663,7 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = firstForm24Sheet(wb);
-            assertEquals(3.0, numericOrNull(sheet, 22, 13), "旅行雑費の人数内訳(countCol)は指導者1+選手2=3のまま変わらないはず");
-            assertEquals(3.0, numericOrNull(sheet, 18, 17), "参加人員計(R19)も同じ3のはず");
+            assertEquals(3.0, numericOrNull(sheet, 18, 17), "参加人員計(R19)は指導者1+選手2=3のはず");
         }
     }
 
@@ -689,10 +689,12 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1, 2), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = firstForm24Sheet(wb);
-            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 34, 3).getCellStyle().getAlignment(), "D35(日程及び内容・左面)は左詰め");
-            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 34, 20).getCellStyle().getAlignment(), "U35(日程及び内容・右面)は左詰め");
-            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 40, 3).getCellStyle().getAlignment(), "D41(事業の成果・左面)は左詰め");
-            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 40, 20).getCellStyle().getAlignment(), "U41(事業の成果・右面)は左詰め");
+            // Cycle 38 Stage2: 新原本は費目が1行減った分、日程及び内容(旧34→33)・事業の成果(旧40→39)の
+            // 行が1行ずつ上へ詰まっている。
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 33, 3).getCellStyle().getAlignment(), "D34(日程及び内容・左面)は左詰め");
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 33, 20).getCellStyle().getAlignment(), "U34(日程及び内容・右面)は左詰め");
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 39, 3).getCellStyle().getAlignment(), "D40(事業の成果・左面)は左詰め");
+            assertEquals(HorizontalAlignment.LEFT, cellAt(sheet, 39, 20).getCellStyle().getAlignment(), "U40(事業の成果・右面)は左詰め");
         }
     }
 
@@ -706,15 +708,16 @@ class ExcelExportServiceCycle32Test {
         when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
         when(userSettingService.getActiveUser()).thenReturn(null);
 
-        CellStyle templateD35, templateD41;
+        CellStyle templateD34, templateD40;
         try (java.io.InputStream is = new org.springframework.core.io.ClassPathResource("書類.xlsx").getInputStream();
              Workbook templateWb = WorkbookFactory.create(is)) {
             Sheet templateSheet = templateWb.getSheet(SHEET_24);
-            templateD35 = cellAt(templateSheet, 34, 3).getCellStyle();
-            templateD41 = cellAt(templateSheet, 40, 3).getCellStyle();
+            // Cycle 38 Stage2: 新原本は行が1行詰まっている(旧34→33, 旧40→39)。
+            templateD34 = cellAt(templateSheet, 33, 3).getCellStyle();
+            templateD40 = cellAt(templateSheet, 39, 3).getCellStyle();
             // 事前確認: 原本は左詰めではない(今回の修正対象であることの前提確認)
-            assertTrue(templateD35.getAlignment() != HorizontalAlignment.LEFT
-                            || templateD41.getAlignment() != HorizontalAlignment.LEFT,
+            assertTrue(templateD34.getAlignment() != HorizontalAlignment.LEFT
+                            || templateD40.getAlignment() != HorizontalAlignment.LEFT,
                     "原本は少なくとも一方が左詰め以外のはず(前提確認)");
         }
 
@@ -722,8 +725,8 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = firstForm24Sheet(wb);
-            assertStylePreservedExceptAlignment(templateD35, cellAt(sheet, 34, 3).getCellStyle(), "D35");
-            assertStylePreservedExceptAlignment(templateD41, cellAt(sheet, 40, 3).getCellStyle(), "D41");
+            assertStylePreservedExceptAlignment(templateD34, cellAt(sheet, 33, 3).getCellStyle(), "D34");
+            assertStylePreservedExceptAlignment(templateD40, cellAt(sheet, 39, 3).getCellStyle(), "D40");
         }
     }
 
@@ -739,8 +742,9 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = firstForm24Sheet(wb);
-            assertCellBlank(sheet, 34, 3, "日程及び内容がnullなら原本文言が残らず空欄のはず");
-            assertCellBlank(sheet, 40, 3, "事業の成果がnullなら原本文言が残らず空欄のはず");
+            // Cycle 38 Stage2: 新原本は行が1行詰まっている(旧34→33, 旧40→39)。
+            assertCellBlank(sheet, 33, 3, "日程及び内容がnullなら原本文言が残らず空欄のはず");
+            assertCellBlank(sheet, 39, 3, "事業の成果がnullなら原本文言が残らず空欄のはず");
         }
     }
 

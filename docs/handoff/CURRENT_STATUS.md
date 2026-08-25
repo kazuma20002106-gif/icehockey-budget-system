@@ -6,15 +6,17 @@
 > **2026-08-14 P4更新 — Cycle 36 Take3: OK**
 > legacy 3経路のコピー名はExcel生成前に302 `error=non_official_name` で停止し、年度2経路の責任者未設定テストも網羅済み。画面版番号は `v1.00` へ更新し、初見利用者チェックリストDOCXを準備済み。現在はこのPCでの確認待ち。ZIP作成・同梱・展開試験は、確認合格後にのみ行う。
 
-## Cycle 38: 新原本移行・ガソリン単価18円（CC(P3) Take2完了・Dex(P4)レビュー待ち）
+## Cycle 38: 新原本移行・ガソリン単価18円（Stage2実装完了・Dex(P4)レビュー待ち）
 
-- **状態**: Take1(commit `3872158`)がDex(P4)差し戻し（NG-1新規区分空欄POST拒否漏れ、NG-2交通費単価UI未統一、NG-3版番号未更新、NG-4CCクルー未実施）。Take2でNG-1〜4をすべて修正。CCクルーB（交通費単価観点）のレビューで、Take1に含まれていた既存バグ（編集画面を開くだけで保存済み交通費が現在の単価設定で再計算・上書きされる）を新規検出し、あわせて修正した。`app.version`を`v1.00`→`v1.01`へ更新。Kazumaxが確定した仕様（様式2-6「旅費」＝交通費のみ／「謝金」は入力欄なし・出力後Excel手入力／「使用料賃借料」＝借用料対応／旅行雑費・駐車料は新書式対象外で安全停止維持）を確認したが、**原本移行本体（Excel差し替え・全帳票のセル書込み移行）はTake2でも引き続き未着手**。mvn test全149件成功（Docker pilot、ホストDB非接続）。
-- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_38_official_template_migration.md`
-- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_38_official_template_migration.md`
-- **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration.md`
-- **P4差し戻し(Take1)**: `docs/handoff/P4_Rollback/cycle_38_official_template_migration.md`
-- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_take2.md`
-- **次担当**: Dex(P4)。Take2のNG-1〜4修正内容と、CCクルーBが検出した交通費再計算バグの修正をレビューすること。原本移行本体はDexの着手承認を待つ。
+- **状態**: Stage1（ガソリン単価18円永続化・新規活動の予算区分制限）はTake2(commit `e28f2e5`)でDex(P4) OK。Stage2（新Excel原本12シートへの全面移行）をCC(P3)が実装。`src/main/resources/書類.xlsx`を新原本へ差し替え、費目remap（旅行雑費・駐車料の欄廃止に伴う安全停止を区分1へ拡張含む）、様式2-6を旅費(交通費のみ)/謝金(空欄)へ再設計、様式2-7を年度末出力へ空欄クローン追加。CCクルーBのレビューで`ActivityController.exportYear`の安全停止漏れを検出・修正。**未解決事項1件**: 新原本の様式2-4に選択丸（活動名/種別を示す図形）が存在しない（詳細はP3報告1.5節）。`app.version=v1.02`。mvn test全148件成功。
+- **P1設計書(Stage1)**: `docs/handoff/P1_Air_Blueprint/cycle_38_official_template_migration.md`
+- **P1設計書(Stage2)**: `docs/handoff/P1_Air_Blueprint/cycle_38_official_template_migration_stage2.md`
+- **P2指示書(Stage1)**: `docs/handoff/P2_Dex_to_CC/cycle_38_official_template_migration.md`
+- **P2指示書(Stage2)**: `docs/handoff/P2_Dex_to_CC/cycle_38_official_template_migration_stage2.md`
+- **P3報告(Take2/Stage1)**: `docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_take2.md`
+- **P4レビュー(Take2/Stage1 OK)**: `docs/handoff/P4_Dex_Review/cycle_38_official_template_migration_take2.md`
+- **P3報告(Stage2)**: `docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_stage2.md`
+- **次担当**: Dex(P4)。Stage2実装のレビューと、様式2-4選択丸の未解決事項（Kazumax確認が必要）の扱いを判断すること。
 
 ## Cycle 37: UIと年度末出力の安全停止（P4 OK・配布ZIP再作成済み・Kazumax実機確認待ち）
 
@@ -31,15 +33,15 @@
 
 ## Current Cycle
 
-- Cycle 38 (Official Template Migration) - CC(P3) Take2完了、Dex(P4)レビュー待ち
+- Cycle 38 (Official Template Migration) - Stage1 P4 OK、Stage2実装完了、Dex(P4)レビュー待ち
 - Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
 - マニュアル最適化タスク - Dex 作業待ち
 - Cycle 36 (Release Safety Fixes) - CC(P3) Take3完了、Dex(P4)レビュー待ち
 
 ## 次の担当
 
-- **Dex**: Cycle 38 Take2（`docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_take2.md`）のP4レビュー。
-- **Kazumax**: Cycle 37の配布ZIP実機確認。
+- **Dex**: Cycle 38 Stage2（`docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_stage2.md`）のP4レビュー。
+- **Kazumax**: Cycle 37の配布ZIP実機確認、および様式2-4選択丸の扱い（原本追加依頼／□文字活用／手書き運用のいずれか）の確認。
 
 ## 今回読むべきファイル
 

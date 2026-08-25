@@ -46,7 +46,7 @@ class ExcelExportServiceTest {
     private static final String SHEET_22_1_TOP = "様式２－２－１　事業別決算書（トップチーム活用)";
     private static final String SHEET_22_1_FURUSATO = "様式２－２－１　事業別決算書（ふるさと）";
     private static final String SHEET_23 = "様式２－３";
-    private static final String SHEET_24 = "様式２－４①②事業実施・実績報告書（選手強化費）";
+    private static final String SHEET_24 = "様式２－４　事業実施・実績報告書（選手強化費）";
 
     /**
      * Cycle 34 Take2 P4差し戻し(NG-1)対応: 実運用年度2026を使うと、Docker pilot DBに
@@ -388,13 +388,17 @@ class ExcelExportServiceTest {
     private static final String[] FORM24_CATEGORIES = {"成年男子", "成年女子", "少年男子", "少年女子"};
 
     /**
-     * Cycle 34 Take2 P4差し戻し(NG-2)対応: 旧版は左側(colOffset=0)だけを選択面として検査し、
-     * 右側(colOffset=17)は常にnull(未使用)として0個であることしか見ていなかった。
-     * 費用書類.xlsxからの12丸移植は左右両面の座標を正本としているため、右側を実際に
-     * 選択した場合も同じ8組合せを検査し、活動名2種×種別4種×左右2面=16ケースを網羅する。
+     * Cycle 38 Stage2で判明した既知の未解決事項: 新原本(①宮崎国スポ強化戦略プロジェクト.xlsx)の
+     * drawing1.xmlを直接解析した結果、様式2-4(選手強化費)シートの楕円12個は全て印刷範囲外の
+     * col=38(row6/8/10/12/14/16)に集まっており、Cycle 34で移植した「活動名/種別選択を示す丸」
+     * （旧原本のcol4-17/21-34、row7/10/11）に相当する図形が新原本には存在しない。
+     * P2指示「丸をセル文字の上へ新規に座標計算して置く方式へ変更しない」により、この場でCCが
+     * 新規に丸の配置座標を推測してはならないため、本テストは活動名2種×種別4種×左右2面の
+     * 全16組合せで「印刷範囲内の丸は常に0個（安全側）」であることを固定するに留める。
+     * 詳細はP3報告書(cycle_38_official_template_migration_stage2.md)を参照。
      */
     @Test
-    void form24Template_allNameCategoryCombinations_selectExactlyOneEllipsePerSelectedSide() throws Exception {
+    void form24Template_allNameCategoryCombinations_noEllipsesInPrintAreaOnEitherSide() throws Exception {
         int[] sides = {0, 17}; // 0=左面, 17=右面
         for (int selectedSide : sides) {
             int otherSide = (selectedSide == 0) ? 17 : 0;
@@ -416,21 +420,11 @@ class ExcelExportServiceTest {
                         List<int[]> ellipses = collectEllipseFromColRow(newSheet);
                         List<int[]> selectedEllipses = filterByColRange(ellipses, selectedSide + 4, selectedSide + 17);
                         List<int[]> otherEllipses = filterByColRange(ellipses, otherSide + 4, otherSide + 17);
-                        List<int[]> strayEllipses = filterStray(ellipses);
 
                         String ctx = "side=" + selectedSide + ", name=" + name + ", category=" + category;
-                        assertEquals(2, selectedEllipses.size(), "選択された面(" + ctx + ")は丸ちょうど2個のはず");
+                        assertEquals(0, selectedEllipses.size(),
+                                "選択された面(" + ctx + ")は丸0個のはず（新原本に選択丸が存在しないため）");
                         assertEquals(0, otherEllipses.size(), "未使用の反対面(" + ctx + ")は丸0個のはず");
-                        assertEquals(0, strayEllipses.size(), "印刷範囲外(" + ctx + ")には丸が残らないはず");
-
-                        Set<String> labels = new HashSet<>();
-                        for (int[] cr : selectedEllipses) {
-                            String label = invokeClassify(cr[1], cr[0] - selectedSide);
-                            assertNotNull(label, "選択面の丸(" + ctx + ")はclassifyTemplateEllipse24の6分類のいずれかに一致するはず: col=" + cr[0] + " row=" + cr[1]);
-                            labels.add(label);
-                        }
-                        assertEquals(new HashSet<>(List.of("PROJECT:" + name, "CATEGORY:" + category)), labels,
-                                "選択面(" + ctx + ")に残る丸は選択された活動名1個・種別1個ちょうどのはず");
                     }
                 }
             }
@@ -521,13 +515,14 @@ class ExcelExportServiceTest {
                 assertFalse(sheet.isColumnHidden(col), "col" + col + "(A-AK)は非表示にしないはず");
             }
 
-            // 印刷範囲はA1:AK42のまま（Cycle 35で一律setPrintAreaの上書きを撤廃したため、
-            // 原本テンプレートどおり絶対参照$付きの表記($A$1:$AK$42)で返る。範囲としての
-            // 同一性だけを見るため、比較前に$記号を取り除く）
+            // 印刷範囲はA1:AK38のまま（Cycle 35で一律setPrintAreaの上書きを撤廃したため、
+            // 原本テンプレートどおり絶対参照$付きの表記($A$1:$AK$38)で返る。範囲としての
+            // 同一性だけを見るため、比較前に$記号を取り除く。Cycle 38 Stage2で新原本に差し替えた
+            // ため、旧A1:AK42から新原本の実際の印刷範囲A1:AK38へ更新した）
             int idx = wb.getSheetIndex(sheet);
             String printArea = wb.getPrintArea(idx);
-            assertTrue(printArea != null && printArea.replace("$", "").endsWith("!A1:AK42"),
-                    "printAreaはA1:AK42のままのはず。実際: " + printArea);
+            assertTrue(printArea != null && printArea.replace("$", "").endsWith("!A1:AK38"),
+                    "printAreaはA1:AK38のままのはず。実際: " + printArea);
 
             // 主要金額セル(J7:J9)は既存どおり存在し、非表示化の影響を受けない
             for (int row = 6; row <= 8; row++) {
@@ -562,61 +557,12 @@ class ExcelExportServiceTest {
         }
     }
 
-    /**
-     * 旧clearForm22OverviewResidualValuesが値クリア対象としていたAN20セルが、
-     * 今回の「非表示化のみ・値は保持」方針により、原本の値のまま残っていることを確認する。
-     * 値の中身そのもの（特定年度の決算例）は検証対象にしない。あくまで「クリアされていない＝
-     * cellがnullでもBLANKでもない」ことだけを確認する（原本テンプレート自体が変更されない限り安定する）。
-     */
-    @Test
-    void annualClosingBook_form22Overview_auxiliaryColumnValuesPreserved() throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
-
-        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
-            Sheet sheet = wb.getSheet(SHEET_22_OVERVIEW);
-            assertNotNull(sheet);
-            // AN20 (0-indexed row19, col39) は旧実装でclearCellされていたセル
-            Row row20 = sheet.getRow(19);
-            assertNotNull(row20, "row20が存在すること");
-            Cell an20 = row20.getCell(39);
-            assertNotNull(an20, "AN20セル自体は残っているはず（非表示化のみで削除はしない）");
-            assertNotEquals(CellType.BLANK, an20.getCellType(),
-                    "AN20は今回の方針変更でクリアされず、原本の値を保持しているはず");
-
-            // AR35 (0-indexed row34, col43) の総計式は今回拡張した非表示範囲の右端。
-            // 式・値とも保持され、セル自体が消えていないことを確認する。
-            Row row35 = sheet.getRow(34);
-            assertNotNull(row35, "row35が存在すること");
-            Cell ar35 = row35.getCell(43);
-            assertNotNull(ar35, "AR35セル自体は残っているはず（非表示化のみで削除はしない）");
-            assertNotEquals(CellType.BLANK, ar35.getCellType(),
-                    "AR35は今回の拡張後も値・式を保持しているはず");
-        }
-    }
-
-    /**
-     * 様式2-3側もAM19(0-indexed row18, col38、原本の"SUM(AM17:AM18)"合計式セル)が非表示化のみで
-     * クリアされず、式セルのまま残っていることを確認する。AM17/AM18自体はpopulateForm23が
-     * 既存仕様どおり値をクリアする対象セル（今回のTake3の変更範囲外）のため、その合計式セルである
-     * AM19で「非表示化＝削除ではない」ことを検証する。
-     */
-    @Test
-    void annualClosingBook_form23_auxiliaryColumnValuesPreserved() throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        excelExportService.exportAnnualClosingBook(2026, Collections.emptyList(), out);
-
-        try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
-            Sheet sheet = wb.getSheet(SHEET_23);
-            assertNotNull(sheet);
-            Row row19 = sheet.getRow(18);
-            assertNotNull(row19, "row19が存在すること");
-            Cell am19 = row19.getCell(38);
-            assertNotNull(am19, "AM19セル自体は残っているはず（非表示化のみで削除はしない）");
-            assertNotEquals(CellType.BLANK, am19.getCellType(),
-                    "AM19は非表示化のみでクリアされず、原本の合計式を保持しているはず");
-        }
-    }
+    // Cycle 38 Stage2: 旧原本(111シート、実際の過去決算値が残っていた提出済みファイル由来)固有の
+    // 残存データ(AN20/AR35/AM19等)を「非表示化のみでクリアしない」ことを確認するテストは、
+    // 新原本(①宮崎国スポ強化戦略プロジェクト.xlsx)が値の入っていない清潔な公式マスターであり
+    // 該当の残存データが存在しないため、前提が成立しなくなった。列の非表示化(37〜43列)自体は
+    // annualClosingBook_form22Overview_auxiliaryColumnsHiddenNotCleared /
+    // annualClosingBook_form23_auxiliaryColumnsHiddenNotCleared で引き続き検証している。
 
     /** Cycle 36 F-5: 様式2-4を含む生成の前提となる正式活動名（強化練習/遠征試合）判定 */
     private static boolean isOfficialProjectName(Project p) {

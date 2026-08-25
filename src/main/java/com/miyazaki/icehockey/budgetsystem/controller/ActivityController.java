@@ -316,6 +316,14 @@ public class ActivityController {
                 response.sendRedirect("/activity?error=non_official_name");
                 return;
             }
+            // Cycle 38 Stage2: 通常出力の様式2-4にも旅行雑費・駐車料の適合性検査を適用する
+            // （新原本はこの2費目の書込み欄を持たないため）。
+            try {
+                excelExportService.preflightAnnualFormCompatibility(ids);
+            } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+                response.sendRedirect("/activity?error=annual_form_incompatible");
+                return;
+            }
         }
         if (need25 || need26) {
             try {
@@ -371,6 +379,16 @@ public class ActivityController {
             excelExportService.preflightCapacity(ids, true, true);
         } catch (ExcelExportService.ExcelCapacityExceededException e) {
             response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, e.getCode()));
+            return;
+        }
+
+        // Cycle 38 Stage2: 年度まとめも様式2-2-1を含むため、Excel生成前に費目の適合性を検査する
+        // （新原本は旅行雑費・駐車料の欄を持たないため）。CCクルーBのレビューで、このlegacy経路だけ
+        // この検査が漏れていることが判明し、追加した。
+        try {
+            excelExportService.preflightAnnualFormCompatibility(ids);
+        } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "annual_form_incompatible"));
             return;
         }
 

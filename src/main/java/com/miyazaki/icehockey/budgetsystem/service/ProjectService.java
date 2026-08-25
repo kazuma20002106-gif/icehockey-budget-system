@@ -118,6 +118,14 @@ public class ProjectService {
         // Update summary expense
         var existingSummary = summaryExpenseMapper.findByProjectId(projectId);
         if (existingSummary != null) {
+            // Cycle 38 Stage2: 旅行雑費(travel_misc_cost/days)・駐車料(parking_cost)は新書式に
+            // 入力欄がなく画面から除去したため、送信フォームのsummaryは常にnullで届く。
+            // これらは今後この保存経路からは二度と更新しない項目として、既存値を必ず引き継ぐ
+            // （0/nullで上書きしない。Cycle 21で確立した「フォームから消えた項目は無条件に
+            // 上書きしない」パターンを踏襲）。
+            summary.setParkingCost(existingSummary.getParkingCost());
+            summary.setTravelMiscCost(existingSummary.getTravelMiscCost());
+            summary.setTravelMiscDays(existingSummary.getTravelMiscDays());
             summary.setId(existingSummary.getId());
             summaryExpenseMapper.update(summary);
         } else {

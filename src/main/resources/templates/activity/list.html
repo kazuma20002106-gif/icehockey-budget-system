@@ -36,6 +36,9 @@
     <div th:if="${error == 'form26_capacity'}" class="alert alert-warning">
         様式2-6は費用がある参加者を1枚に10名まで記載できます。活動を分けて登録してから出力してください。
     </div>
+    <div th:if="${error == 'form26_misc_unsupported'}" class="alert alert-danger">
+        様式2-6に書き込む欄がない個人雑費が入力されている参加者がいるため、出力を中止しました。金額は変更されていません。
+    </div>
     <div th:if="${error == 'form_capacity'}" class="alert alert-warning">
         様式2-5は1枚に28名まで、様式2-6は費用がある参加者を1枚に10名までです。参加者や活動を分けて登録してから出力してください。
     </div>

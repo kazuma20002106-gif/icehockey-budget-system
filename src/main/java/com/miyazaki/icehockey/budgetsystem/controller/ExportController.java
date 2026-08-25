@@ -249,6 +249,14 @@ public class ExportController {
                 response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "non_official_name"));
                 return;
             }
+            // Cycle 38 Stage2: 通常出力の様式2-4にも旅行雑費・駐車料の適合性検査を適用する
+            // （新原本はこの2費目の書込み欄を持たないため）。
+            try {
+                excelExportService.preflightAnnualFormCompatibility(projectIds);
+            } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "annual_form_incompatible"));
+                return;
+            }
         }
 
         if (need25 || need26) {
@@ -256,6 +264,16 @@ public class ExportController {
                 excelExportService.preflightCapacity(projectIds, need25, need26);
             } catch (ExcelExportService.ExcelCapacityExceededException e) {
                 response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, e.getCode()));
+                return;
+            }
+        }
+
+        // Cycle 38 Stage2: exportType=2-2（単独の様式2-2集計）はneed24に含まれないため個別に検査する。
+        if ("2-2".equals(exportType)) {
+            try {
+                excelExportService.preflightAnnualFormCompatibility(projectIds);
+            } catch (ExcelExportService.AnnualFormCompatibilityException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "annual_form_incompatible"));
                 return;
             }
         }

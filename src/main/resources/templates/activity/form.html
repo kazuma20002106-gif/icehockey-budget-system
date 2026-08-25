@@ -291,12 +291,12 @@
             <div class="card-header hdr-facility">施設・その他経費
                 <button type="button" class="help-tip-btn text-dark" tabindex="0" aria-label="ヘルプ: 施設・その他経費"
                         data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
-                        title="会場借上、消耗品、役務、駐車場など、参加者個人ではない活動経費を入力します。迷った時は領収書の内容と提出先のルールを確認してください。">&#9432;</button>
+                        title="会場借上、消耗品、役務など、参加者個人ではない活動経費を入力します。迷った時は領収書の内容と提出先のルールを確認してください。">&#9432;</button>
             </div>
             <div class="card-body p-2">
                 <div class="row g-3">
                     <div class="col-md-3">
-                        <label class="form-label">借用料（円）</label>
+                        <label class="form-label">使用料賃借料（円）</label>
                         <input type="number" class="form-control text-end cost-input" name="summary.rentalCost" min="0"
                                th:value="${activityForm.summary.rentalCost != null ? activityForm.summary.rentalCost : 0}"
                                onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
@@ -314,12 +314,6 @@
                                onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">駐車料金（円）</label>
-                        <input type="number" class="form-control text-end cost-input" name="summary.parkingCost" min="0"
-                               th:value="${activityForm.summary.parkingCost != null ? activityForm.summary.parkingCost : 0}"
-                               onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
-                    </div>
-                    <div class="col-md-3">
                         <label class="form-label">報償費（円）
                             <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 報償費"
                                     data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
@@ -328,29 +322,6 @@
                         <input type="number" class="form-control text-end cost-input" name="summary.compensationCost" min="0"
                                th:value="${activityForm.summary.compensationCost != null ? activityForm.summary.compensationCost : 0}"
                                onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">旅行雑費 <span class="text-muted small">（1人1日あたりの単価 × 日数 × 名簿人数〔自動〕）</span></label>
-                        <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 旅行雑費"
-                                data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
-                                title="必要な活動だけ入力します。使わない場合は0のままで問題ありません。金額を固定で入れる項目ではありません。">&#9432;</button>
-                        <div class="input-group">
-                            <input type="number" id="travelMiscCost" name="summary.travelMiscCost" class="form-control text-end" min="0"
-                                   th:value="${activityForm.summary.travelMiscCost != null ? activityForm.summary.travelMiscCost : 0}"
-                                   oninput="updateTravelMiscTotal()">
-                            <span class="input-group-text">円</span>
-                            <span class="input-group-text">×</span>
-                            <input type="number" id="travelMiscDays" name="summary.travelMiscDays" class="form-control text-end" min="0"
-                                   th:value="${activityForm.summary.travelMiscDays != null ? activityForm.summary.travelMiscDays : 0}"
-                                   oninput="updateTravelMiscTotal()">
-                            <span class="input-group-text">日</span>
-                            <span class="input-group-text">×</span>
-                            <input type="number" id="travelMiscPeople" class="form-control text-end bg-light" readonly value="0">
-                            <span class="input-group-text">人</span>
-                            <span class="input-group-text">=</span>
-                            <input type="number" id="travelMiscTotal" class="form-control text-end bg-light" readonly value="0">
-                            <span class="input-group-text">円</span>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -684,16 +655,6 @@
             document.getElementById('coachCount').value=coach;
             document.getElementById('playerCount').value=player;
             document.getElementById('totalCount').value=(coach+player)+' 名';
-            const mp=document.getElementById('travelMiscPeople');
-            if(mp){ mp.value=coach+player; updateTravelMiscTotal(); }
-        }
-
-        // ===== 旅行雑費合計（単価×日数×人数）=====
-        function updateTravelMiscTotal(){
-            const cost=parseInt(document.getElementById('travelMiscCost').value,10)||0;
-            const days=parseInt(document.getElementById('travelMiscDays').value,10)||0;
-            const people=parseInt(document.getElementById('travelMiscPeople').value,10)||0;
-            document.getElementById('travelMiscTotal').value=cost*days*people;
         }
 
         // ===== 合計 =====
@@ -792,7 +753,6 @@
             syncAllDistanceLocks(false); // 初期表示: 距離欄の有効/無効切替のみ。保存済み交通費は再計算しない
             calculateTotals();
             initAccommodationRate(); // 編集時: 保存済み宿泊費から単価を逆算して表示
-            updateTravelMiscTotal(); // 旅行雑費合計を初期表示
             initExpenseDateDisplaysOnly(); // 表示欄だけを活動日に合わせる（既存のhidden日付は変更しない）
         })();
 

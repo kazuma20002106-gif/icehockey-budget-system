@@ -169,6 +169,26 @@ class ActivityControllerReleaseSafetyCycle36Take2Test {
                 .exportYearlySummary(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any());
     }
 
+    /** Cycle 38 Stage2: CCクルーBのレビューで、legacy /activity/export/year だけこの検査が漏れていることが判明し追加した */
+    @Test
+    void exportYear_annualFormIncompatible_redirects_excelServiceExportMethodNeverCalled() throws Exception {
+        when(userSettingService.getActiveUser()).thenReturn(usableUser());
+        Project p = new Project();
+        p.setId(23);
+        p.setEventDate(LocalDate.of(2026, 5, 1));
+        when(projectMapper.findFiltered(2026, null, null, null, null, null)).thenReturn(List.of(p));
+        org.mockito.Mockito.doThrow(new ExcelExportService.AnnualFormCompatibilityException(List.of(
+                        new ExcelExportService.AnnualFormIncompatibility("遠征試合", "トップチーム活用事業", List.of("駐車料金"))))
+        ).when(excelExportService).preflightAnnualFormCompatibility(List.of(23));
+
+        mockMvc.perform(get("/activity/export/year").param("year", "2026"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/activity?year=2026&error=annual_form_incompatible"));
+
+        org.mockito.Mockito.verify(excelExportService, org.mockito.Mockito.never())
+                .exportYearlySummary(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any());
+    }
+
     @Test
     void exportYear_usableActiveUser_proceedsToExistingExcelExport() throws Exception {
         when(userSettingService.getActiveUser()).thenReturn(usableUser());

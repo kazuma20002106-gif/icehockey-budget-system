@@ -71,6 +71,30 @@ public class ExcelExportService {
         return date.getMonthValue() + "/" + date.getDayOfMonth();
     }
 
+    private String weekdayChar(LocalDate date) {
+        String[] weekdays = {"日", "月", "火", "水", "木", "金", "土"};
+        return weekdays[date.getDayOfWeek().getValue() % 7];
+    }
+
+    /**
+     * Cycle 38 Stage2: 様式2-4の新原本は期日欄が「開始日(曜)～終了日(曜)」のレンジ表示になった
+     * （旧原本は単一日付のみ）。終了日は開始日 + 宿泊数（宿泊数0/未設定なら開始日と同日）。
+     * 同月なら終了日側の年月を省略し日と曜日だけを続ける（既存populate25の日付レンジ表示と同じ方式）。
+     */
+    private String formatPeriodRange(LocalDate startDate, Integer accommodationNights) {
+        if (startDate == null) return "";
+        int nights = (accommodationNights != null && accommodationNights > 0) ? accommodationNights : 0;
+        LocalDate endDate = startDate.plusDays(nights);
+        String text = formatJapaneseDateWithWeekday(startDate);
+        if (nights == 0) return text;
+        if (endDate.getYear() == startDate.getYear() && endDate.getMonthValue() == startDate.getMonthValue()) {
+            text += "～" + endDate.getDayOfMonth() + "日(" + weekdayChar(endDate) + ")";
+        } else {
+            text += "～" + formatJapaneseDate(endDate) + "(" + weekdayChar(endDate) + ")";
+        }
+        return text;
+    }
+
     // Helper to get fully loaded participants
     private List<ProjectParticipant> getLoadedParticipants(int projectId) {
         List<ProjectParticipant> participants = participantMapper.findByProjectId(projectId);
@@ -82,6 +106,8 @@ public class ExcelExportService {
     }
 
     // 様式2-4の右/左の一方をクリアする（空欄表示用）
+    // Cycle 38 Stage2: 新原本は費目が8→7項目(旅行雑費・駐車料が消え使用料賃借料へ整理)へ減ったため、
+    // 計・日程及び内容・事業の成果の行が旧原本より1行ずつ上へ詰まっている（33→32/34→33/40→39）。
     private void clearSide24(Sheet sheet, int colOffset) {
         clearCell(sheet, 14, 3 + colOffset);  // 期日
         clearCell(sheet, 15, 3 + colOffset);  // 会場
@@ -92,24 +118,24 @@ public class ExcelExportService {
         // 旧実装は colOffset>0（右面クリア）のときに左面R19まで誤って一緒に消すハードコードを
         // 持っていたため、単独出力（右面クリア）で左面の「計」が消える危険があった（緊急差し戻し対応）。
         clearCell(sheet, 18, 17 + colOffset);
-        for (int r = 20; r <= 27; r++) {
-            clearCell(sheet, r, 3 + colOffset); // 交通費〜報償費
+        for (int r = 20; r <= 26; r++) {
+            clearCell(sheet, r, 3 + colOffset); // 交通費〜その他
         }
-        clearCell(sheet, 33, 3 + colOffset);  // 計
-        clearCell(sheet, 34, 3 + colOffset);  // 日程及び内容
-        clearCell(sheet, 40, 3 + colOffset);  // 事業の成果
+        clearCell(sheet, 32, 3 + colOffset);  // 計
+        clearCell(sheet, 33, 3 + colOffset);  // 日程及び内容
+        clearCell(sheet, 39, 3 + colOffset);  // 事業の成果
 
-        // 計算内訳セルを colOffset 対応列でクリア（populate24Side と同じ式）
-        // LEFT(colOffset=0): 8/13/17列, RIGHT(colOffset=17): 25/30/34列
+        // 宿泊費の計算内訳セルを colOffset 対応列でクリア（populate24Side と同じ式）
+        // LEFT(colOffset=0): 8/13/17列, RIGHT(colOffset=17): 25/30/34列。
+        // 使用料賃借料・報償費・需用費にも同種の単価×日数（×人数）breakdown欄が新原本にあるが、
+        // DB側に分解済みデータがなく常に総額のみ書き込む（breakdown欄は一切触れずテンプレートの
+        // 空欄のまま=常に未入力）ため、クリア対象は宿泊費のみで従来どおりでよい。
         int rateCol  = 8  + colOffset;
         int countCol = 13 + colOffset;
         int daysCol  = 17 + colOffset;
         clearCell(sheet, 21, rateCol);   // 宿泊費単価
         clearCell(sheet, 21, countCol);  // 宿泊対象人数
         clearCell(sheet, 21, daysCol);   // 宿泊泊数
-        clearCell(sheet, 22, rateCol);   // 旅行雑費単価
-        clearCell(sheet, 22, countCol);  // 旅行雑費人数
-        clearCell(sheet, 22, daysCol);   // 旅行雑費日数
     }
 
     public void exportProjectForms(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, OutputStream outputStream) throws Exception {
@@ -122,6 +148,9 @@ public class ExcelExportService {
         // F-5: legacy呼び出し元(ActivityController等)がController側で個別検査していなくても、
         // 様式2-4を含む生成は必ずこのメソッドを通るため、ここで最終防御する。
         preflightOfficialProjectNames(projectIds);
+        // Cycle 38 Stage2: 新原本は通常出力の様式2-4/2-2-1からも旅行雑費・駐車料の欄が消えたため、
+        // 年度末出力専用だった適合性検査を通常出力（単独・複数まとめ）にも適用する。
+        preflightAnnualFormCompatibility(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -215,34 +244,37 @@ public class ExcelExportService {
             writeSafe(sheet, 1, 0, "令和" + rYear + "年度　国スポ選手強化プロジェクト（" + budgetPart + "）事業実施報告書");
         }
 
-        // 期日: 令和X年Y月Z日(曜) 形式
-        writeSafe(sheet, 14, 3 + colOffset, formatJapaneseDateWithWeekday(project.getEventDate()));
+        // 期日: Cycle 38 Stage2で新原本は「開始日(曜)～終了日(曜)」のレンジ表示になった
+        writeSafe(sheet, 14, 3 + colOffset, formatPeriodRange(project.getEventDate(), project.getAccommodationNights()));
         writeSafe(sheet, 15, 3 + colOffset, project.getLocationVenue());
         // 宿舎名・日程及び内容・事業の成果は任意入力で、空欄保存はDB上NULLに正規化される。
         // 共通のwriteSafe()はNULL時に何もしないため、原本テンプレートの過去年文言が残ってしまう
         // （緊急差し戻し対応）。この3項目に限り、NULLのとき明示的に空欄化する専用ヘルパーを使う。
         writeSafeOverwritingStaleTemplate(sheet, 16, 3 + colOffset, project.getLocationAccommodation());
-        writeSafeOverwritingStaleTemplate(sheet, 34, 3 + colOffset, project.getScheduleContent());
+        // Cycle 38 Stage2: 新原本は費目が1行減った分、日程及び内容(旧34→33)・事業の成果(旧40→39)行が
+        // 1行ずつ上へ詰まっている。
+        writeSafeOverwritingStaleTemplate(sheet, 33, 3 + colOffset, project.getScheduleContent());
         // Cycle 37 F-1: 日程及び内容・事業の成果(左右両面)は文章欄のため、中央寄りではなく左詰めで表示する
-        applyLeftAlignment(sheet, 34, 3 + colOffset);
-        writeSafeOverwritingStaleTemplate(sheet, 40, 3 + colOffset, project.getProjectOutcome());
-        applyLeftAlignment(sheet, 40, 3 + colOffset);
+        applyLeftAlignment(sheet, 33, 3 + colOffset);
+        writeSafeOverwritingStaleTemplate(sheet, 39, 3 + colOffset, project.getProjectOutcome());
+        applyLeftAlignment(sheet, 39, 3 + colOffset);
 
-        // 駐車料〜報償費(施設等経費5項目)は、summaryが存在しない既存データでも原本の過去年金額が
-        // 残らないよう、常に0を明示出力してからDB値があれば上書きする（緊急差し戻し対応）。
-        int parkingCost = 0, rentalCost = 0, suppliesCost = 0, serviceCost = 0, compensationCost = 0;
+        // Cycle 38 Stage2: 新原本は「旅行雑費」「駐車料」の欄がなくなり、「使用料賃借料」（借用料の
+        // 改称。DB項目名は変更しない）・報償費・需用費・役務費へ整理された。summaryが存在しない
+        // 既存データでも原本の過去年金額が残らないよう、常に0を明示出力してからDB値があれば上書きする
+        // （緊急差し戻し対応の方針を踏襲）。
+        int rentalCost = 0, suppliesCost = 0, serviceCost = 0, compensationCost = 0;
         if (summary != null) {
-            parkingCost = nz(summary.getParkingCost());
             rentalCost = nz(summary.getRentalCost());
             suppliesCost = nz(summary.getSuppliesCost());
             serviceCost = nz(summary.getServiceCost());
             compensationCost = nz(summary.getCompensationCost());
         }
-        writeSafeNumeric(sheet, 23, 3 + colOffset, parkingCost);
-        writeSafeNumeric(sheet, 24, 3 + colOffset, rentalCost);
-        writeSafeNumeric(sheet, 25, 3 + colOffset, suppliesCost);
-        writeSafeNumeric(sheet, 26, 3 + colOffset, serviceCost);
-        writeSafeNumeric(sheet, 27, 3 + colOffset, compensationCost);
+        writeSafeNumeric(sheet, 22, 3 + colOffset, rentalCost);       // 使用料賃借料
+        writeSafeNumeric(sheet, 23, 3 + colOffset, compensationCost); // 報償費
+        writeSafeNumeric(sheet, 24, 3 + colOffset, suppliesCost);     // 需用費
+        writeSafeNumeric(sheet, 25, 3 + colOffset, serviceCost);      // 役務費
+        writeSafeNumeric(sheet, 26, 3 + colOffset, 0);                // その他: DB項目なしのため常に0
 
         int transportSum = 0;
         int accommodationSum = 0;
@@ -262,16 +294,11 @@ public class ExcelExportService {
             }
         }
 
-        int travelMiscCostVal = (summary != null) ? nz(summary.getTravelMiscCost()) : 0;
-        int travelMiscDaysVal = (summary != null) ? nz(summary.getTravelMiscDays()) : 0;
-        int travelMiscTotal = travelMiscCostVal * (coachCount + playerCount) * travelMiscDaysVal;
-
         int accNights = (project.getAccommodationNights() != null && project.getAccommodationNights() > 0)
                 ? project.getAccommodationNights() : (accommodationSum > 0 ? 1 : 0);
 
         writeSafeNumeric(sheet, 20, 3 + colOffset, transportSum);
         writeSafeNumeric(sheet, 21, 3 + colOffset, accommodationSum);
-        writeSafeNumeric(sheet, 22, 3 + colOffset, travelMiscTotal);
 
         if (colOffset == 0) {
             writeSafeNumeric(sheet, 17, 6, coachCount);
@@ -288,16 +315,16 @@ public class ExcelExportService {
         int participantTotal = coachCount + playerCount;
         writeSafeNumeric(sheet, 18, 17 + colOffset, participantTotal);
 
-        // 旅行雑費・宿泊費の計算内訳を左右それぞれのセルへ書く
+        // 宿泊費の計算内訳を左右それぞれのセルへ書く
         // LEFT(colOffset=0):  単価→col8(I), 人数→col13(N), 日数/泊数→col17(R)
         // RIGHT(colOffset=17): 単価→col25(Z), 人数→col30(AE), 日数/泊数→col34(AI)
+        // Cycle 38 Stage2: 新原本に「旅行雑費」の欄自体がなくなったため、その計算内訳(単価×人数×日数)
+        // も削除した。使用料賃借料・報償費・需用費にも類似のbreakdown欄(単価×日数等)があるが、
+        // DB側に分解済みデータがなく総額のみ書き込むため、それらのbreakdown欄には一切書き込まない
+        // （テンプレートの空欄のまま=未入力表示になる。誤った分解値を推測で書かない）。
         int rateCol  = 8  + colOffset;
         int countCol = 13 + colOffset;
         int daysCol  = 17 + colOffset;
-        // 旅行雑費の計算内訳
-        writeSafeNumeric(sheet, 22, rateCol,  travelMiscCostVal);
-        writeSafeNumeric(sheet, 22, countCol, coachCount + playerCount);
-        writeSafeNumeric(sheet, 22, daysCol,  travelMiscDaysVal);
         // 宿泊費の計算内訳: 人数×泊数が0、または宿泊費合計が人数×泊数で割り切れない場合は
         // 単価・人数・泊数の3セルを空欄にする（宿泊費合計セル自体は上のwriteSafeNumericで正しい値のまま）。
         // 丸め・四捨五入・端数補正は行わない（Dex P2指示）。
@@ -312,18 +339,18 @@ public class ExcelExportService {
             clearCell(sheet, 21, daysCol);
         }
 
-        // 合計金額の強制上書き (R34C4 or R34C21, 0-based row=33)
-        int total = transportSum + accommodationSum + travelMiscTotal
-                + parkingCost + rentalCost + suppliesCost + serviceCost + compensationCost;
-        writeSafeNumeric(sheet, 33, 3 + colOffset, total);
+        // 合計金額の強制上書き。新原本は費目が1行減った分、計の行が旧33→32へ詰まっている。
+        int total = transportSum + accommodationSum
+                + rentalCost + suppliesCost + serviceCost + compensationCost;
+        writeSafeNumeric(sheet, 32, 3 + colOffset, total);
 
-        // 記入責任者氏名・電話番号 (row=46, col=0 - 両側で共有)
+        // 記入責任者氏名・電話番号 (row=45, col=0 - 両側で共有)。新原本は行が旧46→45へ詰まっている。
         try {
             User activeUser = userSettingService.getActiveUser();
             if (activeUser != null) {
                 String responsible = "記入責任者氏名（　" + activeUser.getName()
                         + "　）　　電話番号（　" + activeUser.getFormattedPhoneNumber() + "　）";
-                writeSafe(sheet, 46, 0, responsible);
+                writeSafe(sheet, 45, 0, responsible);
             }
         } catch (Exception e) {
             // ユーザー取得失敗時は空欄のまま
@@ -420,16 +447,20 @@ public class ExcelExportService {
                 (sheet, project, summary, participants) -> populate26(sheet, project, participants));
     }
 
+    /**
+     * Cycle 38 Stage2新原本: 従来の「交通費・宿泊費・雑費」3列構成から「旅費（＝交通費のみ。
+     * 宿泊費は合算しない）・謝金（値を書き込まず常に空欄。必要時は出力後のExcelへ手入力）」の
+     * 2列構成へ変更（Kazumax確定仕様）。宿泊費(accommodationCost)は様式2-4側の集計へ引き続き
+     * 反映されるため、ここで単に個人別内訳から外れるだけでデータは失われない。個人雑費
+     * (miscellaneousCost)は新原本に対応欄がなく、preflightCapacity()で1円以上あれば出力自体を
+     * 事前に安全停止するため、ここへ到達する時点では常に0のはずだが、念のため書き込まない。
+     */
     private void populate26(Sheet sheet, Project project, List<ProjectParticipant> allParticipants) {
         // 年度数値 (R3C10, 0-based row=2 col=9)
         if (project.getEventDate() != null) {
             int fy = project.getFiscalYear() != null ? project.getFiscalYear() : project.getEventDate().getYear();
             writeSafeNumeric(sheet, 2, 9, getReiwaYear(fy));
         }
-
-        // タイトル: budgetTypeId ベースで決定（project.getName() による補助金区分判定は使わない）
-        String title = budgetTypeLabel(project.getBudgetTypeId()) + "　　領収書１";
-        writeSafe(sheet, 1, 15, title);
 
         // 2-6 は交通費か宿泊費か雑費が1円以上の人のみ（preflightCapacityのhasAnyCostと同一基準）
         List<ProjectParticipant> validParticipants = new ArrayList<>();
@@ -443,7 +474,7 @@ public class ExcelExportService {
         final int block = 3;
         final int maxSlots = 10;
 
-        int totalTransport = 0, totalAccommodation = 0, totalMisc = 0;
+        int totalTransport = 0;
 
         for (int i = 0; i < validParticipants.size() && i < maxSlots; i++) {
             ProjectParticipant p = validParticipants.get(i);
@@ -452,9 +483,10 @@ public class ExcelExportService {
 
             // 3行結合ブロックのうち、名前・期日・金額・受領日は結合の先頭行(r)だけが書込対象。
             // r+1/r+2は結合の裏に隠れる非表示セルだが、原本テンプレートのダミー値が残る可能性があるため、
-            // 実際に書き込む列(2,9,19,23,27,31)に限定してブロック全高(r〜r+2)を値クリアする。
+            // 実際に書き込む列(2,9,19,23,27)に限定してブロック全高(r〜r+2)を値クリアする。
+            // 23列(謝金)は値を書き込まないが、原本の残存値を残さないようクリア対象には含める。
             // Dex(P2)指示によりB:AHの一括blank化は不採用。書込列以外には一切触れない。
-            clearColumnsAcrossRows(sheet, r, r + 2, 2, 9, 19, 23, 27, 31);
+            clearColumnsAcrossRows(sheet, r, r + 2, 2, 9, 19, 23, 27);
             writeSafe(sheet, r, 2, p.getMemberName());
 
             // 期日: M/d 形式（Cycle 27: 活動日を唯一の正とする。個別expenseDateは参照しない）
@@ -469,47 +501,43 @@ public class ExcelExportService {
             writeSplitTransportText(sheet, r, buildMethodLabel(method, distKm), route);
 
             int tc = (e != null) ? nz(e.getTransportCost()) : 0;
-            int ac = (e != null) ? nz(e.getAccommodationCost()) : 0;
-            int mc = (e != null) ? nz(e.getMiscellaneousCost()) : 0;
-
-            writeSafeNumeric(sheet, r, 19, tc);
-            writeSafeNumeric(sheet, r, 23, ac);
-            writeSafeNumeric(sheet, r, 27, mc);
+            writeSafeNumeric(sheet, r, 19, tc); // 旅費（交通費のみ）
+            // 23列(謝金)は常に空欄のまま（上のclearColumnsAcrossRowsで既にクリア済み）
 
             totalTransport += tc;
-            totalAccommodation += ac;
-            totalMisc += mc;
 
             // 受領日: M/d 形式（Cycle 27: 活動日を唯一の正とする。個別receiptDateは参照しない）
+            // Cycle 38 Stage2: 新原本は受領日の列位置が旧col31→col27へ変更されている。
             LocalDate receiptDate = project.getEventDate();
-            writeSafe(sheet, r, 31, formatMonthDay(receiptDate));
+            writeSafe(sheet, r, 27, formatMonthDay(receiptDate));
         }
 
         // 余り行のクリア (交通欄も3行結合に統一して空文字で上書き)
         for (int i = validParticipants.size(); i < maxSlots; i++) {
             int r = startRow + (i * block);
-            clearColumnsAcrossRows(sheet, r, r + 2, 2, 9, 19, 23, 27, 31);
+            clearColumnsAcrossRows(sheet, r, r + 2, 2, 9, 19, 23, 27);
             writeSplitTransportText(sheet, r, "", "");
         }
 
-        // 合計金額の強制上書き (R40, 0-based row=39)
+        // 合計金額の強制上書き。新原本は旅費合計(col19)・謝金合計(col23、常に0)・
+        // 旅費合計(=T40+X40, col33=AH)の構成（0-based row=39）。
         writeSafeNumeric(sheet, 39, 19, totalTransport);
-        writeSafeNumeric(sheet, 39, 23, totalAccommodation);
-        writeSafeNumeric(sheet, 39, 27, totalMisc);
-        writeSafeNumeric(sheet, 39, 37, totalTransport + totalAccommodation + totalMisc);
+        writeSafeNumeric(sheet, 39, 23, 0);
+        writeSafeNumeric(sheet, 39, 33, totalTransport);
 
-        // 作成者名 (R7C29, 0-based row=6 col=28)
-        // 記入責任者氏名 (R41C1, 0-based row=40 col=0) と 電話番号 (R41C28, 0-based row=40 col=27)
+        // 作成者名 (R7C25, 0-based row=6 col=24。新原本で旧col28→col24へ変更)
+        // 記入責任者氏名 (R41C1, 0-based row=40 col=0) と 電話番号 (R41C24, 0-based row=40 col=23。
+        // 新原本で旧col27→col23へ変更)
         try {
             User activeUser = userSettingService.getActiveUser();
             if (activeUser != null) {
-                writeSafe(sheet, 6, 28, "作成者名（　" + activeUser.getName() + "　　）");
+                writeSafe(sheet, 6, 24, "作成者名（　" + activeUser.getName() + "　　）");
                 writeSafe(sheet, 40, 0, "記入責任者氏名(　" + activeUser.getName() + "　　)");
-                writeSafe(sheet, 40, 27, "電話番号(" + activeUser.getFormattedPhoneNumber() + "　)");
+                writeSafe(sheet, 40, 23, "電話番号(" + activeUser.getFormattedPhoneNumber() + "　)");
             } else {
-                writeSafe(sheet, 6, 28, "作成者名（　　）");
+                writeSafe(sheet, 6, 24, "作成者名（　　）");
                 writeSafe(sheet, 40, 0, "記入責任者氏名(　　)");
-                writeSafe(sheet, 40, 27, "電話番号(　)");
+                writeSafe(sheet, 40, 23, "電話番号(　)");
             }
         } catch (Exception e) {
             // ignore
@@ -517,6 +545,9 @@ public class ExcelExportService {
     }
 
     public void exportForm22Summary(List<Integer> projectIds, OutputStream outputStream) throws Exception {
+        // Cycle 38 Stage2: この経路はExportControllerのneed24判定に含まれず個別ガードされていないため、
+        // ここで最終防御する（新原本は旅行雑費・駐車料の欄がないため）。
+        preflightAnnualFormCompatibility(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -536,18 +567,24 @@ public class ExcelExportService {
         }
     }
 
+    /**
+     * Cycle 38 Stage2: legacy単独出力 /export?exportType=2-2（選手強化費のみの決算集計、様式2-2-1と
+     * 同一シートSHEET_22を対象）。新原本は旅行雑費・駐車料の欄がなくなり、費目行が
+     * 交通費/宿泊費/使用料賃借料/報償費/需用費/役務費/対象外経費の7項目・行15/17/19/21/23/25/27へ
+     * 整理された（writeTraining221と同じ行番号）。このメソッドはこの経路専用にpreflightAnnualFormCompatibility
+     * を通していないため、呼び出し元(exportForm22Summary)が旅行雑費・駐車料のある活動を渡さないことを
+     * 前提とする。
+     */
     private void populate22Summary(Sheet sheet22, List<Integer> projectIds) {
         long[] catRental = new long[4];
         long[] catSupplies = new long[4];
-        long[] catParking = new long[4];
         long[] catCompensation = new long[4];
         long[] catService = new long[4];
-        long[] catTravelMisc = new long[4];
         long[] catTransport = new long[4];
         long[] catAccommodation = new long[4];
 
-        long totalRental = 0, totalSupplies = 0, totalParking = 0, totalCompensation = 0, totalService = 0;
-        long totalTransport = 0, totalAccommodation = 0, totalTravelMisc = 0;
+        long totalRental = 0, totalSupplies = 0, totalCompensation = 0, totalService = 0;
+        long totalTransport = 0, totalAccommodation = 0;
 
         for (int id : projectIds) {
             Project p = projectMapper.findById(id);
@@ -563,14 +600,12 @@ public class ExcelExportService {
             ProjectSummaryExpense sum = summaryMapper.findByProjectId(id);
             List<ProjectParticipant> parts = getLoadedParticipants(id);
 
-            long pRental = 0, pSupplies = 0, pParking = 0, pComp = 0, pServ = 0, pTravelMisc = 0;
+            long pRental = 0, pSupplies = 0, pComp = 0, pServ = 0;
             if (sum != null) {
                 pRental = nz(sum.getRentalCost());
                 pSupplies = nz(sum.getSuppliesCost());
-                pParking = nz(sum.getParkingCost());
                 pComp = nz(sum.getCompensationCost());
                 pServ = nz(sum.getServiceCost());
-                pTravelMisc = (long) nz(sum.getTravelMiscCost()) * parts.size() * nz(sum.getTravelMiscDays());
             }
 
             long pTrans = 0, pAccom = 0;
@@ -583,20 +618,16 @@ public class ExcelExportService {
 
             totalRental += pRental;
             totalSupplies += pSupplies;
-            totalParking += pParking;
             totalCompensation += pComp;
             totalService += pServ;
-            totalTravelMisc += pTravelMisc;
             totalTransport += pTrans;
             totalAccommodation += pAccom;
 
             if (catIdx >= 0) {
                 catRental[catIdx] += pRental;
                 catSupplies[catIdx] += pSupplies;
-                catParking[catIdx] += pParking;
                 catCompensation[catIdx] += pComp;
                 catService[catIdx] += pServ;
-                catTravelMisc[catIdx] += pTravelMisc;
                 catTransport[catIdx] += pTrans;
                 catAccommodation[catIdx] += pAccom;
             }
@@ -611,8 +642,8 @@ public class ExcelExportService {
             }
         }
 
-        // 1. ダミー数値をクリア (Rows 15,17,19,21,23,25,27,29 とその+1行の Cols 18, 31 をクリア)
-        int[] itemRows = {15, 17, 19, 21, 23, 25, 27, 29};
+        // 1. ダミー数値をクリア (Rows 15,17,19,21,23,25,27 とその+1行の Cols 18, 31 をクリア)
+        int[] itemRows = {15, 17, 19, 21, 23, 25, 27};
         for (int r : itemRows) {
             writeSafe(sheet22, r, 18, ""); // 成年男子
             writeSafe(sheet22, r + 1, 18, ""); // 少年男子
@@ -623,12 +654,11 @@ public class ExcelExportService {
         // 2. 決算額（全合計）の書き込み (Col J = 9)
         writeSafeNumeric(sheet22, 15, 9, totalTransport);
         writeSafeNumeric(sheet22, 17, 9, totalAccommodation);
-        writeSafeNumeric(sheet22, 19, 9, totalTravelMisc);
-        writeSafeNumeric(sheet22, 21, 9, totalParking);
-        writeSafeNumeric(sheet22, 23, 9, totalRental);
-        writeSafeNumeric(sheet22, 25, 9, totalCompensation);
-        writeSafeNumeric(sheet22, 27, 9, totalSupplies);
-        writeSafeNumeric(sheet22, 29, 9, totalService);
+        writeSafeNumeric(sheet22, 19, 9, totalRental);       // 使用料賃借料
+        writeSafeNumeric(sheet22, 21, 9, totalCompensation); // 報償費
+        writeSafeNumeric(sheet22, 23, 9, totalSupplies);     // 需用費
+        writeSafeNumeric(sheet22, 25, 9, totalService);      // 役務費
+        writeSafeNumeric(sheet22, 27, 9, 0L);                // 対象外経費: DB項目なし
 
         // 3. 内訳（カテゴリ別合計）の書き込み
         for (int i = 0; i < 4; i++) {
@@ -638,12 +668,10 @@ public class ExcelExportService {
             // 決算額が0になる項目は空白にした方が綺麗なので、0より大きい場合のみ出力する
             if (catTransport[i] > 0) writeSafeNumeric(sheet22, 15 + offset, col, catTransport[i]);
             if (catAccommodation[i] > 0) writeSafeNumeric(sheet22, 17 + offset, col, catAccommodation[i]);
-            if (catTravelMisc[i] > 0) writeSafeNumeric(sheet22, 19 + offset, col, catTravelMisc[i]);
-            if (catParking[i] > 0) writeSafeNumeric(sheet22, 21 + offset, col, catParking[i]);
-            if (catRental[i] > 0) writeSafeNumeric(sheet22, 23 + offset, col, catRental[i]);
-            if (catCompensation[i] > 0) writeSafeNumeric(sheet22, 25 + offset, col, catCompensation[i]);
-            if (catSupplies[i] > 0) writeSafeNumeric(sheet22, 27 + offset, col, catSupplies[i]);
-            if (catService[i] > 0) writeSafeNumeric(sheet22, 29 + offset, col, catService[i]);
+            if (catRental[i] > 0) writeSafeNumeric(sheet22, 19 + offset, col, catRental[i]);
+            if (catCompensation[i] > 0) writeSafeNumeric(sheet22, 21 + offset, col, catCompensation[i]);
+            if (catSupplies[i] > 0) writeSafeNumeric(sheet22, 23 + offset, col, catSupplies[i]);
+            if (catService[i] > 0) writeSafeNumeric(sheet22, 25 + offset, col, catService[i]);
         }
     }
 
@@ -686,12 +714,15 @@ public class ExcelExportService {
     // ===== Cycle 32: 印刷設定の共通復元 =====
 
     /** 2-4/2-5/2-6のうちどの様式向けの印刷設定を復元するかを表す */
-    private enum PrintForm { FORM_24, FORM_25, FORM_26 }
+    private enum PrintForm { FORM_24, FORM_25, FORM_26, FORM_27 }
 
     /**
      * Workbook.cloneSheet() 後の生成シートには印刷範囲（_xlnm.Print_Area定義名）が
      * 新シートへ引き継がれないため、clone直後・値や図形を操作する前に必ず呼び、
      * 印刷範囲・用紙(A4)・向き(縦)・倍率・fitToPageを明示的に復元する。原本参照・変更は行わない。
+     * Cycle 38 Stage2: 印刷範囲・倍率は新原本(①宮崎国スポ強化戦略プロジェクト.xlsx)の実ファイルに
+     * 保存されている値をそのまま採用した（2-4=A1:AK46/84%、2-6=A1:AN53/92%。openpyxlで
+     * page_setup.scale/print_areaを直接確認済み）。
      */
     private void applyPrintSettings(Sheet sheet, PrintForm form) {
         Workbook wb = sheet.getWorkbook();
@@ -702,7 +733,7 @@ public class ExcelExportService {
         sheet.setFitToPage(false);
         switch (form) {
             case FORM_24:
-                wb.setPrintArea(sheetIndex, "A1:AK47");
+                wb.setPrintArea(sheetIndex, "A1:AK46");
                 printSetup.setScale((short) 84);
                 break;
             case FORM_25:
@@ -710,8 +741,12 @@ public class ExcelExportService {
                 // 倍率は原本どおり指定しない（Dex P2指示）
                 break;
             case FORM_26:
-                wb.setPrintArea(sheetIndex, "A1:AR53");
-                printSetup.setScale((short) 89);
+                wb.setPrintArea(sheetIndex, "A1:AN53");
+                printSetup.setScale((short) 92);
+                break;
+            case FORM_27:
+                wb.setPrintArea(sheetIndex, "A1:J27");
+                // 倍率は原本どおり指定しない。値の書込みも一切行わない（空欄のまま複製するだけ）。
                 break;
         }
     }
@@ -719,9 +754,9 @@ public class ExcelExportService {
     // ===== Cycle 32: 様式2-4テンプレート外側の未使用楕円削除 =====
 
     /**
-     * 様式2-4テンプレートの印刷範囲(A1:AK47)の外側、AL〜AN列(0-based col 37-39)・
-     * Excel 11〜18行(0-based row 10-17)に残る、活動名・対象区分の選択には使われていない
-     * 未使用の楕円図形だけを削除する。既存のpruneTemplateEllipses24Side（印刷範囲内の
+     * 様式2-4テンプレートの印刷範囲(Cycle 38 Stage2新原本ではA1:AK46)の外側、AL〜AN列
+     * (0-based col 37-39)・Excel 11〜18行(0-based row 10-17)に残る、活動名・対象区分の選択には
+     * 使われていない未使用の楕円図形だけを削除する。既存のpruneTemplateEllipses24Side（印刷範囲内の
      * 選択丸ロジック、colOffset+4〜17／21〜34が対象）とは対象範囲・目的が異なる別関数。
      * 現行原本では8個の削除を想定し、想定を超えて削除される場合は誤爆防止のため出力を止める。
      */
@@ -776,9 +811,10 @@ public class ExcelExportService {
     }
 
     /**
-     * 様式2-5(全参加者28名以下)・様式2-6(交通費・宿泊費・個人雑費の合計が1円以上ある参加者10名以下)の
-     * 人数上限を、実際の出力ストリームへ書き込む前に検査する。DB更新・テンプレート更新は行わない。
-     * 検査対象のいずれか1件でも超過があれば直ちに例外を投げ、それ以降の事業・処理は行わない。
+     * 様式2-5(全参加者28名以下)・様式2-6(交通費・宿泊費・個人雑費の合計が1円以上ある参加者10名以下、
+     * かつCycle 38 Stage2以降は個人雑費が1円もないこと)の人数上限・費目適合性を、実際の出力ストリームへ
+     * 書き込む前に検査する。DB更新・テンプレート更新は行わない。
+     * 検査対象のいずれか1件でも超過・不適合があれば直ちに例外を投げ、それ以降の事業・処理は行わない。
      * Controllerからの事前検査だけでなく、本メソッド呼び出し元のservice内部でも同じ基準を使うことで、
      * 検査と実際の出力とで数え方がずれることを防ぐ（populate26と同じhasAnyCost基準を共有）。
      */
@@ -797,6 +833,16 @@ public class ExcelExportService {
                 int count = countForm26EligibleParticipants(id);
                 if (count > FORM26_MAX_COST_PARTICIPANTS) {
                     throw new ExcelCapacityExceededException(checkForm25 ? "form_capacity" : "form26_capacity");
+                }
+            }
+            // Cycle 38 Stage2: 新原本の様式2-6は「旅費（交通費のみ）」「謝金（空欄）」の2列構成となり、
+            // 個人雑費(miscellaneous_cost)を書き込む欄がない。値を黙って落とさず、対象者がいる場合は
+            // 出力そのものを安全停止する。
+            for (int id : projectIds) {
+                boolean hasMisc = getLoadedParticipants(id).stream()
+                        .anyMatch(p -> p.getExpense() != null && nz(p.getExpense().getMiscellaneousCost()) > 0);
+                if (hasMisc) {
+                    throw new ExcelCapacityExceededException("form26_misc_unsupported");
                 }
             }
         }
@@ -863,9 +909,13 @@ public class ExcelExportService {
     }
 
     /**
-     * 補助金区分2(トップチーム活用)・3(ふるさと)の年度末様式2-2-1には欄がない費目のルールを、
-     * populateAnnual221()の実際の書込み欄とここだけで一致させ、二重定義しない。
-     * 金額そのものは返さず、正数だった費目名だけを返す（0円・未入力の費目は含めない）。
+     * 年度末様式2-2-1（および通常出力の様式2-4）には欄がない費目のルールを、実際の書込み欄と
+     * ここだけで一致させ、二重定義しない。金額そのものは返さず、正数だった費目名だけを返す
+     * （0円・未入力の費目は含めない）。
+     *
+     * Cycle 38 Stage2: 新原本では区分1(選手強化費)からも旅行雑費・駐車料の欄が消えたため、
+     * 区分1にも同じ2費目の安全停止を適用する（区分1では使用料賃借料・報償費は新原本にも
+     * 欄があるため引き続き有効な費目であり、除外対象に含めない）。
      */
     private List<String> annualFormExcessCostLabels(Integer budgetTypeId, ProjectSummaryExpense summary, int participantCount) {
         if (summary == null) return Collections.emptyList();
@@ -875,7 +925,10 @@ public class ExcelExportService {
         long compensation = nz(summary.getCompensationCost());
 
         List<String> excess = new ArrayList<>();
-        if (budgetTypeId != null && budgetTypeId == 2) {
+        if (budgetTypeId != null && budgetTypeId == 1) {
+            if (travelMisc > 0) excess.add("旅行雑費");
+            if (parking > 0) excess.add("駐車料金");
+        } else if (budgetTypeId != null && budgetTypeId == 2) {
             if (travelMisc > 0) excess.add("旅行雑費");
             if (parking > 0) excess.add("駐車料金");
         } else if (budgetTypeId != null && budgetTypeId == 3) {
@@ -898,7 +951,8 @@ public class ExcelExportService {
             Project p = projectMapper.findById(id);
             if (p == null) continue;
             Integer bt = p.getBudgetTypeId();
-            if (bt == null || (bt != 2 && bt != 3)) continue;
+            // Cycle 38 Stage2: 区分1(選手強化費)も新原本では旅行雑費・駐車料の欄がないため検査対象に含める
+            if (bt == null || (bt != 1 && bt != 2 && bt != 3)) continue;
 
             ProjectSummaryExpense summary = summaryMapper.findByProjectId(id);
             int participantCount = getLoadedParticipants(id).size();
@@ -932,9 +986,12 @@ public class ExcelExportService {
     }
 
     // ===== テンプレートシート名 =====
-    private static final String SHEET_24 = "様式２－４①②事業実施・実績報告書（選手強化費）";
-    private static final String SHEET_25 = "様式２－５①事業別参加者名簿（選手強化）";
-    private static final String SHEET_26 = "様式２－６①事業別領収書１（選手強化）";
+    // Cycle 38 Stage2: 新原本(12シート)へ移行。2-1/2-2/2-2-1×3/2-3は新原本でも同名のため変更なし。
+    // 2-4/2-5/2-6は新原本でシート名から丸数字接頭辞・活動区分の副題が外れたため更新し、2-7を新規追加した。
+    private static final String SHEET_24 = "様式２－４　事業実施・実績報告書（選手強化費）";
+    private static final String SHEET_25 = "様式２－５　事業別参加者名簿";
+    private static final String SHEET_26 = "様式２－６　事業別領収書１";
+    private static final String SHEET_27 = "様式２－７　事業別領収書２";
     private static final String SHEET_22 = "様式２－２－１　事業別決算書（選手強化費）";
     private static final String SHEET_21 = "様式２－１";
     private static final String SHEET_22_OVERVIEW = "様式２－２";
@@ -954,6 +1011,8 @@ public class ExcelExportService {
         // F-5: このメソッドは必ず様式2-4を含むため(SHEET_24はテンプレートに常在)、legacy呼び出し元
         // (/activity/export/year 等)を含め、ここで最終防御する。
         preflightOfficialProjectNames(projectIds);
+        // Cycle 38 Stage2: 通常出力（組合せ）にも旅行雑費・駐車料の適合性検査を適用する。
+        preflightAnnualFormCompatibility(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -1163,14 +1222,16 @@ public class ExcelExportService {
         int idx24 = workbook.getSheetIndex(SHEET_24);
         int idx25 = workbook.getSheetIndex(SHEET_25);
         int idx26 = workbook.getSheetIndex(SHEET_26);
+        int idx27 = workbook.getSheetIndex(SHEET_27);
         List<Integer> preflightIds = new ArrayList<>();
         for (Project p : allProjects) preflightIds.add(p.getId());
         preflightCapacity(preflightIds, idx25 != -1, idx26 != -1);
-        generateActivityFormSheets(workbook, allProjects, idx24, idx25, idx26);
+        generateActivityFormSheets(workbook, allProjects, idx24, idx25, idx26, idx27);
 
         for (int i = workbook.getNumberOfSheets() - 1; i >= 0; i--) {
             String name = workbook.getSheetName(i);
-            boolean generated = name.startsWith("2-4_") || name.startsWith("2-5_") || name.startsWith("2-6_");
+            boolean generated = name.startsWith("2-4_") || name.startsWith("2-5_") || name.startsWith("2-6_")
+                    || name.startsWith("2-7_");
             boolean keepBase = name.equals(SHEET_21) || name.equals(SHEET_22_OVERVIEW)
                     || name.equals(SHEET_22) || name.equals(SHEET_22_1_TOP) || name.equals(SHEET_22_1_FURUSATO)
                     || name.equals(SHEET_23);
@@ -1561,9 +1622,12 @@ public class ExcelExportService {
         CostTotals topTotals = totalsByType.getOrDefault(2, new CostTotals());
         CostTotals furusatoTotals = totalsByType.getOrDefault(3, new CostTotals());
 
-        CostBreakdownView trainingView = toBreakdownView(trainingTotals, true, true, true, true);
+        // Cycle 38 Stage2: 新原本は旅行雑費・駐車料の欄が3区分すべてで廃止されたため、
+        // プレビュー表示もすべての区分でtravelMisc/parkingをnull（対象外）扱いにする。
+        // 使用料賃借料(rental)・報償費(compensation)は選手強化費・トップチームでは引き続き対象。
+        CostBreakdownView trainingView = toBreakdownView(trainingTotals, false, false, true, true);
         CostBreakdownView topView = toBreakdownView(topTotals, false, false, true, true);
-        CostBreakdownView furusatoView = toBreakdownView(furusatoTotals, true, false, false, false);
+        CostBreakdownView furusatoView = toBreakdownView(furusatoTotals, false, false, false, false);
 
         preview.getForm221().put("training", trainingView);
         preview.getForm221().put("top", topView);
@@ -1605,18 +1669,20 @@ public class ExcelExportService {
                 || "成年女子".equals(category) || "少年女子".equals(category);
     }
 
-    /** 選手強化費 2-2-1: J16交通費/J18宿泊費/J20旅行雑費/J22駐車料金/J24借用料/J26報償費/J28需用費/J30役務費/J32対象外経費 */
+    /**
+     * 選手強化費 2-2-1（Cycle 38 Stage2新原本）: J16交通費/J18宿泊費/J20使用料賃借料(借用料)/
+     * J22報償費/J24需用費/J26役務費/J28対象外経費。旅行雑費・駐車料は新原本に書込み欄がないため
+     * 書き込まない（欄そのものが存在しない）。
+     */
     private void writeTraining221(Sheet sheet, CostTotals t) {
         if (sheet == null) return;
         writeSafeNumeric(sheet, 15, 9, t.transport);
         writeSafeNumeric(sheet, 17, 9, t.accommodation);
-        writeSafeNumeric(sheet, 19, 9, t.travelMisc);
-        writeSafeNumeric(sheet, 21, 9, t.parking);
-        writeSafeNumeric(sheet, 23, 9, t.rental);
-        writeSafeNumeric(sheet, 25, 9, t.compensation);
-        writeSafeNumeric(sheet, 27, 9, t.supplies);
-        writeSafeNumeric(sheet, 29, 9, t.service);
-        writeSafeNumeric(sheet, 31, 9, 0L); // 対象外経費: DB項目なしのため常に0
+        writeSafeNumeric(sheet, 19, 9, t.rental);       // 使用料賃借料（借用料の改称。DB項目は変更しない）
+        writeSafeNumeric(sheet, 21, 9, t.compensation);
+        writeSafeNumeric(sheet, 23, 9, t.supplies);
+        writeSafeNumeric(sheet, 25, 9, t.service);
+        writeSafeNumeric(sheet, 27, 9, 0L); // 対象外経費: DB項目なしのため常に0
     }
 
     /**
@@ -1632,13 +1698,11 @@ public class ExcelExportService {
 
         writeBreakdownPair(sheet, 15, male20.transport, male10.transport, female20.transport, female10.transport);           // 16/17 交通費
         writeBreakdownPair(sheet, 17, male20.accommodation, male10.accommodation, female20.accommodation, female10.accommodation); // 18/19 宿泊費
-        writeBreakdownPair(sheet, 19, male20.travelMisc, male10.travelMisc, female20.travelMisc, female10.travelMisc);        // 20/21 旅行雑費
-        writeBreakdownPair(sheet, 21, male20.parking, male10.parking, female20.parking, female10.parking);                   // 22/23 駐車料金
-        writeBreakdownPair(sheet, 23, male20.rental, male10.rental, female20.rental, female10.rental);                       // 24/25 借用料
-        writeBreakdownPair(sheet, 25, male20.compensation, male10.compensation, female20.compensation, female10.compensation); // 26/27 報償費
-        writeBreakdownPair(sheet, 27, male20.supplies, male10.supplies, female20.supplies, female10.supplies);               // 28/29 需用費
-        writeBreakdownPair(sheet, 29, male20.service, male10.service, female20.service, female10.service);                   // 30/31 役務費
-        writeBreakdownPair(sheet, 31, 0L, 0L, 0L, 0L);                                                                        // 32/33 対象外経費（DB項目なし）
+        writeBreakdownPair(sheet, 19, male20.rental, male10.rental, female20.rental, female10.rental);                       // 20/21 使用料賃借料
+        writeBreakdownPair(sheet, 21, male20.compensation, male10.compensation, female20.compensation, female10.compensation); // 22/23 報償費
+        writeBreakdownPair(sheet, 23, male20.supplies, male10.supplies, female20.supplies, female10.supplies);               // 24/25 需用費
+        writeBreakdownPair(sheet, 25, male20.service, male10.service, female20.service, female10.service);                   // 26/27 役務費
+        writeBreakdownPair(sheet, 27, 0L, 0L, 0L, 0L);                                                                        // 28/29 対象外経費（DB項目なし）
     }
 
     private void writeBreakdownPair(Sheet sheet, int topRow0idx, long adultMale, long youthMale, long adultFemale, long youthFemale) {
@@ -1648,33 +1712,37 @@ public class ExcelExportService {
         writeSafeNumeric(sheet, topRow0idx + 1, 31, youthFemale);  // AF列 次行（少年女子、AF:AK結合の金額欄）
     }
 
-    /** トップチーム活用 2-2-1: J16交通費/J18宿泊費/J22使用料賃借料/J24報償費/J28需用費/J30役務費/J32対象外経費 */
+    /**
+     * トップチーム活用 2-2-1（Cycle 38 Stage2新原本）: J16交通費/J18宿泊費/J20使用料賃借料(借用料)/
+     * J22報償費/J24需用費/J26役務費/J28対象外経費。行位置は選手強化費と共通（新原本のシート行数は
+     * 39行と40行で異なるが、費目ブロックの行番号自体は3区分とも同一であることを実ファイルで確認済み）。
+     */
     private void writeTop221(Sheet sheet, CostTotals t) {
         if (sheet == null) return;
         writeSafeNumeric(sheet, 15, 9, t.transport);
         writeSafeNumeric(sheet, 17, 9, t.accommodation);
-        writeSafeNumeric(sheet, 21, 9, t.rental);
-        writeSafeNumeric(sheet, 23, 9, t.compensation);
-        writeSafeNumeric(sheet, 27, 9, t.supplies);
-        writeSafeNumeric(sheet, 29, 9, t.service);
-        writeSafeNumeric(sheet, 31, 9, 0L);
+        writeSafeNumeric(sheet, 19, 9, t.rental);
+        writeSafeNumeric(sheet, 21, 9, t.compensation);
+        writeSafeNumeric(sheet, 23, 9, t.supplies);
+        writeSafeNumeric(sheet, 25, 9, t.service);
+        writeSafeNumeric(sheet, 27, 9, 0L);
     }
 
-    /** ふるさと 2-2-1: J16交通費/J18宿泊費/J20旅行雑費/J28需用費/J30役務費/J32対象外経費 */
+    /**
+     * ふるさと 2-2-1（Cycle 38 Stage2新原本）: J16交通費/J18宿泊費/J24需用費/J26役務費/J28対象外経費。
+     * 使用料賃借料(row19)・報償費(row21)は、ふるさとでは対象経費の合計式(J14)から除外されており
+     * 引き続き適用対象外のため書き込まない。ただし新原本のセルには編集用ダミー数値(3,4)が残っているため、
+     * 空欄化して出力へ残さない。旅行雑費は新原本に書込み欄がない。
+     */
     private void writeFurusato221(Sheet sheet, CostTotals t) {
         if (sheet == null) return;
         writeSafeNumeric(sheet, 15, 9, t.transport);
         writeSafeNumeric(sheet, 17, 9, t.accommodation);
-        writeSafeNumeric(sheet, 19, 9, t.travelMisc);
-        writeSafeNumeric(sheet, 27, 9, t.supplies);
-        writeSafeNumeric(sheet, 29, 9, t.service);
-        writeSafeNumeric(sheet, 31, 9, 0L);
-
-        // 内訳欄(O16/O18/O20)は原本では日付別領収書の内訳テキスト（例:「【5/24】14,110円…」）であり、
-        // DBの集計データからは再現できない。推測で書かず、必ずクリアして過去データを残さない。
-        clearCell(sheet, 15, 14); // O16
-        clearCell(sheet, 17, 14); // O18
-        clearCell(sheet, 19, 14); // O20
+        clearCell(sheet, 19, 9); // 使用料賃借料: ふるさとは対象外。原本のダミー値(3)を残さない
+        clearCell(sheet, 21, 9); // 報償費: ふるさとは対象外。原本のダミー値(4)を残さない
+        writeSafeNumeric(sheet, 23, 9, t.supplies);
+        writeSafeNumeric(sheet, 25, 9, t.service);
+        writeSafeNumeric(sheet, 27, 9, 0L);
     }
 
     // ===== Cycle 12B: 様式2-3（変更実績報告書・下部表のみ） =====
@@ -1820,7 +1888,7 @@ public class ExcelExportService {
      * 既存2-4/2-5/2-6の生成ロジック（buildCombinedWorkbookと同じ内容）。
      * 既存メソッドへの影響を避けるため独立メソッドとして切り出している（意図的な重複、P3報告書に記載）。
      */
-    private void generateActivityFormSheets(Workbook workbook, List<Project> allProjects, int idx24, int idx25, int idx26) {
+    private void generateActivityFormSheets(Workbook workbook, List<Project> allProjects, int idx24, int idx25, int idx26, int idx27) {
         if (idx24 != -1) {
             Map<String, List<Project>> groups24 = new LinkedHashMap<>();
             for (Project p : allProjects) {
@@ -1884,6 +1952,24 @@ public class ExcelExportService {
                 String nm = sanitizeSheetName("2-6_" + btLabel + "_" + cat + "_" + circledNumber(num));
                 workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
                 populate26(s, project, participants);
+            }
+        }
+
+        // Cycle 38 Stage2: 様式2-7（事業別領収書２）は年度末一括出力でのみ、活動1件につき1枚、
+        // 空欄のまま複製する。値の書込み・印刷範囲外セル(O4:O6等)への読取り書込みは一切行わない。
+        if (idx27 != -1) {
+            Map<String, Integer> counter27 = new LinkedHashMap<>();
+            for (Project project : allProjects) {
+                String key = (project.getBudgetTypeId() == null ? "0" : project.getBudgetTypeId())
+                        + "_" + (project.getTargetCategory() == null ? "" : project.getTargetCategory());
+                int num = counter27.merge(key, 1, Integer::sum);
+                String btLabel = budgetTypeLabel(project.getBudgetTypeId());
+                String cat = project.getTargetCategory() == null ? "" : project.getTargetCategory();
+                Sheet s = workbook.cloneSheet(idx27);
+                applyPrintSettings(s, PrintForm.FORM_27);
+                String nm = sanitizeSheetName("2-7_" + btLabel + "_" + cat + "_" + circledNumber(num));
+                workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
+                // 意図的に populate 呼び出しなし: 空欄のまま複製するだけ。
             }
         }
     }
