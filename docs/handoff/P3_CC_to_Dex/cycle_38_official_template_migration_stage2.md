@@ -149,4 +149,4 @@ docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_stage2.md (新規
 ## 8. commit / version
 
 - `app.version`: `v1.02`。
-- commit hashはP4提出後に追記する。
+- commit: `adef784`（"[v1.02] Cycle 38 Stage2: 新Excel原本(12シート)への全面移行"）
