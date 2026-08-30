@@ -78,4 +78,4 @@ docs/handoff/P3_CC_to_Dex/cycle_38_official_template_migration_stage2_take2.md�
 ## 8. commit / version
 
 - `app.version`: `v1.03`。
-- commit hashはP4提出後に追記する。
+- commit: `73af042`（"[v1.03] Cycle 38 Stage2 Take2: 様式2-4選択丸を実測移植で復元"）
