@@ -432,25 +432,23 @@ class ExcelExportServiceCycle32Test {
     }
 
     /**
-     * Cycle 38 Stage2で判明した既知の未解決事項: 新原本(①宮崎国スポ強化戦略プロジェクト.xlsx)の
-     * 様式2-4(選手強化費)シートには、旧原本にあった「強化練習/遠征試合」「成年男子/女子/少年男子/女子」の
-     * 選択を示す丸（楕円図形）が、印刷範囲内(col4-17/21-34)に一切存在しない。実ファイルのdrawing1.xmlを
-     * 直接解析した結果、シート内の楕円は12個とも印刷範囲外のcol=38(row6/8/10/12/14/16)に集まっており、
-     * かつグループ図形の中にあるためpruneTemplateEllipses24Side/pruneStrayEllipses24のいずれの
-     * 対象にもならない（触れない＝安全だが、選択を示す手段が原本に存在しない）。
-     * P2指示「丸をセル文字の上へ新規に座標計算して置く方式へ変更しない」により、この場でCCが新規に
-     * 丸の配置座標を推測してはならないため、本テストは「印刷範囲内の丸は常に0個」という現状の
-     * 正しい（安全な）挙動を固定するに留める。選択を示す代替手段（新書式チェックボックス□の活用等）は
-     * Dex/Kazumaxの確認事項としてP3報告書へ記載する。
+     * Cycle 38 Stage2 Take2: 選手強化費2-4の選択丸をKazumaxが丸を追加した最新の公式原本
+     * （①宮崎国スポ強化戦略プロジェクト.xlsx、2026-08-31保存）から実測・移植した。
+     * anchor座標(0-indexed): 左面(5,7)(12,7)(5,10)(12,10)(5,11)(12,11)、
+     * 右面(22,7)(29,7)(22,10)(29,10)(22,11)(29,11)。座標・サイズ・線・塗りは移植元のまま、
+     * 新規に座標計算していない。既存のpruneTemplateEllipses24Side（keep判定）はこの座標に対して
+     * 元から正しく機能するため、変更していない。
      */
     @Test
-    void exportForm24_noSelectionCirclesInPrintArea_newTemplateHasNoOverlayShapes() throws Exception {
+    void exportForm24_keepMatchingSelectionCircle_survivesStrayPruning() throws Exception {
         Project project = new Project();
         project.setId(1);
         project.setBudgetTypeId(1);
-        project.setTargetCategory("成年男子");
+        project.setTargetCategory("成年男子"); // 原本に実在するCATEGORY丸
         project.setEventDate(LocalDate.of(2026, 5, 10));
-        project.setName("強化練習"); // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可される
+        // Cycle 36 F-5: 様式2-4を含む生成は正式名のみ許可されるため、正式名「強化練習」を設定する。
+        // 原本にはPROJECT:強化練習の丸も実在するため、CATEGORY丸と合わせて2個keepされるのが正しい挙動。
+        project.setName("強化練習");
         when(projectMapper.findById(1)).thenReturn(project);
         when(summaryMapper.findByProjectId(1)).thenReturn(null);
         when(participantMapper.findByProjectId(1)).thenReturn(new ArrayList<>());
@@ -460,10 +458,12 @@ class ExcelExportServiceCycle32Test {
         service.exportForm24(List.of(1), out);
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(out.toByteArray()))) {
             Sheet sheet = wb.getSheetAt(0);
-            assertEquals(0, countEllipsesInRange(sheet, 4, 17, 0, 47),
-                    "新原本には印刷範囲内(LEFT)の選択丸が存在しない（既知の未解決事項。P3報告参照）");
+            assertEquals(2, countEllipsesInRange(sheet, 4, 17, 0, 47),
+                    "targetCategory=成年男子とPROJECT=強化練習の両方に一致するLEFT側の選択丸が残っているはず");
             assertEquals(0, countEllipsesInRange(sheet, 21, 34, 0, 47),
-                    "新原本には印刷範囲内(RIGHT)の選択丸が存在しない（既知の未解決事項。P3報告参照）");
+                    "対象プロジェクトのないRIGHT側は選択丸も全て消えるはず");
+            assertEquals(0, countEllipsesInRange(sheet, 37, 39, 10, 17),
+                    "印刷範囲外の未使用楕円は0個であること");
         }
     }
 

@@ -388,17 +388,15 @@ class ExcelExportServiceTest {
     private static final String[] FORM24_CATEGORIES = {"成年男子", "成年女子", "少年男子", "少年女子"};
 
     /**
-     * Cycle 38 Stage2で判明した既知の未解決事項: 新原本(①宮崎国スポ強化戦略プロジェクト.xlsx)の
-     * drawing1.xmlを直接解析した結果、様式2-4(選手強化費)シートの楕円12個は全て印刷範囲外の
-     * col=38(row6/8/10/12/14/16)に集まっており、Cycle 34で移植した「活動名/種別選択を示す丸」
-     * （旧原本のcol4-17/21-34、row7/10/11）に相当する図形が新原本には存在しない。
-     * P2指示「丸をセル文字の上へ新規に座標計算して置く方式へ変更しない」により、この場でCCが
-     * 新規に丸の配置座標を推測してはならないため、本テストは活動名2種×種別4種×左右2面の
-     * 全16組合せで「印刷範囲内の丸は常に0個（安全側）」であることを固定するに留める。
-     * 詳細はP3報告書(cycle_38_official_template_migration_stage2.md)を参照。
+     * Cycle 38 Stage2 Take2: Kazumaxが丸を追加した最新の公式原本
+     * （①宮崎国スポ強化戦略プロジェクト.xlsx、2026-08-31保存）から選択丸12個を実測・移植した。
+     * 「活動名2種(強化練習/遠征試合) × 種別4種(成年男子/女子/少年男子/女子) × 左右2面」の
+     * 全16組合せについて、左右それぞれ選択された1面には丸がちょうど2個(活動名1個+種別1個)、
+     * 未使用の反対面には丸が0個であることを検証する。
+     * DBへ新規テストデータを作らず、テンプレートを直接cloneして合成Projectを渡す純粋なExcelロジック検証。
      */
     @Test
-    void form24Template_allNameCategoryCombinations_noEllipsesInPrintAreaOnEitherSide() throws Exception {
+    void form24Template_allNameCategoryCombinations_selectExactlyOneEllipsePerSelectedSide() throws Exception {
         int[] sides = {0, 17}; // 0=左面, 17=右面
         for (int selectedSide : sides) {
             int otherSide = (selectedSide == 0) ? 17 : 0;
@@ -420,11 +418,21 @@ class ExcelExportServiceTest {
                         List<int[]> ellipses = collectEllipseFromColRow(newSheet);
                         List<int[]> selectedEllipses = filterByColRange(ellipses, selectedSide + 4, selectedSide + 17);
                         List<int[]> otherEllipses = filterByColRange(ellipses, otherSide + 4, otherSide + 17);
+                        List<int[]> strayEllipses = filterStray(ellipses);
 
                         String ctx = "side=" + selectedSide + ", name=" + name + ", category=" + category;
-                        assertEquals(0, selectedEllipses.size(),
-                                "選択された面(" + ctx + ")は丸0個のはず（新原本に選択丸が存在しないため）");
+                        assertEquals(2, selectedEllipses.size(), "選択された面(" + ctx + ")は丸ちょうど2個のはず");
                         assertEquals(0, otherEllipses.size(), "未使用の反対面(" + ctx + ")は丸0個のはず");
+                        assertEquals(0, strayEllipses.size(), "印刷範囲外(" + ctx + ")には丸が残らないはず");
+
+                        Set<String> labels = new HashSet<>();
+                        for (int[] cr : selectedEllipses) {
+                            String label = invokeClassify(cr[1], cr[0] - selectedSide);
+                            assertNotNull(label, "選択面の丸(" + ctx + ")はclassifyTemplateEllipse24の6分類のいずれかに一致するはず: col=" + cr[0] + " row=" + cr[1]);
+                            labels.add(label);
+                        }
+                        assertEquals(new HashSet<>(List.of("PROJECT:" + name, "CATEGORY:" + category)), labels,
+                                "選択面(" + ctx + ")に残る丸は選択された活動名1個・種別1個ちょうどのはず");
                     }
                 }
             }
