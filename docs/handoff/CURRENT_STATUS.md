@@ -34,17 +34,19 @@
 - **ZIP報告**: `docs/handoff/P3_CC_to_Dex/delivery_zip_v1_00_recreation.md`
 - **次担当**: Kazumax。Docker初回起動試験・Explorer展開・チェックリストDOCXの実機確認。
 
-## Cycle 40: UI物理ロックの導入（CC実装・検証完了・Dex(P4)レビュー待ち）
+## Cycle 40: UI物理ロックの導入（CC Take2完了・Dex(P4)再レビュー待ち）
 
-- **状態**: 今後の「トップチーム」「ふるさと」の利用停止に伴い、入力画面で対象区分や費目（借用料・報償費）を物理的にロックした。新規活動は区分1のみ許可（サーバー側でも二重防御）、既存活動はDB上の既存区分とPOST値が一致しない限り保存を安全停止。ふるさと既存活動の借用料・報償費はreadonly化＋確認付き0円化ボタン。トップチーム既存活動には警告文を表示。CCクルー2観点で、readonly欄が共有デジタルスピナー経由で編集可能だった抜け穴を検出・是正済み。mvn test全件成功。`app.version=v1.06`。
+- **状態**: P4差し戻しNG2件（既存ふるさとの同一区分保存が未テスト／UIロックの実レンダリング未検証）を、実装は変更せずテスト追加のみで是正。既存ID3(ふるさと)がhidden input経由で同一区分保存できることを追加検証。`GET /activity/{id}/edit`の実レンダリングHTMLから対象タグを正規表現で抜き出し、ID1(選手強化費・ロックなし)/ID2(トップチーム・警告+ロック)/ID3(ふるさと・readonly+0円化ボタン+ロック)の3パターンで`readonly`と`disabled`の取り違えを検出できる形で検証する4テストを追加。mvn test全件成功。`app.version=v1.06`（変更なし、テスト・報告のみのTake2）。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_40_ui_physical_lock.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_40_ui_physical_lock.md`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_40_ui_physical_lock.md`
-- **次担当**: Dex(P4)。実装内容のレビュー。
+- **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_40_ui_physical_lock.md`
+- **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_40_ui_physical_lock.md`
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_40_ui_physical_lock_take2.md`
+- **次担当**: Dex(P4)。Take2の再レビュー。
 
 ## Current Cycle
 
-- Cycle 40 (UI Physical Lock) - CC(P3)実装・検証完了、Dex(P4)レビュー待ち
+- Cycle 40 (UI Physical Lock) - CC(P3) Take2完了、Dex(P4)再レビュー待ち
 - Cycle 39 (Furusato Template Alignment) - P4 OK、軽いExcel確認待ち
 - Cycle 38 (Official Template Migration) - Stage1/Stage2 Take2 P4 OK、軽いExcel確認待ち
 - Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
@@ -52,7 +54,7 @@
 
 ## 次の担当
 
-- **Dex**: Cycle40のP4レビュー。
+- **Dex**: Cycle40 Take2のP4再レビュー。
 - **Kazumax**: Cycle38とCycle39の選択丸をExcelで軽く目視確認し、最終統合の可否を判断する。Cycle37の配布ZIP実機確認も未完了。
 
 ## 今回読むべきファイル
