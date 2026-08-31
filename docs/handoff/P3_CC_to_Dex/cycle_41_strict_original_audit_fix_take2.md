@@ -41,4 +41,4 @@ P4が言及した「ローカルシェルに`SPRING_DATASOURCE_URL`が未設定�
 
 - `app.version`: `v1.07` → `v1.08`（テストコード変更に伴う更新）。`target/classes/application.properties`との一致を確認済み。
 - 変更ファイル: `src/test/java/.../ExcelExportServiceCycle41Test.java`（U11検証追加・row6-17範囲拡張のみ）、`src/main/resources/application.properties`、本報告書、`CURRENT_STATUS.md`。テンプレート(`書類.xlsx`)・`ExcelExportService.java`・他のテストファイルは無変更。
-- commit hash: （このコミットの直後に追記コミットで記載）
+- commit hash: 89ec282
