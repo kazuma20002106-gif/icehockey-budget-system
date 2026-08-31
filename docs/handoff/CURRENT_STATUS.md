@@ -34,9 +34,9 @@
 - **ZIP報告**: `docs/handoff/P3_CC_to_Dex/delivery_zip_v1_00_recreation.md`
 - **次担当**: Kazumax。Docker初回起動試験・Explorer展開・チェックリストDOCXの実機確認。
 
-## Cycle 40後 厳重監査: 原本差分でNG1件・要確認1件を検出（修正なし・Dex(P4)判定待ち）
+## Cycle 40後 厳重監査: P4 NG（原本不一致2件・Air修正設計待ち）
 
-- **状態**: 修正なしの読み取り専用監査（CCクルー3件並行）を実施。監査A(選択丸・実出力)は選択丸12個の座標・線・塗り完全一致、16組合せ出力テスト全PASS(Docker隔離コンテナ、実行後削除済み)を確認。監査C(実装漏れ)は致命的な漏れなし(OK)。**監査Bで、選手強化費2-4テンプレートのD11/U11セルに、原本にない「□」記号が混入し原本の改行が失われていることをCC本人が独立検証で確定（NG）**。全12シート走査でこの2セルに孤立、`git show`でCycle 38 Stage2移行時(commit `adef784`)には既に存在しコード自身の作業由来ではないことを確認。あわせて、選手強化費2-4のdrawing1.xmlにcol=38・row6/8の未整理ストレイ楕円4個が`pruneStrayEllipses24`の対象範囲(row10-17)外に残存していることも検出（要確認、印刷範囲外のため現状印字なし、Cycle 39 Take2でふるさと2-4に対処した同種問題が選手強化費側に未対応のまま残存）。目視確認は本環境にLibreOffice/スクリーンショット手段がなく未実施。
+- **状態**: CCの修正なし読み取り専用監査で発見した2件を、Dex(P4)が公式原本とアプリ内テンプレートで独立再照合し確定した。(NG-1) 選手強化費2-4のD11/U11は原本の2改行文字列を失い、原本にない`□`を含む。(NG-2) `drawing1.xml`に原本にないcol38,row6/8の楕円4個が残り、既存削除処理の対象外。金額・DB・保存・選択丸12個の選択ロジックは監査上OK。テンプレート限定の是正をAir(P1)で設計し、完全プロセスへ戻す。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_40_ui_physical_lock.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_40_ui_physical_lock.md`
 - **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_40_ui_physical_lock.md`
@@ -45,7 +45,8 @@
 - **P4レビュー(Take2)**: `docs/handoff/P4_Dex_Review/cycle_40_ui_physical_lock_take2.md`
 - **CC厳重監査指示**: `docs/handoff/P2_Dex_to_CC/cycle_40_post_p4_strict_original_audit.md`
 - **P3厳重監査報告**: `docs/handoff/P3_CC_to_Dex/cycle_40_post_p4_strict_original_audit.md`
-- **次担当**: Dex(P4)。厳重監査報告のレビューと、D11/U11の□混入・col38ストレイ楕円4個への対応方針判断。
+- **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_40_post_p4_strict_original_audit.md`
+- **次担当**: Air(P1)。選手強化費様式2-4に限定した原本一致修正のBlueprintを作成する。
 
 ## v1.1 更新方式（Dex(P2)結論・Kazumax判断待ち）
 
@@ -53,9 +54,18 @@
 - **Dex回答**: `docs/handoff/P2_Dex_Instructions/v1_1_update_strategy_response.md`
 - **次の判断**: Kazumaxが方式を了承後、Air(P1)が更新ZIP／更新バッチのBlueprintを作成し、危険領域の完全プロセスへ進む。
 
+## Cycle 41: 選手強化費様式2-4 原本一致是正（CC実装・検証完了・Dex(P4)レビュー待ち）
+
+- **状態**: Cycle 40後の厳重監査（P4 NG）で発見された2件を是正。(1) `sharedStrings.xml`インデックス270（D11/U11が参照する共有文字列、他セルからの参照なしを確認済み）を、公式原本(②【報告様式】R7-宮崎国スポ強化戦略プロジェクト補助金 (1).xlsx)実測値と完全一致する`\n\n`区切り文字列へ文字列レベルで置換し、原本にない`□`を除去。(2) `drawing1.xml`からcol=38,row=6/8の楕円4個(id=2,7,8,13)だけをXML要素単位で除去。編集した2エントリ以外の47エントリはSHA-256で修正前後バイト一致を確認済み。選択丸12個・row10-17の既存prune対象8個は無変更。既存16組合せテストのstray検査範囲をrow6-17へ拡張、新規に「テンプレート直接検査2件」「Docker pilot DBで@Transactional実保存→実出力生成→自動ロールバックするE2E検証1件」を追加し、全PASS。mvn test全件成功。`app.version=v1.07`。
+- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_41_strict_original_audit_fix.md`
+- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_41_strict_original_audit_fix.md`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_41_strict_original_audit_fix.md`
+- **次担当**: Dex(P4)。実装内容のレビュー。OK後はP2記載のとおり、Kazumaxへ選手強化費様式2-4の目視確認（2項目だけ）を依頼する想定。
+
 ## Current Cycle
 
-- Cycle 40 (Post-P4 Strict Original Audit) - CC監査完了(NG1件/要確認1件)、Dex(P4)判定待ち
+- Cycle 41 (Strict Original Audit Fix) - CC(P3)実装・検証完了、Dex(P4)レビュー待ち
+- Cycle 40 (UI Physical Lock / Post-P4 Strict Original Audit) - P4 NG（是正はCycle41へ移行）
 - Cycle 39 (Furusato Template Alignment) - P4 OK、軽いExcel確認待ち
 - Cycle 38 (Official Template Migration) - Stage1/Stage2 Take2 P4 OK、軽いExcel確認待ち
 - Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
@@ -64,7 +74,7 @@
 
 ## 次の担当
 
-- **Dex**: Cycle40後厳重監査のP4レビューと、D11/U11の□混入・col38ストレイ楕円4個への対応方針判断。
+- **Dex**: Cycle41のP4レビュー。
 - **Kazumax**: Cycle38とCycle39の選択丸をExcelで軽く目視確認し、最終統合の可否を判断する。Cycle37の配布ZIP実機確認も未完了。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 

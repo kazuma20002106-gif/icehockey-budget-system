@@ -490,13 +490,68 @@ class ExcelExportServiceTest {
         return out;
     }
 
-    /** pruneStrayEllipses24と同じ対象範囲(col37-39, row10-17)に残っている丸を検出する */
+    /**
+     * pruneStrayEllipses24の対象範囲(col37-39, row10-17)に加え、Cycle 41で原本と照合し
+     * テンプレートから直接除去したcol=38,row=6/8の4個も含めてcol37-39・row6-17全体を検査する
+     * （Cycle 41 P2指示: 既存16組合せテストの余剰図形検査範囲をrow=6〜17へ拡張）。
+     */
     private List<int[]> filterStray(List<int[]> ellipses) {
         List<int[]> out = new ArrayList<>();
         for (int[] cr : ellipses) {
-            if (cr[0] >= 37 && cr[0] <= 39 && cr[1] >= 10 && cr[1] <= 17) out.add(cr);
+            if (cr[0] >= 37 && cr[0] <= 39 && cr[1] >= 6 && cr[1] <= 17) out.add(cr);
         }
         return out;
+    }
+
+    // ===== Cycle 41: 選手強化費様式2-4 原本一致是正 回帰テスト =====
+    //
+    // Cycle 40後の厳重監査(P4 NG)で発見された2件を是正した結果を検証する。
+    // (1) D11/U11の改行喪失・「□」混入 (2) drawing1.xmlのcol=38,row=6/8の余剰楕円4個。
+    // 原本(②【報告様式】R7-宮崎国スポ強化戦略プロジェクト補助金 (1).xlsx)実測値を固定期待値とする。
+
+    private static final String FORM24_PARTICIPANT_HEADER_TEXT =
+            "成年男子　　・　　成年女子\n\n少年男子　　・　　少年女子";
+
+    @Test
+    void form24Template_participantHeaderText_matchesOriginalNoBoxCharacter() throws Exception {
+        try (Workbook wb = loadTemplateWorkbookFresh()) {
+            Sheet sheet = wb.getSheet(SHEET_24);
+            assertNotNull(sheet, SHEET_24 + "が存在すること");
+
+            org.apache.poi.ss.usermodel.Cell d11 = sheet.getRow(10).getCell(3); // D11 (0-idx row10,col3)
+            org.apache.poi.ss.usermodel.Cell u11 = sheet.getRow(10).getCell(20); // U11 (0-idx row10,col20)
+
+            assertEquals(FORM24_PARTICIPANT_HEADER_TEXT, d11.getStringCellValue(),
+                    "D11は原本どおりの2箇所改行文字列で、□を含まないはず");
+            assertEquals(FORM24_PARTICIPANT_HEADER_TEXT, u11.getStringCellValue(),
+                    "U11は原本どおりの2箇所改行文字列で、□を含まないはず");
+            assertFalse(d11.getStringCellValue().contains("□"), "D11に□(U+25A1)が残っていないはず");
+            assertFalse(u11.getStringCellValue().contains("□"), "U11に□(U+25A1)が残っていないはず");
+
+            // 結合範囲D11:T13 / U11:AK13が維持されていること(Cycle40後厳重監査P2指示: 結合範囲は変更しない)
+            boolean foundD = false, foundU = false;
+            for (org.apache.poi.ss.util.CellRangeAddress range : sheet.getMergedRegions()) {
+                if (range.getFirstRow() == 10 && range.getLastRow() == 12 && range.getFirstColumn() == 3 && range.getLastColumn() == 19) foundD = true;
+                if (range.getFirstRow() == 10 && range.getLastRow() == 12 && range.getFirstColumn() == 20 && range.getLastColumn() == 36) foundU = true;
+            }
+            assertTrue(foundD, "D11:T13の結合範囲が維持されているはず");
+            assertTrue(foundU, "U11:AK13の結合範囲が維持されているはず");
+        }
+    }
+
+    @Test
+    void form24Template_strayEllipses_col38Row6And8AreAbsent() throws Exception {
+        try (Workbook wb = loadTemplateWorkbookFresh()) {
+            Sheet sheet = wb.getSheet(SHEET_24);
+            List<int[]> ellipses = collectEllipseFromColRow(sheet);
+            for (int[] cr : ellipses) {
+                assertFalse(cr[0] == 38 && cr[1] == 6, "col=38,row=6の余剰楕円は除去済みのはず");
+                assertFalse(cr[0] == 38 && cr[1] == 8, "col=38,row=8の余剰楕円は除去済みのはず");
+            }
+            // 既存のprune対象(row10-17)の余剰8個は無変更で残っているはず（このメソッドはprune前のテンプレート原本を見る）
+            long row1017Count = ellipses.stream().filter(cr -> cr[0] == 38 && cr[1] >= 10 && cr[1] <= 17).count();
+            assertEquals(8, row1017Count, "row10-17の既存余剰楕円8個(prune対象)は今回の修正で変更していないはず");
+        }
     }
 
     // ===== Cycle 34 Take3: 様式2-2/2-3 補助列(AL:AR)非表示化 回帰テスト =====
