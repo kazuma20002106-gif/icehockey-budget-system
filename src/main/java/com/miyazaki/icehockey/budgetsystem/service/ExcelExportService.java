@@ -193,6 +193,9 @@ public class ExcelExportService {
                     pruneFurusatoEllipses24Side(s, 17, null);
                 }
             } else {
+                // Cycle 42: 競技名見出し(A4)は左右両面で共有する1箇所だけの表記のため、
+                // populate24Side内で左右2回書くのではなく、シート生成ごとに1回だけ書く。
+                writeSafe(s, 3, 0, IDENTITY_SPORT_NAME);
                 populate24Side(s, left.getId(), 0);
                 pruneTemplateEllipses24Side(s, 0, left);
                 if (right != null) {
@@ -433,6 +436,9 @@ public class ExcelExportService {
                     ? project.getFiscalYear() : project.getEventDate().getYear());
             writeSafeNumeric(sheet, 2, 4, rYear);
         }
+        // Cycle 42: 団体名(D5)は左右両面で共有する1箇所だけの表記のため、colOffsetに関わらず
+        // 毎回同じ値を書く（既存の年度書込みと同じ「両側で同じなので毎回書いて問題なし」方針）。
+        writeSafe(sheet, 4, 3, IDENTITY_ORG_NAME_SHORT);
 
         writeSafe(sheet, 8, 3 + colOffset, formatPeriodRange(project.getEventDate(), project.getAccommodationNights()));
         writeSafeOverwritingStaleTemplate(sheet, 9, 3 + colOffset, project.getLocationVenue());
@@ -518,6 +524,8 @@ public class ExcelExportService {
             int fy = project.getFiscalYear() != null ? project.getFiscalYear() : project.getEventDate().getYear();
             writeSafeNumeric(sheet, 2, 2, getReiwaYear(fy));
         }
+        // Cycle 42: 団体名(D5)は新原本で入力用空欄になったため固定表記を復元する
+        writeSafe(sheet, 4, 3, IDENTITY_ORG_NAME_SHORT);
 
         // 宿泊あり判定: 画面の「宿泊あり」チェックを基準にする
         boolean hasAccommodation = participants.stream().anyMatch(p -> p.getIsAccommodated());
@@ -610,6 +618,8 @@ public class ExcelExportService {
             int fy = project.getFiscalYear() != null ? project.getFiscalYear() : project.getEventDate().getYear();
             writeSafeNumeric(sheet, 2, 9, getReiwaYear(fy));
         }
+        // Cycle 42: 団体名(G5)は新原本で入力用空欄になったため固定表記を復元する
+        writeSafe(sheet, 4, 6, IDENTITY_ORG_NAME_FULL);
 
         // 2-6 は交通費か宿泊費か雑費が1円以上の人のみ（preflightCapacityのhasAnyCostと同一基準）
         List<ProjectParticipant> validParticipants = new ArrayList<>();
@@ -1201,6 +1211,13 @@ public class ExcelExportService {
     private static final String SHEET_22_1_TOP = "様式２－２－１　事業別決算書（トップチーム活用)";
     private static final String SHEET_22_1_FURUSATO = "様式２－２－１　事業別決算書（ふるさと）";
     private static final String SHEET_23 = "様式２－３";
+
+    // ===== Cycle 42: 新原本で入力用空欄化された競技名・団体名の固定表記 =====
+    // Cycle 38の新原本移行で、旧原本が固定印字していた競技名・団体名のセルが入力用の空欄に変わった。
+    // 旧原本(e8b69e4^:書類.xlsx)の表記をそのまま復元する。全角空白・括弧は変更しない。
+    private static final String IDENTITY_SPORT_NAME = "（　アイスホッケー　）競技";
+    private static final String IDENTITY_ORG_NAME_SHORT = "アイスホッケー連盟";
+    private static final String IDENTITY_ORG_NAME_FULL = "宮崎県アイスホッケー連盟";
 
     public void exportAllFormsForProjects(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         buildCombinedWorkbook(projectIds, false, outputStream);
@@ -1950,6 +1967,10 @@ public class ExcelExportService {
      * トップチームは原本に非例示行がないため、今回は書き込み対象外。
      */
     private void populateForm23(Sheet sheet, int fiscalYear, Map<String, CostTotals> byTypeCategory, Form23Preview previewOut) {
+        // Cycle 42: 競技名見出し(V1)は新原本で入力用空欄になったため固定表記を復元する。
+        // 下記の不可侵エリア・クリア処理とは無関係の独立したセルへの書込みであり、既存の順序に影響しない。
+        writeSafe(sheet, 0, 21, IDENTITY_SPORT_NAME);
+
         List<BudgetAllocation> allocations = budgetAllocationMapper.findByFiscalYear(fiscalYear);
         Map<String, Long> allocatedByKey = new LinkedHashMap<>();
         for (BudgetAllocation a : allocations) {

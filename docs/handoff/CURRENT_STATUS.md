@@ -34,7 +34,7 @@
 - **ZIP報告**: `docs/handoff/P3_CC_to_Dex/delivery_zip_v1_00_recreation.md`
 - **次担当**: Kazumax。Docker初回起動試験・Explorer展開・チェックリストDOCXの実機確認。
 
-## Cycle 40後 厳重監査: P4 NG（原本不一致2件・Air修正設計待ち）
+## Cycle 40後 厳重監査: Cycle 41で是正済み（P4 OK・軽いExcel確認待ち）
 
 - **状態**: CCの修正なし読み取り専用監査で発見した2件を、Dex(P4)が公式原本とアプリ内テンプレートで独立再照合し確定した。(NG-1) 選手強化費2-4のD11/U11は原本の2改行文字列を失い、原本にない`□`を含む。(NG-2) `drawing1.xml`に原本にないcol38,row6/8の楕円4個が残り、既存削除処理の対象外。金額・DB・保存・選択丸12個の選択ロジックは監査上OK。テンプレート限定の是正をAir(P1)で設計し、完全プロセスへ戻す。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_40_ui_physical_lock.md`
@@ -46,7 +46,7 @@
 - **CC厳重監査指示**: `docs/handoff/P2_Dex_to_CC/cycle_40_post_p4_strict_original_audit.md`
 - **P3厳重監査報告**: `docs/handoff/P3_CC_to_Dex/cycle_40_post_p4_strict_original_audit.md`
 - **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_40_post_p4_strict_original_audit.md`
-- **次担当**: Air(P1)。選手強化費様式2-4に限定した原本一致修正のBlueprintを作成する。
+- **次担当**: Kazumax。Cycle 41の軽いExcel目視確認を行う。
 
 ## v1.1 更新方式（Dex(P2)結論・Kazumax判断待ち）
 
@@ -54,7 +54,7 @@
 - **Dex回答**: `docs/handoff/P2_Dex_Instructions/v1_1_update_strategy_response.md`
 - **次の判断**: Kazumaxが方式を了承後、Air(P1)が更新ZIP／更新バッチのBlueprintを作成し、危険領域の完全プロセスへ進む。
 
-## Cycle 41: 選手強化費様式2-4 原本一致是正（CC Take2完了・Dex(P4)再レビュー待ち）
+## Cycle 41: 選手強化費様式2-4 原本一致是正（Take2・P4 OK・軽いExcel確認待ち）
 
 - **状態**: P4差し戻しNG2件（実生成帳票E2EでU11未検証／余剰楕円検査がrow6-9限定でP2必須のrow6-17全体を見ていない）を、`ExcelExportServiceCycle41Test.java`のみの修正で是正。テンプレート・`ExcelExportService`本体・DB・保存・金額計算・他のテストは無変更。実際に生成した出力ブックでU11もD11と同じ原本一致文字列（`\n\n`区切り・`□`不在）であることを確認し、余剰楕円検査をcol37-39・row6-17全体へ拡張（row6-9=今回除去した4個、row10-17=既存pruneStrayEllipses24が削除する想定8個）して0個であることを確認。テスト後にDBを直接確認しロールバックを確認済み。mvn test全件成功。`app.version=v1.08`（テストコード変更に伴い更新）。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_41_strict_original_audit_fix.md`
@@ -62,12 +62,22 @@
 - **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_41_strict_original_audit_fix.md`
 - **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_41_strict_original_audit_fix.md`
 - **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_41_strict_original_audit_fix_take2.md`
-- **次担当**: Dex(P4)。Take2の再レビュー。
+- **P4レビュー(Take2)**: `docs/handoff/P4_Dex_Review/cycle_41_strict_original_audit_fix_take2.md`
+- **次担当**: Kazumax。様式2-4の見出しと選択丸をExcelで軽く目視確認する。
+
+## Cycle 42: 新原本の競技名・団体名空欄是正（CC実装・検証完了・Dex(P4)レビュー待ち）
+
+- **状態**: P2確定の5セル（様式2-3 V1、選手強化費2-4 A4、ふるさと2-4/様式2-5 D5、様式2-6 G5）へ、旧原本(`e8b69e4^`)実測値をそのまま`writeSafe()`で書込み。定数3個で一元管理。A4は左右共有のためシート生成ごとに1回だけ書く設計。実生成Excelでの5セル完全一致検査＋対象外回帰（トップチーム2-4の安全停止維持、様式2-7の空欄複製維持）を新規テスト7件で確認、全PASS。**Docker全体実行で無関係な既存失敗1件を検出**（`ExcelExportServiceTest.annualClosingBook_form24to26_printSettingsUnchangedByHotfix`、FORM_26のscale期待値89 vs 実装92の不一致）。Cycle 42適用前のベースラインでも同一失敗が再現することを確認済みで、今回の変更が原因ではない。Cycle 42のスコープ外のためCCは修正せず、Dexへ切り分け・対応方針の判断を依頼。`app.version=v1.09`。
+- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_42_template_identity_blanks.md`
+- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_42_template_identity_blanks.md`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_42_template_identity_blanks.md`
+- **次担当**: Dex(P4)。実装内容のレビューと、既存の無関係な失敗（scale 89 vs 92）の切り分け・対応方針判断。
 
 ## Current Cycle
 
-- Cycle 41 (Strict Original Audit Fix) - CC(P3) Take2完了、Dex(P4)再レビュー待ち
-- Cycle 40 (UI Physical Lock / Post-P4 Strict Original Audit) - P4 NG（是正はCycle41へ移行）
+- Cycle 42 (Template Identity Blanks) - CC(P3)実装・検証完了、Dex(P4)レビュー待ち（無関係な既存テスト失敗1件を報告）
+- Cycle 41 (Strict Original Audit Fix) - Take2 P4 OK、軽いExcel確認待ち
+- Cycle 40 (UI Physical Lock / Post-P4 Strict Original Audit) - 原本不一致2件はCycle41で是正済み
 - Cycle 39 (Furusato Template Alignment) - P4 OK、軽いExcel確認待ち
 - Cycle 38 (Official Template Migration) - Stage1/Stage2 Take2 P4 OK、軽いExcel確認待ち
 - Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
@@ -76,8 +86,8 @@
 
 ## 次の担当
 
-- **Dex**: Cycle41 Take2のP4再レビュー。
-- **Kazumax**: Cycle38とCycle39の選択丸をExcelで軽く目視確認し、最終統合の可否を判断する。Cycle37の配布ZIP実機確認も未完了。
+- **Dex**: Cycle42のP4レビューと、既存の無関係なscale不一致(89 vs 92)の対応方針判断。
+- **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
 ## 今回読むべきファイル
