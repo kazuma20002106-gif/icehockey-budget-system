@@ -156,21 +156,28 @@ public class ActivityController {
     public String save(@ModelAttribute("activityForm") ActivityForm form) {
         Project project = form.getProject();
 
-        // Cycle 39: 新規活動は区分1(選手強化費)・区分3(ふるさと)のみ登録可能とする（区分2は様式2-4の
-        // 専用書式が未実装のため新規作成そのものを拒否する）。画面の選択肢もこの2区分に絞っているが、
-        // HTMLのrequiredは操作の補助にすぎずサーバーの安全策にはならない。budgetTypeIdを送らない
-        // 改ざんPOSTでnull（未設定）の新規活動が保存されないよう、「1または3のみ許可」の形で検査する。
-        // 既存活動（編集、project.idあり）は区分2/3のまま保存できる必要があるため対象外。
+        // Cycle 40: 新規活動は区分1(選手強化費)のみ登録可能とする（UI物理ロック。トップチーム・ふるさとは
+        // 今後の新規入力を行わない方針）。画面の選択肢も区分1だけに絞っているが、HTMLのrequiredは
+        // 操作の補助にすぎずサーバーの安全策にはならない。budgetTypeIdを送らない改ざんPOSTでnull
+        // （未設定）や区分2/3の新規活動が保存されないよう、「1のみ許可」の形で検査する。
         if (project.getId() == null) {
             Integer bt = project.getBudgetTypeId();
-            if (bt == null || (bt != 1 && bt != 3)) {
+            if (bt == null || bt != 1) {
                 return "redirect:/activity?error=budget_type_restricted";
             }
-            // Cycle 39 P2指示: サーバー側でも区分別の正式事業名のみを許可する（HTMLだけで制限しない）。
-            // 既存活動（編集）は対象外とし、旧名称を強制的に上書きさせない。
+            // 区分別の正式事業名のみを許可する（HTMLだけで制限しない）。
             java.util.Set<String> allowedNames = ExcelExportService.officialProjectNamesForType(bt);
             if (allowedNames == null || project.getName() == null || !allowedNames.contains(project.getName())) {
                 return "redirect:/activity?error=non_official_name";
+            }
+        } else {
+            // Cycle 40: 既存活動の補助金区分は編集画面から変更できない（表示は維持したまま保護する）。
+            // 画面側でID2/3はdisabled select+hiddenで元の値を送り、ID1は従来どおり選択可能な
+            // selectのまま残すが、ブラウザ操作・改ざんPOSTのいずれで区分が書き換えられても、
+            // DB上の既存区分とPOST値が一致しない限りProjectServiceを呼ばず安全停止する。
+            Project existing = projectMapper.findById(project.getId());
+            if (existing == null || !java.util.Objects.equals(existing.getBudgetTypeId(), project.getBudgetTypeId())) {
+                return "redirect:/activity?error=budget_type_change_restricted";
             }
         }
 
@@ -500,13 +507,13 @@ public class ActivityController {
 
     private void prepareFormModel(Model model, ActivityForm form, Integer editId) {
         model.addAttribute("activityForm", form);
-        // Cycle 39: 新規作成では区分1(選手強化費)・区分3(ふるさと)のみ選択肢に表示する
-        // （区分2=トップチームは様式2-4の専用書式が未実装のため新規作成を許可しない）。
-        // トップチーム活用・ふるさとの既存DBレコードは削除・変換しないため、編集画面では
-        // 従来どおり全区分を表示し、元の区分を保持する。
+        // Cycle 40: 新規作成では区分1(選手強化費)のみ選択肢に表示する（UI物理ロック）。
+        // トップチーム・ふるさとは今後の新規入力を行わない方針のため、新規フォームの候補から
+        // 完全に除外する。トップチーム活用・ふるさとの既存DBレコードは削除・変換しないため、
+        // 編集画面では従来どおり全区分を表示し、元の区分を保持する。
         List<BudgetType> allTypes = budgetTypeMapper.findAll();
         model.addAttribute("budgetTypes", editId == null
-                ? allTypes.stream().filter(bt -> bt.getId() == 1 || bt.getId() == 3).collect(Collectors.toList())
+                ? allTypes.stream().filter(bt -> bt.getId() == 1).collect(Collectors.toList())
                 : allTypes);
         model.addAttribute("members", memberMapper.findAll());
         model.addAttribute("editId", editId);

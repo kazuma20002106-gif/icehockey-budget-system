@@ -68,9 +68,9 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
     }
 
     @Test
-    void newForm_showsTrainingAndFurusatoBudgetTypes_notTopTeam() throws Exception {
-        // Cycle 39: 新規活動作成は区分1(選手強化費)に加え区分3(ふるさと選手活動支援)も許可する。
-        // 区分2(トップチーム活用事業)は様式2-4の専用書式が未対応のため、引き続き新規作成の候補から除外する。
+    void newForm_showsOnlyTrainingBudgetType_notTopTeamOrFurusato() throws Exception {
+        // Cycle 40 UI物理ロック: 新規活動作成は区分1(選手強化費)だけを候補に表示する。
+        // 区分2(トップチーム)・区分3(ふるさと)は今後の新規入力を行わない方針のため除外する。
         when(budgetTypeMapper.findAll()).thenReturn(List.of(
                 type(1, "選手強化費"), type(2, "トップチーム活用事業"), type(3, "ふるさと選手活動支援")));
         when(userSettingService.getDefaultTransportRate()).thenReturn(18);
@@ -78,7 +78,7 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
         mockMvc.perform(get("/activity/new"))
                 .andExpect(status().isOk())
                 .andExpect(result -> org.junit.jupiter.api.Assertions.assertEquals(
-                        List.of(1, 3), idsOf(result.getModelAndView().getModel(), "budgetTypes")));
+                        List.of(1), idsOf(result.getModelAndView().getModel(), "budgetTypes")));
     }
 
     @Test
@@ -135,7 +135,14 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
     }
 
     @Test
-    void save_existingActivity_budgetType2_stillAllowed_serviceCalled() throws Exception {
+    void save_existingActivity_budgetType2_sameRegion_stillAllowed_serviceCalled() throws Exception {
+        // Cycle 40: 既存活動は「元の区分と同じ」場合のみ保存できる。DB上の既存区分をProjectMapperで
+        // 照合するため、既存活動が区分2であることをモックしておく。
+        com.miyazaki.icehockey.budgetsystem.model.Project existing = new com.miyazaki.icehockey.budgetsystem.model.Project();
+        existing.setId(5);
+        existing.setBudgetTypeId(2);
+        when(projectMapper.findById(5)).thenReturn(existing);
+
         mockMvc.perform(post("/activity/save")
                         .param("project.id", "5")
                         .param("project.budgetTypeId", "2")
@@ -146,6 +153,44 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
                 .andExpect(status().is3xxRedirection());
 
         verify(projectService).saveProject(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void save_existingActivity_budgetTypeChanged_rejectedBeforeServiceCall() throws Exception {
+        // Cycle 40 NG-3受入確認: 既存ID2/3を別区分としてPOST（改ざん、または万一UIロックをすり抜けた
+        // ケース）すると、DB上の既存区分と一致しないため保存前に安全停止する。
+        com.miyazaki.icehockey.budgetsystem.model.Project existing = new com.miyazaki.icehockey.budgetsystem.model.Project();
+        existing.setId(6);
+        existing.setBudgetTypeId(3);
+        when(projectMapper.findById(6)).thenReturn(existing);
+
+        mockMvc.perform(post("/activity/save")
+                        .param("project.id", "6")
+                        .param("project.budgetTypeId", "1")
+                        .param("project.targetCategory", "成年男子")
+                        .param("project.name", "強化練習")
+                        .param("project.eventDate", "2026-05-01")
+                        .param("transportRate", "18"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/activity?error=budget_type_change_restricted"));
+
+        verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void save_existingActivity_notFound_rejectedBeforeServiceCall() throws Exception {
+        // projectMapper.findById未スタブ = null。存在しないIDでの改ざんPOSTも安全停止する。
+        mockMvc.perform(post("/activity/save")
+                        .param("project.id", "999")
+                        .param("project.budgetTypeId", "1")
+                        .param("project.targetCategory", "成年男子")
+                        .param("project.name", "強化練習")
+                        .param("project.eventDate", "2026-05-01")
+                        .param("transportRate", "18"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("/activity?error=budget_type_change_restricted"));
+
+        verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -179,32 +224,18 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
     }
 
     @Test
-    void save_newActivity_budgetType3_officialName_allowed_serviceCalled() throws Exception {
-        // Cycle 39: 区分3(ふるさと)の新規活動作成は許可する（区分別正式名の場合のみ）。
+    void save_newActivity_budgetType3_rejectedBeforeServiceCall() throws Exception {
+        // Cycle 40 UI物理ロック: Cycle39で許可していた区分3(ふるさと)の新規作成を、今後の新規入力を
+        // 行わない方針に合わせて拒否へ置換する（P2指示: Cycle39の新規許可テストを拒否テストへ置換）。
+        // 事業名が正式名(訪問)であっても、区分3自体が新規では常に拒否される。
         mockMvc.perform(post("/activity/save")
                         .param("project.budgetTypeId", "3")
                         .param("project.targetCategory", "成年男子")
                         .param("project.name", "訪問")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "18"))
-                .andExpect(status().is3xxRedirection());
-
-        verify(projectService).saveProject(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void save_newActivity_budgetType3_nonOfficialName_rejectedBeforeServiceCall() throws Exception {
-        // Cycle 39: 区分3(ふるさと)でも、正式名(強化練習/遠征試合/訪問)以外はサーバー側で拒否する
-        // （区分1の正式名である「強化練習」自体はふるさとでも許可されるため、区分1にも3にも
-        // 含まれない名称でクライアント側HTML制限を迂回したケースを検証する）。
-        mockMvc.perform(post("/activity/save")
-                        .param("project.budgetTypeId", "3")
-                        .param("project.targetCategory", "成年男子")
-                        .param("project.name", "合宿")
-                        .param("project.eventDate", "2026-05-01")
-                        .param("transportRate", "18"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=non_official_name"));
+                .andExpect(redirectedUrlPattern("/activity?error=budget_type_restricted"));
 
         verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }

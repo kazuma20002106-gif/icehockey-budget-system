@@ -51,15 +51,35 @@
         <div class="card card-section border-0 shadow-sm mb-3">
             <div class="card-header hdr-basic">基本情報</div>
             <div class="card-body p-2">
+                <!-- Cycle 40 UI物理ロック要件4: 既存トップチーム活動の編集時だけ警告を表示する。
+                     保存済み値は消さず、案内文で理由を伝える（区分1・区分3には表示しない）。 -->
+                <div th:if="${editId != null and activityForm.project.budgetTypeId != null and activityForm.project.budgetTypeId == 2}"
+                     class="alert alert-warning">
+                    トップチームは新書式に対応していないため、Excelへの自動出力・印刷はできません。過去データの確認用として表示しています。
+                </div>
                 <div class="row g-3">
-                    <div class="col-md-3">
+                    <div class="col-md-3"
+                         th:with="budgetLocked=${editId != null and activityForm.project.budgetTypeId != null and (activityForm.project.budgetTypeId == 2 or activityForm.project.budgetTypeId == 3)}">
                         <label class="form-label">補助金区分 <span class="text-danger">*</span></label>
-                        <select name="project.budgetTypeId" id="budgetTypeSelect" class="form-select" required
+                        <!-- Cycle 40 UI物理ロック: 既存活動の区分が②トップチーム・③ふるさとの場合、選択は
+                             見せたまま変更不能にする。disabledなselectはPOSTされないため、値を失わせない
+                             よう同じ値を送るhidden inputを併置する（サーバー側でもDBの既存区分との一致を
+                             再検査するため、ここが唯一の防御ではない）。 -->
+                        <select th:if="${!budgetLocked}" name="project.budgetTypeId" id="budgetTypeSelect" class="form-select" required
                                 onchange="syncProjectNameOptions()">
                             <option value="">-- 選択 --</option>
                             <option th:each="bt : ${budgetTypes}" th:value="${bt.id}" th:text="${bt.name}"
                                     th:selected="${bt.id == activityForm.project.budgetTypeId}"></option>
                         </select>
+                        <select th:if="${budgetLocked}" id="budgetTypeSelect" class="form-select" disabled>
+                            <option th:each="bt : ${budgetTypes}" th:value="${bt.id}" th:text="${bt.name}"
+                                    th:selected="${bt.id == activityForm.project.budgetTypeId}"></option>
+                        </select>
+                        <input type="hidden" th:if="${budgetLocked}" name="project.budgetTypeId"
+                               th:value="${activityForm.project.budgetTypeId}">
+                        <div th:if="${budgetLocked}" class="form-text text-muted">
+                            過去データ保護のため、この活動の区分は変更できません。
+                        </div>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">種別 <span class="text-danger">*</span></label>
@@ -301,12 +321,22 @@
                         data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
                         title="会場借上、消耗品、役務など、参加者個人ではない活動経費を入力します。迷った時は領収書の内容と提出先のルールを確認してください。">&#9432;</button>
             </div>
-            <div class="card-body p-2">
+            <div class="card-body p-2"
+                 th:with="furusatoLocked=${editId != null and activityForm.project.budgetTypeId != null and activityForm.project.budgetTypeId == 3},
+                          furusatoHasLockedCost=${(activityForm.summary.rentalCost != null and activityForm.summary.rentalCost != 0)
+                                                  or (activityForm.summary.compensationCost != null and activityForm.summary.compensationCost != 0)}">
+                <!-- Cycle 40 UI物理ロック要件3: ふるさとの既存活動編集時だけ、借用料・報償費をreadonlyにする。
+                     disabledにすると既存値がPOSTされず意図せず0/nullへ変わるため使わない。 -->
+                <div th:if="${furusatoLocked}" class="alert alert-warning">
+                    ふるさとは今後の新規入力では使用しません。借用料・報償費は年度末出力に対応しないため入力を固定しています。
+                    <span th:if="${furusatoHasLockedCost}">値が入っている場合は下のボタンで0円にできます。</span>
+                </div>
                 <div class="row g-3">
                     <div class="col-md-3">
                         <label class="form-label">使用料賃借料（円）</label>
-                        <input type="number" class="form-control text-end cost-input" name="summary.rentalCost" min="0"
+                        <input type="number" id="rentalCostInput" class="form-control text-end cost-input" name="summary.rentalCost" min="0"
                                th:value="${activityForm.summary.rentalCost != null ? activityForm.summary.rentalCost : 0}"
+                               th:readonly="${furusatoLocked}"
                                onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
                     </div>
                     <div class="col-md-3">
@@ -327,9 +357,15 @@
                                     data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
                                     title="講師・謝金など。使わない場合は 0 円のまま保存します。">&#9432;</button>
                         </label>
-                        <input type="number" class="form-control text-end cost-input" name="summary.compensationCost" min="0"
+                        <input type="number" id="compensationCostInput" class="form-control text-end cost-input" name="summary.compensationCost" min="0"
                                th:value="${activityForm.summary.compensationCost != null ? activityForm.summary.compensationCost : 0}"
+                               th:readonly="${furusatoLocked}"
                                onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)">
+                    </div>
+                    <div class="col-12" th:if="${furusatoLocked and furusatoHasLockedCost}">
+                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearFurusatoLockedCosts()">
+                            借用料・報償費を0円にする
+                        </button>
                     </div>
                 </div>
             </div>
@@ -457,7 +493,7 @@
 
         // ===== 金額スピナー（入力欄の上方に表示） =====
         let currentSpinnerTarget = null;
-        function openDigitSpinner(el){ closeDistanceSpinner(); currentSpinnerTarget = el; const s=document.getElementById('digitSpinner'); s.style.display='block'; const r=el.getBoundingClientRect(); const sh=s.offsetHeight; s.style.top=(window.scrollY+r.top-sh-4)+'px'; let leftX=window.scrollX+r.left-50; if(leftX<0) leftX=10; s.style.left=leftX+'px'; }
+        function openDigitSpinner(el){ if(el.readOnly||el.disabled) return; closeDistanceSpinner(); currentSpinnerTarget = el; const s=document.getElementById('digitSpinner'); s.style.display='block'; const r=el.getBoundingClientRect(); const sh=s.offsetHeight; s.style.top=(window.scrollY+r.top-sh-4)+'px'; let leftX=window.scrollX+r.left-50; if(leftX<0) leftX=10; s.style.left=leftX+'px'; }
         function closeDigitSpinner(){ const s=document.getElementById('digitSpinner'); if(s) s.style.display='none'; }
         function openDistanceSpinner(el){ if(el.disabled) return; closeDigitSpinner(); currentSpinnerTarget = el; const s=document.getElementById('distanceSpinner'); s.style.display='block'; const r=el.getBoundingClientRect(); const sh=s.offsetHeight; s.style.top=(window.scrollY+r.top-sh-4)+'px'; let leftX=window.scrollX+r.left-30; if(leftX<0) leftX=10; s.style.left=leftX+'px'; }
         function closeDistanceSpinner(){ const s=document.getElementById('distanceSpinner'); if(s) s.style.display='none'; }
@@ -766,6 +802,18 @@
             if(current && !names.includes(current)){
                 nameSelect.value='';
             }
+        }
+
+        // ===== Cycle 40: ふるさとのロック済み費目（借用料・報償費）を明示的に0円化する =====
+        // readonly化により通常の手動編集はできないため、確認付きの専用ボタンからだけ2欄を0にする。
+        // 自動で0へ変更してはならない（P2指示）ため、ページ読込時には一切実行しない。
+        function clearFurusatoLockedCosts(){
+            if(!confirm('借用料・報償費を0円にします。よろしいですか？')) return;
+            const rental=document.getElementById('rentalCostInput');
+            const compensation=document.getElementById('compensationCostInput');
+            if(rental) rental.value='0';
+            if(compensation) compensation.value='0';
+            calculateTotals();
         }
 
         // ===== フォームバリデーション =====
