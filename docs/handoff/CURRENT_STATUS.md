@@ -8,12 +8,13 @@
 
 > **Kazumax相談用の全体像**: `docs/handoff/KAZUMAX_PROJECT_ROADMAP.md` に、いま・次・その次の進め方とAir/Dex/CCの役割をまとめた。技術的な正本は各Cycleのhandoffを優先する。
 
-## Cycle 39: ふるさと新原本対応（P2承認・CC第0段階開始可）
+## Cycle 39: ふるさと新原本対応（CC実装・検証完了・Dex(P4)レビュー待ち）
 
-- **状態**: Air(P1) BlueprintをDex(P2)が監査し、Kazumax確認を反映して実装を承認した。男性／女性人数は活動種別で参加者全員を判定（成年男子／少年男子＝男性、成年女子／少年女子＝女性）し、ふるさと用「その他」は常に0円とする。DBへ性別カラムは追加しない。外部原本は保存・Excel終了済み。CCは、コード変更前に第0段階の実ファイル実測を完了し、座標・丸・印刷範囲をP3報告へ記録してから実装する。
+- **状態**: 第0段階の原本実測（座標・丸・印刷範囲）を完了し、`populate24SideFurusato`等を新規実装。区分別正式事業名テーブル・`renderForm24Group`による出力経路ルーティングで、単体/まとめ/年度末/legacyの全出力経路が区分1(選手強化費)/区分3(ふるさと)を正しいテンプレートへ振り分け、区分2(トップチーム)は安全停止する。CCクルー3角度セルフレビュー実施（観点A採用/観点B初回不採用→是正済み/観点C採用）。mvn test 151件全成功（Docker pilot）。`app.version=v1.04`。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_39_furusato_template_alignment.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_39_furusato_template_alignment.md`
-- **次担当**: CC(P3)。第0段階の原本実測から実装・検証を開始し、P3報告をDex(P4)へ提出する。
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_39_furusato_template_alignment.md`
+- **次担当**: Dex(P4)。実装内容のレビュー（丸の目視確認は本環境で実施不可のためKazumaxへ申し送り、実データE2Eも未実施）。
 
 ## Cycle 38: 新原本移行・ガソリン単価18円（Stage2 Take2完了・Dex(P4)レビュー待ち）
 
@@ -36,15 +37,14 @@
 
 ## Current Cycle
 
-- Cycle 39 (Furusato Template Alignment) - Dex(P2)承認、CC(P3)第0段階これから着手
+- Cycle 39 (Furusato Template Alignment) - CC(P3)実装・検証完了、Dex(P4)レビュー待ち
 - Cycle 38 (Official Template Migration) - Stage1 P4 OK、Stage2 Take2（選択丸復元）完了、Dex(P4)レビュー待ち
 - Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
 - マニュアル最適化タスク - Dex 作業待ち
 
 ## 次の担当
 
-- **CC**: Cycle 39の第0段階（外部原本実測）から実装・検証を開始し、P3報告を提出する。
-- **Dex**: Cycle 38 Stage2 Take2（選択丸復元）のP4レビュー。
+- **Dex**: Cycle 39（ふるさと様式2-4対応）のP4レビュー。Cycle 38 Stage2 Take2（選択丸復元）のP4レビュー。
 - **Kazumax**: Cycle 37の配布ZIP実機確認。Cycle 38 Take2の選択丸重なりの軽い目視確認（P3報告5章）。
 
 ## 今回読むべきファイル
