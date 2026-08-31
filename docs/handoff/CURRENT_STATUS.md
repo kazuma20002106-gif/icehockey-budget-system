@@ -34,28 +34,39 @@
 - **ZIP報告**: `docs/handoff/P3_CC_to_Dex/delivery_zip_v1_00_recreation.md`
 - **次担当**: Kazumax。Docker初回起動試験・Explorer展開・チェックリストDOCXの実機確認。
 
-## Cycle 40: UI物理ロックの導入（CC Take2完了・Dex(P4)再レビュー待ち）
+## Cycle 40後 厳重監査: 原本差分でNG1件・要確認1件を検出（修正なし・Dex(P4)判定待ち）
 
-- **状態**: P4差し戻しNG2件（既存ふるさとの同一区分保存が未テスト／UIロックの実レンダリング未検証）を、実装は変更せずテスト追加のみで是正。既存ID3(ふるさと)がhidden input経由で同一区分保存できることを追加検証。`GET /activity/{id}/edit`の実レンダリングHTMLから対象タグを正規表現で抜き出し、ID1(選手強化費・ロックなし)/ID2(トップチーム・警告+ロック)/ID3(ふるさと・readonly+0円化ボタン+ロック)の3パターンで`readonly`と`disabled`の取り違えを検出できる形で検証する4テストを追加。mvn test全件成功。`app.version=v1.06`（変更なし、テスト・報告のみのTake2）。
+- **状態**: 修正なしの読み取り専用監査（CCクルー3件並行）を実施。監査A(選択丸・実出力)は選択丸12個の座標・線・塗り完全一致、16組合せ出力テスト全PASS(Docker隔離コンテナ、実行後削除済み)を確認。監査C(実装漏れ)は致命的な漏れなし(OK)。**監査Bで、選手強化費2-4テンプレートのD11/U11セルに、原本にない「□」記号が混入し原本の改行が失われていることをCC本人が独立検証で確定（NG）**。全12シート走査でこの2セルに孤立、`git show`でCycle 38 Stage2移行時(commit `adef784`)には既に存在しコード自身の作業由来ではないことを確認。あわせて、選手強化費2-4のdrawing1.xmlにcol=38・row6/8の未整理ストレイ楕円4個が`pruneStrayEllipses24`の対象範囲(row10-17)外に残存していることも検出（要確認、印刷範囲外のため現状印字なし、Cycle 39 Take2でふるさと2-4に対処した同種問題が選手強化費側に未対応のまま残存）。目視確認は本環境にLibreOffice/スクリーンショット手段がなく未実施。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_40_ui_physical_lock.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_40_ui_physical_lock.md`
 - **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_40_ui_physical_lock.md`
 - **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_40_ui_physical_lock.md`
 - **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_40_ui_physical_lock_take2.md`
-- **次担当**: Dex(P4)。Take2の再レビュー。
+- **P4レビュー(Take2)**: `docs/handoff/P4_Dex_Review/cycle_40_ui_physical_lock_take2.md`
+- **CC厳重監査指示**: `docs/handoff/P2_Dex_to_CC/cycle_40_post_p4_strict_original_audit.md`
+- **P3厳重監査報告**: `docs/handoff/P3_CC_to_Dex/cycle_40_post_p4_strict_original_audit.md`
+- **次担当**: Dex(P4)。厳重監査報告のレビューと、D11/U11の□混入・col38ストレイ楕円4個への対応方針判断。
+
+## v1.1 更新方式（Dex(P2)結論・Kazumax判断待ち）
+
+- **状態**: Airの更新相談を技術監査し、通常ZIPを旧フォルダーへ手作業で上書きする案は不採用とした。新ZIPを別フォルダーへ展開し、更新専用バッチが旧版をバックアップ→通常停止→`.env`とバックアップを安全に引継ぎ→新版を起動する「横並び更新」を推奨する。固定Docker volume（`budget-pilot-db-data`）のため、新フォルダーを先に通常起動するとダミー`.env`と既存DB認証が不一致になる点、および旧新同時起動の競合を必ず防ぐ。
+- **Dex回答**: `docs/handoff/P2_Dex_Instructions/v1_1_update_strategy_response.md`
+- **次の判断**: Kazumaxが方式を了承後、Air(P1)が更新ZIP／更新バッチのBlueprintを作成し、危険領域の完全プロセスへ進む。
 
 ## Current Cycle
 
-- Cycle 40 (UI Physical Lock) - CC(P3) Take2完了、Dex(P4)再レビュー待ち
+- Cycle 40 (Post-P4 Strict Original Audit) - CC監査完了(NG1件/要確認1件)、Dex(P4)判定待ち
 - Cycle 39 (Furusato Template Alignment) - P4 OK、軽いExcel確認待ち
 - Cycle 38 (Official Template Migration) - Stage1/Stage2 Take2 P4 OK、軽いExcel確認待ち
 - Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
 - Manual_Opt - 完了（共通テンプレート同期済み）
+- v1.1 Update Strategy - Dex(P2)回答済み、Kazumax方針了承待ち
 
 ## 次の担当
 
-- **Dex**: Cycle40 Take2のP4再レビュー。
+- **Dex**: Cycle40後厳重監査のP4レビューと、D11/U11の□混入・col38ストレイ楕円4個への対応方針判断。
 - **Kazumax**: Cycle38とCycle39の選択丸をExcelで軽く目視確認し、最終統合の可否を判断する。Cycle37の配布ZIP実機確認も未完了。
+- **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
 ## 今回読むべきファイル
 
