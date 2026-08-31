@@ -57,10 +57,20 @@ class ExcelExportServiceCycle41Test {
                     "実際に生成された出力のD11は原本どおりの2箇所改行文字列で、□を含まないはず");
             assertFalse(d11.getStringCellValue().contains("□"), "生成出力のD11に□が残っていないはず");
 
+            // Take2 P4差し戻しNG-1: U11(右面)もD11と同じ静的見出しであり、populate24Side/clearSide24の
+            // どちらからも書き換え対象になっていない。左面のみ活動を書き込む単独出力でも、右面のU11が
+            // パイプライン全体を通して原本どおりの文字列を保つことを実生成帳票で確認する。
+            Cell u11 = sheet.getRow(10).getCell(20);
+            assertEquals(FORM24_PARTICIPANT_HEADER_TEXT, u11.getStringCellValue(),
+                    "実際に生成された出力のU11も原本どおりの2箇所改行文字列で、□を含まないはず");
+            assertFalse(u11.getStringCellValue().contains("□"), "生成出力のU11に□が残っていないはず");
+
+            // Take2 P4差し戻しNG-2: P2指定のcol37-39・row6-17全体を実生成帳票で検査する
+            // （row6-9は今回除去した余剰4個、row10-17は既存pruneStrayEllipses24が削除する想定8個）。
             List<int[]> ellipses = collectEllipseFromColRow(sheet);
             for (int[] cr : ellipses) {
-                assertFalse(cr[0] >= 37 && cr[0] <= 39 && cr[1] >= 6 && cr[1] <= 9,
-                        "生成出力にcol37-39・row6-9の余剰楕円が残っていないはず: col=" + cr[0] + " row=" + cr[1]);
+                assertFalse(cr[0] >= 37 && cr[0] <= 39 && cr[1] >= 6 && cr[1] <= 17,
+                        "生成出力にcol37-39・row6-17の余剰楕円が残っていないはず: col=" + cr[0] + " row=" + cr[1]);
             }
         }
     }

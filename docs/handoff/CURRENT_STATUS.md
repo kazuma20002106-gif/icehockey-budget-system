@@ -54,17 +54,19 @@
 - **Dex回答**: `docs/handoff/P2_Dex_Instructions/v1_1_update_strategy_response.md`
 - **次の判断**: Kazumaxが方式を了承後、Air(P1)が更新ZIP／更新バッチのBlueprintを作成し、危険領域の完全プロセスへ進む。
 
-## Cycle 41: 選手強化費様式2-4 原本一致是正（CC実装・検証完了・Dex(P4)レビュー待ち）
+## Cycle 41: 選手強化費様式2-4 原本一致是正（CC Take2完了・Dex(P4)再レビュー待ち）
 
-- **状態**: Cycle 40後の厳重監査（P4 NG）で発見された2件を是正。(1) `sharedStrings.xml`インデックス270（D11/U11が参照する共有文字列、他セルからの参照なしを確認済み）を、公式原本(②【報告様式】R7-宮崎国スポ強化戦略プロジェクト補助金 (1).xlsx)実測値と完全一致する`\n\n`区切り文字列へ文字列レベルで置換し、原本にない`□`を除去。(2) `drawing1.xml`からcol=38,row=6/8の楕円4個(id=2,7,8,13)だけをXML要素単位で除去。編集した2エントリ以外の47エントリはSHA-256で修正前後バイト一致を確認済み。選択丸12個・row10-17の既存prune対象8個は無変更。既存16組合せテストのstray検査範囲をrow6-17へ拡張、新規に「テンプレート直接検査2件」「Docker pilot DBで@Transactional実保存→実出力生成→自動ロールバックするE2E検証1件」を追加し、全PASS。mvn test全件成功。`app.version=v1.07`。
+- **状態**: P4差し戻しNG2件（実生成帳票E2EでU11未検証／余剰楕円検査がrow6-9限定でP2必須のrow6-17全体を見ていない）を、`ExcelExportServiceCycle41Test.java`のみの修正で是正。テンプレート・`ExcelExportService`本体・DB・保存・金額計算・他のテストは無変更。実際に生成した出力ブックでU11もD11と同じ原本一致文字列（`\n\n`区切り・`□`不在）であることを確認し、余剰楕円検査をcol37-39・row6-17全体へ拡張（row6-9=今回除去した4個、row10-17=既存pruneStrayEllipses24が削除する想定8個）して0個であることを確認。テスト後にDBを直接確認しロールバックを確認済み。mvn test全件成功。`app.version=v1.08`（テストコード変更に伴い更新）。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_41_strict_original_audit_fix.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_41_strict_original_audit_fix.md`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_41_strict_original_audit_fix.md`
-- **次担当**: Dex(P4)。実装内容のレビュー。OK後はP2記載のとおり、Kazumaxへ選手強化費様式2-4の目視確認（2項目だけ）を依頼する想定。
+- **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_41_strict_original_audit_fix.md`
+- **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_41_strict_original_audit_fix.md`
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_41_strict_original_audit_fix_take2.md`
+- **次担当**: Dex(P4)。Take2の再レビュー。
 
 ## Current Cycle
 
-- Cycle 41 (Strict Original Audit Fix) - CC(P3)実装・検証完了、Dex(P4)レビュー待ち
+- Cycle 41 (Strict Original Audit Fix) - CC(P3) Take2完了、Dex(P4)再レビュー待ち
 - Cycle 40 (UI Physical Lock / Post-P4 Strict Original Audit) - P4 NG（是正はCycle41へ移行）
 - Cycle 39 (Furusato Template Alignment) - P4 OK、軽いExcel確認待ち
 - Cycle 38 (Official Template Migration) - Stage1/Stage2 Take2 P4 OK、軽いExcel確認待ち
@@ -74,7 +76,7 @@
 
 ## 次の担当
 
-- **Dex**: Cycle41のP4レビュー。
+- **Dex**: Cycle41 Take2のP4再レビュー。
 - **Kazumax**: Cycle38とCycle39の選択丸をExcelで軽く目視確認し、最終統合の可否を判断する。Cycle37の配布ZIP実機確認も未完了。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
