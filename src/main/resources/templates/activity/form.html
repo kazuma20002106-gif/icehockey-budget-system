@@ -54,7 +54,8 @@
                 <div class="row g-3">
                     <div class="col-md-3">
                         <label class="form-label">補助金区分 <span class="text-danger">*</span></label>
-                        <select name="project.budgetTypeId" class="form-select" required>
+                        <select name="project.budgetTypeId" id="budgetTypeSelect" class="form-select" required
+                                onchange="syncProjectNameOptions()">
                             <option value="">-- 選択 --</option>
                             <option th:each="bt : ${budgetTypes}" th:value="${bt.id}" th:text="${bt.name}"
                                     th:selected="${bt.id == activityForm.project.budgetTypeId}"></option>
@@ -70,15 +71,22 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">事業名 <span class="text-danger">*</span></label>
-                        <select name="project.name" class="form-select" required>
+                        <!-- Cycle 39: 区分3(ふるさと)のときだけ「訪問」を候補に追加する。候補集合は
+                             syncProjectNameOptions()のJS側とサーバー側(officialProjectNamesForType)の
+                             両方で同じ2区分だけを扱うよう固定しており、ここに書く候補は表示の補助にすぎない
+                             （保存時はサーバー側で必ず区分別に再検査する）。 -->
+                        <select name="project.name" id="projectNameSelect" class="form-select" required>
                             <option value="">-- 選択 --</option>
-                            <option th:each="n : ${ {'強化練習','遠征試合'} }" th:value="${n}" th:text="${n}"
+                            <option th:each="n : ${activityForm.project.budgetTypeId != null and activityForm.project.budgetTypeId == 3}
+                                             ? ${ {'強化練習','遠征試合','訪問'} } : ${ {'強化練習','遠征試合'} }"
+                                    th:value="${n}" th:text="${n}"
                                     th:selected="${n == activityForm.project.name}"></option>
-                            <!-- Cycle 21 Take3 P1-3: 既存活動の事業名が固定候補(強化練習/遠征試合)以外の
-                                 場合、未選択のまま表示されて保存時に空文字で上書きされる事故を防ぐため、
-                                 実際の値をそのまま選択済みの追加候補として表示する -->
+                            <!-- Cycle 21 Take3 P1-3: 既存活動の事業名が固定候補以外の場合、未選択のまま
+                                 表示されて保存時に空文字で上書きされる事故を防ぐため、実際の値をそのまま
+                                 選択済みの追加候補として表示する（区分2の既存活動等が対象） -->
                             <option th:if="${activityForm.project.name != null and !#strings.isEmpty(activityForm.project.name)
-                                             and activityForm.project.name != '強化練習' and activityForm.project.name != '遠征試合'}"
+                                             and activityForm.project.name != '強化練習' and activityForm.project.name != '遠征試合'
+                                             and activityForm.project.name != '訪問'}"
                                     th:value="${activityForm.project.name}" th:text="${activityForm.project.name}"
                                     selected></option>
                         </select>
@@ -732,6 +740,32 @@
                     calculateTotals();
                 }
             }catch(e){ console.error('Distance fetch error',e); }
+        }
+
+        // ===== Cycle 39: 補助金区分に応じて事業名の候補を切り替える =====
+        // 区分3(ふるさと)のときだけ「訪問」を候補に加える。候補集合はサーバー側
+        // (ExcelExportService.officialProjectNamesForType)と同じ2区分だけを扱う。
+        function syncProjectNameOptions(){
+            const btSelect=document.getElementById('budgetTypeSelect');
+            const nameSelect=document.getElementById('projectNameSelect');
+            if(!btSelect||!nameSelect) return;
+            const isFurusato=btSelect.value==='3';
+            const current=nameSelect.value;
+            const names=isFurusato?['強化練習','遠征試合','訪問']:['強化練習','遠征試合'];
+            nameSelect.innerHTML='';
+            const blank=document.createElement('option');
+            blank.value=''; blank.textContent='-- 選択 --';
+            nameSelect.appendChild(blank);
+            names.forEach(n=>{
+                const opt=document.createElement('option');
+                opt.value=n; opt.textContent=n;
+                if(n===current) opt.selected=true;
+                nameSelect.appendChild(opt);
+            });
+            // 区分切替で候補から外れた選択値(例: 区分3→1で「訪問」)は空欄へ戻す
+            if(current && !names.includes(current)){
+                nameSelect.value='';
+            }
         }
 
         // ===== フォームバリデーション =====

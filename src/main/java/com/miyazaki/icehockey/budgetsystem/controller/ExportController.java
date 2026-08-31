@@ -248,6 +248,9 @@ public class ExportController {
             } catch (ExcelExportService.NonOfficialProjectNameException e) {
                 response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "non_official_name"));
                 return;
+            } catch (ExcelExportService.UnsupportedBudgetTypeFormException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "unsupported_budget_type_form"));
+                return;
             }
             // Cycle 38 Stage2: 通常出力の様式2-4にも旅行雑費・駐車料の適合性検査を適用する
             // （新原本はこの2費目の書込み欄を持たないため）。
@@ -255,6 +258,14 @@ public class ExportController {
                 excelExportService.preflightAnnualFormCompatibility(projectIds);
             } catch (ExcelExportService.AnnualFormCompatibilityException e) {
                 response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "annual_form_incompatible"));
+                return;
+            }
+            // Cycle 39 CCクルー観点B指摘: exportType=2-4単体は様式2-6を含まないためneed26=falseとなり、
+            // 従来preflightCapacity(checkForm26)経由でしか行われなかった個人雑費検査が素通りしていた。
+            try {
+                excelExportService.preflightMiscCostSupported(projectIds);
+            } catch (ExcelExportService.ExcelCapacityExceededException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, e.getCode()));
                 return;
             }
         }
@@ -401,6 +412,10 @@ public class ExportController {
             return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     "non_official_name");
+        } catch (ExcelExportService.UnsupportedBudgetTypeFormException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "unsupported_budget_type_form");
         }
 
         try {
@@ -486,6 +501,11 @@ public class ExportController {
             response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     "non_official_name"));
+            return;
+        } catch (ExcelExportService.UnsupportedBudgetTypeFormException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "unsupported_budget_type_form"));
             return;
         }
 

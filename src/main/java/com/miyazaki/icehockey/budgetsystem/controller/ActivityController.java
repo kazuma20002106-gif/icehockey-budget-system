@@ -108,7 +108,7 @@ public class ActivityController {
         ActivityForm form = new ActivityForm();
         Project p = new Project();
         p.setLocationAccommodation("宿泊なし");
-        // Cycle 38: 新規活動は選手強化費のみのため、唯一の選択肢をあらかじめ選択しておく
+        // Cycle 39: 新規活動の既定は選手強化費(id=1)。ふるさと(id=3)は画面で明示選択する。
         p.setBudgetTypeId(1);
         form.setProject(p);
         prepareFormModel(model, form, null);
@@ -156,13 +156,22 @@ public class ActivityController {
     public String save(@ModelAttribute("activityForm") ActivityForm form) {
         Project project = form.getProject();
 
-        // Cycle 38 Take2 NG-1: 新規活動は選手強化費(id=1)のみ登録可能とする。画面の選択肢は選手強化費
-        // だけに絞っているが、HTMLのrequiredは操作の補助にすぎずサーバーの安全策にはならない。
-        // budgetTypeIdを送らない改ざんPOSTでnull（未設定）の新規活動が保存されないよう、
-        // 「1のみ許可（null/2/3/その他はすべて拒否）」の形で検査する。
+        // Cycle 39: 新規活動は区分1(選手強化費)・区分3(ふるさと)のみ登録可能とする（区分2は様式2-4の
+        // 専用書式が未実装のため新規作成そのものを拒否する）。画面の選択肢もこの2区分に絞っているが、
+        // HTMLのrequiredは操作の補助にすぎずサーバーの安全策にはならない。budgetTypeIdを送らない
+        // 改ざんPOSTでnull（未設定）の新規活動が保存されないよう、「1または3のみ許可」の形で検査する。
         // 既存活動（編集、project.idあり）は区分2/3のまま保存できる必要があるため対象外。
-        if (project.getId() == null && !Integer.valueOf(1).equals(project.getBudgetTypeId())) {
-            return "redirect:/activity?error=budget_type_restricted";
+        if (project.getId() == null) {
+            Integer bt = project.getBudgetTypeId();
+            if (bt == null || (bt != 1 && bt != 3)) {
+                return "redirect:/activity?error=budget_type_restricted";
+            }
+            // Cycle 39 P2指示: サーバー側でも区分別の正式事業名のみを許可する（HTMLだけで制限しない）。
+            // 既存活動（編集）は対象外とし、旧名称を強制的に上書きさせない。
+            java.util.Set<String> allowedNames = ExcelExportService.officialProjectNamesForType(bt);
+            if (allowedNames == null || project.getName() == null || !allowedNames.contains(project.getName())) {
+                return "redirect:/activity?error=non_official_name";
+            }
         }
 
         // projects本体のinsert/updateと、複数Expenseガード・参加者/Expense再作成のすべてを
@@ -315,6 +324,9 @@ public class ActivityController {
             } catch (ExcelExportService.NonOfficialProjectNameException e) {
                 response.sendRedirect("/activity?error=non_official_name");
                 return;
+            } catch (ExcelExportService.UnsupportedBudgetTypeFormException e) {
+                response.sendRedirect("/activity?error=unsupported_budget_type_form");
+                return;
             }
             // Cycle 38 Stage2: 通常出力の様式2-4にも旅行雑費・駐車料の適合性検査を適用する
             // （新原本はこの2費目の書込み欄を持たないため）。
@@ -322,6 +334,14 @@ public class ActivityController {
                 excelExportService.preflightAnnualFormCompatibility(ids);
             } catch (ExcelExportService.AnnualFormCompatibilityException e) {
                 response.sendRedirect("/activity?error=annual_form_incompatible");
+                return;
+            }
+            // Cycle 39 CCクルー観点B指摘: form=2-4単体は様式2-6を含まないためneed26=falseとなり、
+            // 従来preflightCapacity(checkForm26)経由でしか行われなかった個人雑費検査が素通りしていた。
+            try {
+                excelExportService.preflightMiscCostSupported(ids);
+            } catch (ExcelExportService.ExcelCapacityExceededException e) {
+                response.sendRedirect("/activity?error=" + e.getCode());
                 return;
             }
         }
@@ -372,6 +392,9 @@ public class ActivityController {
             excelExportService.preflightOfficialProjectNames(ids);
         } catch (ExcelExportService.NonOfficialProjectNameException e) {
             response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "non_official_name"));
+            return;
+        } catch (ExcelExportService.UnsupportedBudgetTypeFormException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "unsupported_budget_type_form"));
             return;
         }
 
@@ -430,6 +453,9 @@ public class ActivityController {
         } catch (ExcelExportService.NonOfficialProjectNameException e) {
             response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "non_official_name"));
             return;
+        } catch (ExcelExportService.UnsupportedBudgetTypeFormException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "unsupported_budget_type_form"));
+            return;
         }
 
         try {
@@ -474,11 +500,13 @@ public class ActivityController {
 
     private void prepareFormModel(Model model, ActivityForm form, Integer editId) {
         model.addAttribute("activityForm", form);
-        // Cycle 38: 新規作成では選手強化費(id=1)のみ選択肢に表示する。トップチーム活用・ふるさとの
-        // 既存DBレコードは削除・変換しないため、編集画面では従来どおり全区分を表示し、元の区分を保持する。
+        // Cycle 39: 新規作成では区分1(選手強化費)・区分3(ふるさと)のみ選択肢に表示する
+        // （区分2=トップチームは様式2-4の専用書式が未実装のため新規作成を許可しない）。
+        // トップチーム活用・ふるさとの既存DBレコードは削除・変換しないため、編集画面では
+        // 従来どおり全区分を表示し、元の区分を保持する。
         List<BudgetType> allTypes = budgetTypeMapper.findAll();
         model.addAttribute("budgetTypes", editId == null
-                ? allTypes.stream().filter(bt -> bt.getId() == 1).collect(Collectors.toList())
+                ? allTypes.stream().filter(bt -> bt.getId() == 1 || bt.getId() == 3).collect(Collectors.toList())
                 : allTypes);
         model.addAttribute("members", memberMapper.findAll());
         model.addAttribute("editId", editId);

@@ -68,7 +68,9 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
     }
 
     @Test
-    void newForm_showsOnlyTrainingBudgetType() throws Exception {
+    void newForm_showsTrainingAndFurusatoBudgetTypes_notTopTeam() throws Exception {
+        // Cycle 39: 新規活動作成は区分1(選手強化費)に加え区分3(ふるさと選手活動支援)も許可する。
+        // 区分2(トップチーム活用事業)は様式2-4の専用書式が未対応のため、引き続き新規作成の候補から除外する。
         when(budgetTypeMapper.findAll()).thenReturn(List.of(
                 type(1, "選手強化費"), type(2, "トップチーム活用事業"), type(3, "ふるさと選手活動支援")));
         when(userSettingService.getDefaultTransportRate()).thenReturn(18);
@@ -76,7 +78,7 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
         mockMvc.perform(get("/activity/new"))
                 .andExpect(status().isOk())
                 .andExpect(result -> org.junit.jupiter.api.Assertions.assertEquals(
-                        List.of(1), idsOf(result.getModelAndView().getModel(), "budgetTypes")));
+                        List.of(1, 3), idsOf(result.getModelAndView().getModel(), "budgetTypes")));
     }
 
     @Test
@@ -177,15 +179,32 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
     }
 
     @Test
-    void save_newActivity_budgetType3_rejectedBeforeServiceCall() throws Exception {
+    void save_newActivity_budgetType3_officialName_allowed_serviceCalled() throws Exception {
+        // Cycle 39: 区分3(ふるさと)の新規活動作成は許可する（区分別正式名の場合のみ）。
         mockMvc.perform(post("/activity/save")
                         .param("project.budgetTypeId", "3")
                         .param("project.targetCategory", "成年男子")
-                        .param("project.name", "強化練習")
+                        .param("project.name", "訪問")
+                        .param("project.eventDate", "2026-05-01")
+                        .param("transportRate", "18"))
+                .andExpect(status().is3xxRedirection());
+
+        verify(projectService).saveProject(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void save_newActivity_budgetType3_nonOfficialName_rejectedBeforeServiceCall() throws Exception {
+        // Cycle 39: 区分3(ふるさと)でも、正式名(強化練習/遠征試合/訪問)以外はサーバー側で拒否する
+        // （区分1の正式名である「強化練習」自体はふるさとでも許可されるため、区分1にも3にも
+        // 含まれない名称でクライアント側HTML制限を迂回したケースを検証する）。
+        mockMvc.perform(post("/activity/save")
+                        .param("project.budgetTypeId", "3")
+                        .param("project.targetCategory", "成年男子")
+                        .param("project.name", "合宿")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "18"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=budget_type_restricted"));
+                .andExpect(redirectedUrlPattern("/activity?error=non_official_name"));
 
         verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }

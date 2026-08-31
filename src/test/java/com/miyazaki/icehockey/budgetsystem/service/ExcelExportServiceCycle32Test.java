@@ -159,6 +159,7 @@ class ExcelExportServiceCycle32Test {
     void preflightOfficialProjectNames_trainingName_passes() {
         Project p = new Project();
         p.setId(1);
+        p.setBudgetTypeId(1); // Cycle 39: 区分ごとの正式名テーブルへ変更されたため、区分1を明示する
         p.setName("強化練習");
         when(projectMapper.findById(1)).thenReturn(p);
         assertDoesNotThrow(() -> service.preflightOfficialProjectNames(List.of(1)));
@@ -168,6 +169,7 @@ class ExcelExportServiceCycle32Test {
     void preflightOfficialProjectNames_expeditionName_passes() {
         Project p = new Project();
         p.setId(1);
+        p.setBudgetTypeId(1);
         p.setName("遠征試合");
         when(projectMapper.findById(1)).thenReturn(p);
         assertDoesNotThrow(() -> service.preflightOfficialProjectNames(List.of(1)));
@@ -177,6 +179,7 @@ class ExcelExportServiceCycle32Test {
     void preflightOfficialProjectNames_copiedName_throws() {
         Project p = new Project();
         p.setId(1);
+        p.setBudgetTypeId(1);
         p.setName("[コピー] 強化練習");
         when(projectMapper.findById(1)).thenReturn(p);
         assertThrows(ExcelExportService.NonOfficialProjectNameException.class,
@@ -187,6 +190,7 @@ class ExcelExportServiceCycle32Test {
     void preflightOfficialProjectNames_nullName_throws() {
         Project p = new Project();
         p.setId(1);
+        p.setBudgetTypeId(1);
         when(projectMapper.findById(1)).thenReturn(p);
         assertThrows(ExcelExportService.NonOfficialProjectNameException.class,
                 () -> service.preflightOfficialProjectNames(List.of(1)));
@@ -196,9 +200,11 @@ class ExcelExportServiceCycle32Test {
     void preflightOfficialProjectNames_oneOfMultipleIsNonOfficial_throws() {
         Project ok = new Project();
         ok.setId(1);
+        ok.setBudgetTypeId(1);
         ok.setName("強化練習");
         Project bad = new Project();
         bad.setId(2);
+        bad.setBudgetTypeId(1);
         bad.setName("[コピー] 遠征試合");
         when(projectMapper.findById(1)).thenReturn(ok);
         when(projectMapper.findById(2)).thenReturn(bad);

@@ -138,6 +138,75 @@ public class ExcelExportService {
         clearCell(sheet, 21, daysCol);   // 宿泊泊数
     }
 
+    // 様式2-4（ふるさと）の右/左の一方をクリアする（空欄表示用）。行位置はpopulate24SideFurusatoと同一。
+    private void clearSide24Furusato(Sheet sheet, int colOffset) {
+        clearCell(sheet, 8, 3 + colOffset);   // 期日
+        clearCell(sheet, 9, 3 + colOffset);   // 会場
+        clearCell(sheet, 10, 3 + colOffset);  // 宿舎名
+        clearCell(sheet, 11, 6 + colOffset);  // 参加人員（男）
+        clearCell(sheet, 11, 15 + colOffset); // 参加人員（女）
+        for (int r = 14; r <= 18; r++) {
+            clearCell(sheet, r, 3 + colOffset); // 交通費〜その他
+        }
+        clearCell(sheet, 22, 3 + colOffset);  // 計
+        clearCell(sheet, 23, 3 + colOffset);  // 日程及び内容
+        clearCell(sheet, 30, 3 + colOffset);  // 事業の成果
+
+        int rateCol  = 8  + colOffset;
+        int countCol = 13 + colOffset;
+        int daysCol  = 17 + colOffset;
+        clearCell(sheet, 15, rateCol);
+        clearCell(sheet, 15, countCol);
+        clearCell(sheet, 15, daysCol);
+    }
+
+    /**
+     * Cycle 39: (budgetTypeId + targetCategory) で束ねた1グループ分の様式2-4シートを、
+     * 選手強化(SHEET_24)/ふるさと(SHEET_24_FURUSATO) いずれか正しいテンプレートから生成する。
+     * exportForm24/buildCombinedWorkbook/generateActivityFormSheetsの3経路で共通利用し、
+     * トップチーム(budgetTypeId==2)を含む活動がここへ渡ることはない
+     * （preflightOfficialProjectNamesが呼び出し元の入口で必ず先に安全停止するため）。
+     */
+    private void renderForm24Group(Workbook workbook, int idx24, int idx24Furusato,
+                                    List<Project> gList, String btLabel, String cat) {
+        Integer bt = gList.get(0).getBudgetTypeId();
+        boolean furusato = bt != null && bt == 3;
+        int templateIdx = furusato ? idx24Furusato : idx24;
+        if (templateIdx == -1) {
+            throw new UnsupportedBudgetTypeFormException(bt == null ? "(未設定)" : String.valueOf(bt));
+        }
+        for (int i = 0, sheetNum = 1; i < gList.size(); i += 2, sheetNum++) {
+            Project left = gList.get(i);
+            Project right = (i + 1 < gList.size()) ? gList.get(i + 1) : null;
+            Sheet s = workbook.cloneSheet(templateIdx);
+            applyPrintSettings(s, PrintForm.FORM_24);
+            String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(sheetNum));
+            workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
+            if (furusato) {
+                populate24SideFurusato(s, left.getId(), 0);
+                pruneFurusatoEllipses24Side(s, 0, left);
+                if (right != null) {
+                    populate24SideFurusato(s, right.getId(), 17);
+                    pruneFurusatoEllipses24Side(s, 17, right);
+                } else {
+                    clearSide24Furusato(s, 17);
+                    pruneFurusatoEllipses24Side(s, 17, null);
+                }
+            } else {
+                populate24Side(s, left.getId(), 0);
+                pruneTemplateEllipses24Side(s, 0, left);
+                if (right != null) {
+                    populate24Side(s, right.getId(), 17);
+                    pruneTemplateEllipses24Side(s, 17, right);
+                } else {
+                    clearSide24(s, 17);
+                    pruneTemplateEllipses24Side(s, 17, null);
+                }
+                pruneStrayEllipses24(s);
+            }
+        }
+    }
+
     public void exportProjectForms(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, OutputStream outputStream) throws Exception {
         List<Integer> ids = new ArrayList<>();
         ids.add(project.getId());
@@ -151,28 +220,29 @@ public class ExcelExportService {
         // Cycle 38 Stage2: 新原本は通常出力の様式2-4/2-2-1からも旅行雑費・駐車料の欄が消えたため、
         // 年度末出力専用だった適合性検査を通常出力（単独・複数まとめ）にも適用する。
         preflightAnnualFormCompatibility(projectIds);
+        // Cycle 39 CCクルー観点B指摘: 様式2-6を含まないこの経路ではpreflightCapacity(checkForm26)が
+        // 一度も呼ばれず、個人雑費(miscellaneous_cost)がある活動でも様式2-4単体出力が黙って通っていた。
+        // 様式2-6の有無に関わらず、様式2-4を書き出す全経路で個人雑費の黙殺を防ぐ。
+        preflightMiscCostSupported(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
 
             int templateIndex = workbook.getSheetIndex(SHEET_24);
+            int templateIndexFurusato = workbook.getSheetIndex(SHEET_24_FURUSATO);
             if (templateIndex == -1) throw new IllegalArgumentException("Template sheet not found: " + SHEET_24);
+            if (templateIndexFurusato == -1) throw new IllegalArgumentException("Template sheet not found: " + SHEET_24_FURUSATO);
 
             if (projectIds.size() == 1) {
                 // 単独出力: 常に左=対象、右=空欄
                 int id = projectIds.get(0);
                 Project p = projectMapper.findById(id);
-                String btLabel = budgetTypeLabel(p != null ? p.getBudgetTypeId() : null);
-                String cat = (p != null && p.getTargetCategory() != null) ? p.getTargetCategory() : "";
-                Sheet newSheet = workbook.cloneSheet(templateIndex);
-                applyPrintSettings(newSheet, PrintForm.FORM_24);
-                String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(1));
-                workbook.setSheetName(workbook.getSheetIndex(newSheet), uniqueName(workbook, nm));
-                populate24Side(newSheet, id, 0);
-                pruneTemplateEllipses24Side(newSheet, 0, p);
-                clearSide24(newSheet, 17);
-                pruneTemplateEllipses24Side(newSheet, 17, null);
-                pruneStrayEllipses24(newSheet);
+                if (p == null) throw new IllegalArgumentException("Project not found: " + id);
+                String btLabel = budgetTypeLabel(p.getBudgetTypeId());
+                String cat = (p.getTargetCategory() != null) ? p.getTargetCategory() : "";
+                List<Project> single = new ArrayList<>();
+                single.add(p);
+                renderForm24Group(workbook, templateIndex, templateIndexFurusato, single, btLabel, cat);
             } else {
                 // ソート・グループ化を buildCombinedWorkbook と同じルールで適用
                 List<Project> sorted24 = new ArrayList<>();
@@ -196,24 +266,7 @@ public class ExcelExportService {
                     List<Project> gList = entry.getValue();
                     String btLabel = budgetTypeLabel(gList.get(0).getBudgetTypeId());
                     String cat = gList.get(0).getTargetCategory() == null ? "" : gList.get(0).getTargetCategory();
-                    for (int i = 0, sheetNum = 1; i < gList.size(); i += 2, sheetNum++) {
-                        Project left = gList.get(i);
-                        Project right = (i + 1 < gList.size()) ? gList.get(i + 1) : null;
-                        Sheet newSheet = workbook.cloneSheet(templateIndex);
-                        applyPrintSettings(newSheet, PrintForm.FORM_24);
-                        String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(sheetNum));
-                        workbook.setSheetName(workbook.getSheetIndex(newSheet), uniqueName(workbook, nm));
-                        populate24Side(newSheet, left.getId(), 0);
-                        pruneTemplateEllipses24Side(newSheet, 0, left);
-                        if (right != null) {
-                            populate24Side(newSheet, right.getId(), 17);
-                            pruneTemplateEllipses24Side(newSheet, 17, right);
-                        } else {
-                            clearSide24(newSheet, 17);
-                            pruneTemplateEllipses24Side(newSheet, 17, null);
-                        }
-                        pruneStrayEllipses24(newSheet);
-                    }
+                    renderForm24Group(workbook, templateIndex, templateIndexFurusato, gList, btLabel, cat);
                 }
             }
 
@@ -351,6 +404,102 @@ public class ExcelExportService {
                 String responsible = "記入責任者氏名（　" + activeUser.getName()
                         + "　）　　電話番号（　" + activeUser.getFormattedPhoneNumber() + "　）";
                 writeSafe(sheet, 45, 0, responsible);
+            }
+        } catch (Exception e) {
+            // ユーザー取得失敗時は空欄のまま
+        }
+    }
+
+    /**
+     * Cycle 39: ふるさと選手活動支援専用の様式2-4（SHEET_24_FURUSATO）書込み。
+     * 第0段階で実測した原本座標（0-based row/col）:
+     *   row2,col4: 年度（両側共有）／ row6: 事業名（丸のみ、文字上書き不可）
+     *   row8: 期日／row9: 会場／row10: 宿舎名
+     *   row11: 参加人員（男=col6+colOffset、女=col15+colOffset。DBに性別項目はなく
+     *           target_categoryから男女いずれか一方へ全人数を計上する。Kazumax確定仕様）
+     *   row14: 交通費／row15: 宿泊費（内訳: 単価col8/人数col13/泊数col17 + colOffset）
+     *   row16: 需用費／row17: 役務費／row18: その他（DB項目なし、常に0）
+     *   row22: 計／row23: 日程及び内容／row30: 事業の成果／row36: 記入責任者（両側共有）
+     * 選手強化用のpopulate24Sideとは左右レイアウトの列位置（3+colOffset）以外は流用しない
+     * （ふるさとには使用料賃借料・報償費・旅行雑費・駐車料の欄がなく、種別丸もない別様式のため）。
+     */
+    private void populate24SideFurusato(Sheet sheet, int projectId, int colOffset) {
+        Project project = projectMapper.findById(projectId);
+        ProjectSummaryExpense summary = summaryMapper.findByProjectId(projectId);
+        List<ProjectParticipant> participants = getLoadedParticipants(projectId);
+
+        if (project.getEventDate() != null) {
+            int rYear = getReiwaYear(project.getFiscalYear() != null
+                    ? project.getFiscalYear() : project.getEventDate().getYear());
+            writeSafeNumeric(sheet, 2, 4, rYear);
+        }
+
+        writeSafe(sheet, 8, 3 + colOffset, formatPeriodRange(project.getEventDate(), project.getAccommodationNights()));
+        writeSafeOverwritingStaleTemplate(sheet, 9, 3 + colOffset, project.getLocationVenue());
+        writeSafeOverwritingStaleTemplate(sheet, 10, 3 + colOffset, project.getLocationAccommodation());
+
+        int coachCount = 0, playerCount = 0;
+        int accommodatedCount = 0;
+        int transportSum = 0;
+        int accommodationSum = 0;
+        for (ProjectParticipant p : participants) {
+            if ("指導者".equals(p.getMemberRole())) coachCount++;
+            else playerCount++;
+            if (p.getIsAccommodated()) accommodatedCount++;
+            if (p.getExpense() != null) {
+                transportSum += nz(p.getExpense().getTransportCost());
+                accommodationSum += nz(p.getExpense().getAccommodationCost());
+            }
+        }
+        int participantTotal = coachCount + playerCount;
+        String category = project.getTargetCategory();
+        boolean isMale = "成年男子".equals(category) || "少年男子".equals(category);
+        boolean isFemale = "成年女子".equals(category) || "少年女子".equals(category);
+        writeSafeNumeric(sheet, 11, 6 + colOffset, isMale ? participantTotal : 0);
+        writeSafeNumeric(sheet, 11, 15 + colOffset, isFemale ? participantTotal : 0);
+
+        int suppliesCost = 0, serviceCost = 0;
+        if (summary != null) {
+            suppliesCost = nz(summary.getSuppliesCost());
+            serviceCost = nz(summary.getServiceCost());
+        }
+
+        writeSafeNumeric(sheet, 14, 3 + colOffset, transportSum);
+        writeSafeNumeric(sheet, 15, 3 + colOffset, accommodationSum);
+        writeSafeNumeric(sheet, 16, 3 + colOffset, suppliesCost);
+        writeSafeNumeric(sheet, 17, 3 + colOffset, serviceCost);
+        writeSafeNumeric(sheet, 18, 3 + colOffset, 0);
+
+        int accNights = (project.getAccommodationNights() != null && project.getAccommodationNights() > 0)
+                ? project.getAccommodationNights() : (accommodationSum > 0 ? 1 : 0);
+        int rateCol = 8 + colOffset;
+        int countCol = 13 + colOffset;
+        int daysCol = 17 + colOffset;
+        int accDenom = accommodatedCount * accNights;
+        if (accDenom > 0 && accommodationSum % accDenom == 0) {
+            writeSafeNumeric(sheet, 15, rateCol, accommodationSum / accDenom);
+            writeSafeNumeric(sheet, 15, countCol, accommodatedCount);
+            writeSafeNumeric(sheet, 15, daysCol, accNights);
+        } else {
+            clearCell(sheet, 15, rateCol);
+            clearCell(sheet, 15, countCol);
+            clearCell(sheet, 15, daysCol);
+        }
+
+        int total = transportSum + accommodationSum + suppliesCost + serviceCost;
+        writeSafeNumeric(sheet, 22, 3 + colOffset, total);
+
+        writeSafeOverwritingStaleTemplate(sheet, 23, 3 + colOffset, project.getScheduleContent());
+        applyLeftAlignment(sheet, 23, 3 + colOffset);
+        writeSafeOverwritingStaleTemplate(sheet, 30, 3 + colOffset, project.getProjectOutcome());
+        applyLeftAlignment(sheet, 30, 3 + colOffset);
+
+        try {
+            User activeUser = userSettingService.getActiveUser();
+            if (activeUser != null) {
+                String responsible = "記入責任者氏名（　" + activeUser.getName()
+                        + "　）　　電話番号（　" + activeUser.getFormattedPhoneNumber() + "　）";
+                writeSafe(sheet, 36, 0, responsible);
             }
         } catch (Exception e) {
             // ユーザー取得失敗時は空欄のまま
@@ -835,22 +984,50 @@ public class ExcelExportService {
                     throw new ExcelCapacityExceededException(checkForm25 ? "form_capacity" : "form26_capacity");
                 }
             }
-            // Cycle 38 Stage2: 新原本の様式2-6は「旅費（交通費のみ）」「謝金（空欄）」の2列構成となり、
-            // 個人雑費(miscellaneous_cost)を書き込む欄がない。値を黙って落とさず、対象者がいる場合は
-            // 出力そのものを安全停止する。
-            for (int id : projectIds) {
-                boolean hasMisc = getLoadedParticipants(id).stream()
-                        .anyMatch(p -> p.getExpense() != null && nz(p.getExpense().getMiscellaneousCost()) > 0);
-                if (hasMisc) {
-                    throw new ExcelCapacityExceededException("form26_misc_unsupported");
-                }
+            preflightMiscCostSupported(projectIds);
+        }
+    }
+
+    /**
+     * Cycle 38 Stage2: 新原本の様式2-6は「旅費（交通費のみ）」「謝金（空欄）」の2列構成となり、
+     * 個人雑費(miscellaneous_cost)を書き込む欄がない。値を黙って落とさず、対象者がいる場合は
+     * 出力そのものを安全停止する。
+     * Cycle 39 CCクルー観点B指摘: この検査は従来preflightCapacity(checkForm26=true)経由でしか
+     * 呼ばれず、様式2-6を含まない単独の様式2-4出力経路(exportForm24)では一度も実行されていなかった。
+     * 様式2-4を書き出すすべての経路で個人雑費の黙殺を防ぐため、独立メソッドとして切り出し、
+     * exportForm24からも直接呼び出す。
+     */
+    public void preflightMiscCostSupported(List<Integer> projectIds) {
+        if (projectIds == null) return;
+        for (int id : projectIds) {
+            boolean hasMisc = getLoadedParticipants(id).stream()
+                    .anyMatch(p -> p.getExpense() != null && nz(p.getExpense().getMiscellaneousCost()) > 0);
+            if (hasMisc) {
+                throw new ExcelCapacityExceededException("form26_misc_unsupported");
             }
         }
     }
 
-    // ===== Cycle 36 F-5: 非正式な活動名(コピー等)での様式2-4出力を安全停止する read-only preflight =====
+    // ===== Cycle 36 F-5 / Cycle 39: 非正式な活動名(コピー等)・未対応区分での様式2-4出力を安全停止する read-only preflight =====
 
-    private static final Set<String> OFFICIAL_PROJECT_NAMES = Set.of("強化練習", "遠征試合");
+    /**
+     * Cycle 39: 区分ごとの正式事業名の許可表。区分2(トップチーム)は専用様式2-4が未実装のため
+     * 空集合とし、preflightOfficialProjectNamesで名称に関わらず必ず停止させる
+     * （キーが存在しない=許可なし、の意味も兼ねる）。
+     */
+    private static final Map<Integer, Set<String>> OFFICIAL_PROJECT_NAMES_BY_TYPE = Map.of(
+            1, Set.of("強化練習", "遠征試合"),
+            3, Set.of("強化練習", "遠征試合", "訪問")
+    );
+
+    /**
+     * Cycle 39: Controller側（新規保存時の事業名検査）でも同じ許可表を使うための公開アクセサ。
+     * ルールをController側で重複定義しない。区分に対応する許可がない場合はnullを返す
+     * （区分2や未知区分は許可なし＝様式2-4自体が未対応であることを表す）。
+     */
+    public static Set<String> officialProjectNamesForType(Integer budgetTypeId) {
+        return (budgetTypeId != null) ? OFFICIAL_PROJECT_NAMES_BY_TYPE.get(budgetTypeId) : null;
+    }
 
     /** 様式2-4を含む出力の前に安全停止するための例外。活動データそのものは含めない。 */
     public static class NonOfficialProjectNameException extends RuntimeException {
@@ -860,18 +1037,39 @@ public class ExcelExportService {
     }
 
     /**
-     * 活動名が正式名（「強化練習」「遠征試合」の完全一致）のみであることを、様式2-4を含む
-     * 出力ストリームへ書き込む前に検査する。DB更新・テンプレート更新は行わない副作用なしの検査。
+     * Cycle 39: 区分2(トップチーム)の様式2-4は専用書式が未実装のため、出力ストリームへ書き込む前に
+     * 安全停止するための例外。既存データは削除・変換しない。活動データそのものは含めない。
+     */
+    public static class UnsupportedBudgetTypeFormException extends RuntimeException {
+        public UnsupportedBudgetTypeFormException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * 活動名が、その活動の補助金区分に対応する正式名（区分1=強化練習/遠征試合、区分3=強化練習/
+     * 遠征試合/訪問の完全一致）であることを、様式2-4を含む出力ストリームへ書き込む前に検査する。
+     * 区分2(トップチーム)は専用様式2-4が未実装のため、名称に関わらず必ず安全停止する。
+     * DB更新・テンプレート更新は行わない副作用なしの検査。
      * Controllerからの事前検査だけでなく、exportForm24/buildCombinedWorkbook/年度末生成の各生成経路
      * 内部でも同じ基準を使うことで、legacy経路（Controller側で個別に検査していない旧URL等）でも
-     * 不正な○付き/○なしの帳票が生成されないようにする。
+     * 不正な○付き/○なしの帳票・未対応区分の誤出力が生成されないようにする。
      */
     public void preflightOfficialProjectNames(List<Integer> projectIds) {
         if (projectIds == null) return;
         for (int id : projectIds) {
             Project p = projectMapper.findById(id);
+            Integer bt = (p != null) ? p.getBudgetTypeId() : null;
             String name = (p != null) ? p.getName() : null;
-            if (name == null || !OFFICIAL_PROJECT_NAMES.contains(name)) {
+            // Map.of()由来の不変Mapはget(null)でNullPointerExceptionを投げる(HashMapと異なりnullキーを
+            // 許容しない)ため、bt==nullを先に弾いてから照会する（Cycle 39 mvn test回帰で発覚）。
+            Set<String> allowed = (bt != null) ? OFFICIAL_PROJECT_NAMES_BY_TYPE.get(bt) : null;
+            if (allowed == null) {
+                // 区分2、または区分1/3以外の未設定・未知区分は、様式2-4の専用書式が
+                // 用意されていないため、活動名の適否に関わらず安全停止する。
+                throw new UnsupportedBudgetTypeFormException(bt == null ? "(未設定)" : String.valueOf(bt));
+            }
+            if (name == null || !allowed.contains(name)) {
                 throw new NonOfficialProjectNameException(name == null ? "(未設定)" : name);
             }
         }
@@ -932,6 +1130,8 @@ public class ExcelExportService {
             if (travelMisc > 0) excess.add("旅行雑費");
             if (parking > 0) excess.add("駐車料金");
         } else if (budgetTypeId != null && budgetTypeId == 3) {
+            // Cycle 39: ふるさと専用様式2-4には使用料賃借料・報償費・旅行雑費・駐車料のいずれの欄もない。
+            if (travelMisc > 0) excess.add("旅行雑費");
             if (rental > 0) excess.add("借用料");
             if (parking > 0) excess.add("駐車料金");
             if (compensation > 0) excess.add("報償費");
@@ -989,6 +1189,9 @@ public class ExcelExportService {
     // Cycle 38 Stage2: 新原本(12シート)へ移行。2-1/2-2/2-2-1×3/2-3は新原本でも同名のため変更なし。
     // 2-4/2-5/2-6は新原本でシート名から丸数字接頭辞・活動区分の副題が外れたため更新し、2-7を新規追加した。
     private static final String SHEET_24 = "様式２－４　事業実施・実績報告書（選手強化費）";
+    // Cycle 39: 区分3(ふるさと)専用の様式2-4。選手強化費用のレイアウト・費目・丸とは別物のため、
+    // populate24Side（選手強化費用）を流用せず、専用のpopulate24SideFurusatoで書き込む。
+    private static final String SHEET_24_FURUSATO = "様式２－４　事業実施・実績報告書（ふるさと）";
     private static final String SHEET_25 = "様式２－５　事業別参加者名簿";
     private static final String SHEET_26 = "様式２－６　事業別領収書１";
     private static final String SHEET_27 = "様式２－７　事業別領収書２";
@@ -1019,6 +1222,7 @@ public class ExcelExportService {
             disableFitToPage(workbook, SHEET_26);
 
             int idx24 = workbook.getSheetIndex(SHEET_24);
+            int idx24Furusato = workbook.getSheetIndex(SHEET_24_FURUSATO);
             int idx25 = workbook.getSheetIndex(SHEET_25);
             int idx26 = workbook.getSheetIndex(SHEET_26);
 
@@ -1048,7 +1252,7 @@ public class ExcelExportService {
 
             // 様式2-4: (budgetTypeId + targetCategory) グループ内でペアリング
             // シート順: 2-4全て → 2-5全て → 2-6全てになるよう2-4を先に生成
-            if (idx24 != -1) {
+            if (idx24 != -1 || idx24Furusato != -1) {
                 Map<String, List<Project>> groups24 = new LinkedHashMap<>();
                 for (Project p : allProjects) {
                     String key = (p.getBudgetTypeId() == null ? "0" : p.getBudgetTypeId())
@@ -1059,24 +1263,7 @@ public class ExcelExportService {
                     List<Project> gList = entry.getValue();
                     String btLabel = budgetTypeLabel(gList.get(0).getBudgetTypeId());
                     String cat = gList.get(0).getTargetCategory() == null ? "" : gList.get(0).getTargetCategory();
-                    for (int i = 0, sheetNum = 1; i < gList.size(); i += 2, sheetNum++) {
-                        Project left = gList.get(i);
-                        Project right = (i + 1 < gList.size()) ? gList.get(i + 1) : null;
-                        Sheet s = workbook.cloneSheet(idx24);
-                        applyPrintSettings(s, PrintForm.FORM_24);
-                        String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(sheetNum));
-                        workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
-                        populate24Side(s, left.getId(), 0);
-                        pruneTemplateEllipses24Side(s, 0, left);
-                        if (right != null) {
-                            populate24Side(s, right.getId(), 17);
-                            pruneTemplateEllipses24Side(s, 17, right);
-                        } else {
-                            clearSide24(s, 17);
-                            pruneTemplateEllipses24Side(s, 17, null);
-                        }
-                        pruneStrayEllipses24(s);
-                    }
+                    renderForm24Group(workbook, idx24, idx24Furusato, gList, btLabel, cat);
                 }
             }
 
@@ -1220,13 +1407,14 @@ public class ExcelExportService {
         }
 
         int idx24 = workbook.getSheetIndex(SHEET_24);
+        int idx24Furusato = workbook.getSheetIndex(SHEET_24_FURUSATO);
         int idx25 = workbook.getSheetIndex(SHEET_25);
         int idx26 = workbook.getSheetIndex(SHEET_26);
         int idx27 = workbook.getSheetIndex(SHEET_27);
         List<Integer> preflightIds = new ArrayList<>();
         for (Project p : allProjects) preflightIds.add(p.getId());
         preflightCapacity(preflightIds, idx25 != -1, idx26 != -1);
-        generateActivityFormSheets(workbook, allProjects, idx24, idx25, idx26, idx27);
+        generateActivityFormSheets(workbook, allProjects, idx24, idx24Furusato, idx25, idx26, idx27);
 
         for (int i = workbook.getNumberOfSheets() - 1; i >= 0; i--) {
             String name = workbook.getSheetName(i);
@@ -1888,8 +2076,8 @@ public class ExcelExportService {
      * 既存2-4/2-5/2-6の生成ロジック（buildCombinedWorkbookと同じ内容）。
      * 既存メソッドへの影響を避けるため独立メソッドとして切り出している（意図的な重複、P3報告書に記載）。
      */
-    private void generateActivityFormSheets(Workbook workbook, List<Project> allProjects, int idx24, int idx25, int idx26, int idx27) {
-        if (idx24 != -1) {
+    private void generateActivityFormSheets(Workbook workbook, List<Project> allProjects, int idx24, int idx24Furusato, int idx25, int idx26, int idx27) {
+        if (idx24 != -1 || idx24Furusato != -1) {
             Map<String, List<Project>> groups24 = new LinkedHashMap<>();
             for (Project p : allProjects) {
                 String key = (p.getBudgetTypeId() == null ? "0" : p.getBudgetTypeId())
@@ -1900,24 +2088,7 @@ public class ExcelExportService {
                 List<Project> gList = entry.getValue();
                 String btLabel = budgetTypeLabel(gList.get(0).getBudgetTypeId());
                 String cat = gList.get(0).getTargetCategory() == null ? "" : gList.get(0).getTargetCategory();
-                for (int i = 0, sheetNum = 1; i < gList.size(); i += 2, sheetNum++) {
-                    Project left = gList.get(i);
-                    Project right = (i + 1 < gList.size()) ? gList.get(i + 1) : null;
-                    Sheet s = workbook.cloneSheet(idx24);
-                    applyPrintSettings(s, PrintForm.FORM_24);
-                    String nm = sanitizeSheetName("2-4_" + btLabel + "_" + cat + "_" + circledNumber(sheetNum));
-                    workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
-                    populate24Side(s, left.getId(), 0);
-                    pruneTemplateEllipses24Side(s, 0, left);
-                    if (right != null) {
-                        populate24Side(s, right.getId(), 17);
-                        pruneTemplateEllipses24Side(s, 17, right);
-                    } else {
-                        clearSide24(s, 17);
-                        pruneTemplateEllipses24Side(s, 17, null);
-                    }
-                    pruneStrayEllipses24(s);
-                }
+                renderForm24Group(workbook, idx24, idx24Furusato, gList, btLabel, cat);
             }
         }
 
@@ -2301,6 +2472,48 @@ public class ExcelExportService {
             if (label == null) continue;
 
             boolean keep = label.equals(keepProject) || label.equals(keepCategory);
+            if (!keep) {
+                ctd.removeTwoCellAnchor(i);
+            }
+        }
+    }
+
+    // ===== Cycle 39: 様式2-4（ふるさと）テンプレート丸の選択削除 =====
+    // ふるさと様式には性別(CATEGORY)の丸はなく、事業名(PROJECT)3択のみ。
+
+    private String classifyFurusatoEllipse24(int row1, int localCol) {
+        if (row1 == 6 && localCol >= 3 && localCol <= 8)   return "PROJECT:強化練習";
+        if (row1 == 6 && localCol >= 9 && localCol <= 14)  return "PROJECT:遠征試合";
+        if (row1 == 6 && localCol >= 15 && localCol <= 19) return "PROJECT:訪問";
+        return null;
+    }
+
+    private void pruneFurusatoEllipses24Side(Sheet sheet, int colOffset, Project project) {
+        if (!(sheet instanceof org.apache.poi.xssf.usermodel.XSSFSheet)) return;
+        org.apache.poi.xssf.usermodel.XSSFSheet xssfSheet = (org.apache.poi.xssf.usermodel.XSSFSheet) sheet;
+        org.apache.poi.xssf.usermodel.XSSFDrawing drawing = xssfSheet.getDrawingPatriarch();
+        if (drawing == null) return;
+
+        int colMin = colOffset + 3;
+        int colMax = colOffset + 19;
+
+        String keepProject = (project != null) ? "PROJECT:" + project.getName() : null;
+
+        org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTDrawing ctd = drawing.getCTDrawing();
+
+        for (int i = ctd.sizeOfTwoCellAnchorArray() - 1; i >= 0; i--) {
+            org.openxmlformats.schemas.drawingml.x2006.spreadsheetDrawing.CTTwoCellAnchor anchor =
+                    ctd.getTwoCellAnchorArray(i);
+            int col1 = anchor.getFrom().getCol();
+            int row1 = anchor.getFrom().getRow();
+
+            if (col1 < colMin || col1 > colMax) continue;
+
+            int localCol = col1 - colOffset;
+            String label = classifyFurusatoEllipse24(row1, localCol);
+            if (label == null) continue;
+
+            boolean keep = label.equals(keepProject);
             if (!keep) {
                 ctd.removeTwoCellAnchor(i);
             }
