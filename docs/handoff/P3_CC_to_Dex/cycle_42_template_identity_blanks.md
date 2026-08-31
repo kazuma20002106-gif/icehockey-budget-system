@@ -91,4 +91,4 @@ A4は左右面で共有する1箇所だけの表記のため、`populate24Side()
 ## 版番号・commit
 
 - `app.version`: `v1.08` → `v1.09`
-- commit hash: （このコミットの直後に追記コミットで記載）
+- commit hash: e110874
