@@ -58,7 +58,7 @@ LibreOffice・Excel・openpyxl等でブック全体を開いて保存し直す�
 
 - `app.version`: `v1.06` → `v1.07`。`target/classes/application.properties`との一致を確認済み。
 - 変更ファイル: `src/main/resources/書類.xlsx`（D11/U11・drawing1のみ）、`src/test/java/.../ExcelExportServiceTest.java`（新規2テスト+filterStray範囲拡張）、`src/test/java/.../ExcelExportServiceCycle41Test.java`（新規）、`src/main/resources/application.properties`、本報告書、`CURRENT_STATUS.md`。
-- commit hash: （このコミットの直後に追記コミットで記載）
+- commit hash: fc951b0
 
 ## 6. P4へ返す前の利用者確認項目（Kazumax向け・P2記載どおり）
 
