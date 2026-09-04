@@ -97,4 +97,4 @@ CP932変換の過程でPython側の改行コード変換により意図せずLF�
 ## commit / version
 
 - `app.version`: `v1.10` → `v1.11`
-- commit hash: 本報告書保存後に追記コミットで記載する。
+- commit hash: acd05ec
