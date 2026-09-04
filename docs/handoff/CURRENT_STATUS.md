@@ -101,11 +101,14 @@
 - **状態**: P4 OK。FolderBrowserDialogを撤廃し、旧新版を同じ親フォルダーに置いた候補1件だけを自動更新する方式へ安全化。候補0件／複数件はDocker・旧版・新版データに触れず停止する。Docker停止時の起動、バックアップ確認、旧活動の新版表示、失敗時の旧版復帰、クリーンZIPを確認済み。
 - **P5報告**: `docs/handoff/P5_CC_to_Kazumax/cycle_44_v1_11_distribution_zip.md`
 - **状態**: 監査済みコミット（`5eea6b3`/`ba391e6`）から`アイスホッケー書類ツール_v1.11_配布用.zip`（95ファイル・約344KB）をクリーン作成した。禁止物・秘密情報0件、必須ファイル全項目存在、`app.version=v1.11`を確認。展開はWindows Explorerの実際の展開エンジン（`Shell.Application`のCOM経由・shell32、右クリック「すべて展開」と同一処理）で行い、日本語ファイル名の文字化けなし・必須ファイル揃っていることを確認した。ZIPはプロジェクト直下に配置（旧版ZIPと同様Git管理外）。マウス操作によるExplorer実操作・Docker初回起動試験・DOCXのWord実開封はCC側では未実施（既知の制約、Kazumax確認を依頼）。
-- **次担当**: Kazumax。Docker初回起動試験・Explorer実操作展開・DOCX開封の最終確認後、送付判断を行う。
+- **P4最終ZIP監査**: 手順書に「更新前に新フォルダーの作業開始を押さない」案内が欠け、先に起動すると更新BATが安全停止することを検出。BAT本体・秘密情報除外は合格。文書だけのTake4差し戻し: `docs/handoff/P4_Rollback/cycle_44_v1_11_distribution_zip.md`。
+- **P3報告(Take4)**: `docs/handoff/P3_CC_to_Dex/cycle_44_v1_11_distribution_zip_take4.md`
+- **状態**: NG-5対応。手順書DOCX（`_v1.03.docx`、`_v1.02.docx`は削除）の「新バージョンへの更新」節に、赤太字の警告段落（「作業開始.batを先に押さない、最初に押すのはデータを引き継いで更新.bat」）を追加し、手順を同じ順序で再構成した。見出しの誤字（引き継ぎで→引き継いで）も修正。今回このPCでMicrosoft Word（COM）が利用可能であることを確認できたため、従来のOOXML直接編集ではなくWord COM経由で編集し、PDF書き出し→Windows標準WinRT APIでのページ画像レンダリングにより実際の見た目を目視確認した（レイアウト崩れなし、警告が明確に表示されることを確認）。ZIPを再作成（95ファイル・約338KB）し、禁止物・秘密情報0件、必須ファイル全項目存在、`app.version=v1.11`、Explorer展開エンジンでの文字化けなしを再確認した。BAT・Java・DB・既存データは無変更。
+- **次担当**: Dex(P4)。Take4のDOCX修正・ZIP再監査を確認する。P4 OK後、Kazumaxが送付判断を行う。
 
 ## Current Cycle
 
-- Cycle 44 (One-Click Update) - v1.11配布ZIP作成済み、Kazumax最終確認・送付判断待ち
+- Cycle 44 (One-Click Update) - v1.11配布ZIP Take4完了、Dex(P4)再レビュー待ち
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
 - Cycle 42 (Template Identity Blanks) - P4 OK、軽いExcel確認待ち。全体テストの旧期待値不一致はCycle43で是正
@@ -121,7 +124,7 @@
 
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 - **CC**: Kazumaxの最終確認OK後、作業フォルダーを丸ごと圧縮せず、クリーンな配布用フォルダーからv1.10 ZIPを作成・展開起動試験する。
-- **Kazumax**: Cycle44のv1.11配布ZIPについて、Docker初回起動試験・Explorer実操作展開・DOCX開封を確認し、送付判断を行う。
+- **Dex**: Cycle44 Take4（手順書のNG-5是正・ZIP再作成）のP4再レビューを行う。
 - **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
