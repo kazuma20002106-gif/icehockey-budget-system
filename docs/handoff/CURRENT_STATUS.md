@@ -1,4 +1,4 @@
-﻿# CURRENT STATUS
+# CURRENT STATUS
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
@@ -74,19 +74,30 @@
 - **P4判定**: 機能実装はOK。新原本の様式2-6は実測92%であり、89%を期待する既存テストがCycle38以前のまま残っていることをDexが独立確認した。実装を89%へ戻すのではなく、Cycle43でテスト期待値を92%へ是正して全件成功へ戻す。詳細: `docs/handoff/P4_Dex_Review/cycle_42_template_identity_blanks.md`。
 - **次担当**: Air(P1)。Cycle43の「様式2-6印刷倍率テスト期待値是正」Blueprintを作成する。ZIP作成・配布はCycle43のP4 OKまで禁止。
 
-## Cycle 43: 様式2-6印刷倍率テスト期待値是正（Take2・P4再レビュー待ち）
+## Cycle 43: 様式2-6印刷倍率テスト期待値是正（Take2・P4 OK）
 
-- **状態**: P2確定どおり、アプリ内原本の様式2-6を実測し倍率92%・印刷範囲`A1:AN53`を再確認（P2記載と一致）。`ExcelExportServiceTest.java`のJavadocコメントと`annualClosingBook_form24to26_printSettingsUnchangedByHotfix`の2-6アサーションのみを89%→92%へ是正。ファイル内の他の`89`該当箇所は無し。`app.version`をv1.09→v1.10へ更新。**Docker検証について**: 作業中にDocker Desktopが起動時エラー（`%LOCALAPPDATA%`配下の壊れたUnix socket特殊ファイルが削除不能）で繰り返しクラッシュしたが、該当ディレクトリを退避しKazumax許可のもと再起動して復旧した。復旧後、Docker pilot内（正しいホスト名は`db`。過去handoffの「budget-pilot-db」表記は誤りだったため訂正）で、変更前(89%期待)の既知失敗再現→変更後(92%期待)の単体テスト成功→全件`mvn test`成功（ERROR/FAILUREなし）の3段階をすべて実施・確認した。**Take2**: P4差し戻し（`CURRENT_STATUS.md`末尾の余分な空行1件、共有作業ツリーへの`git checkout`使用）に対応。文書のみを是正し、製品コード・テスト期待値・版番号(v1.10のまま)は無変更。`git diff --check`（作業ツリー全体）は実質無出力（CRLF情報以外の指摘0件）を確認。
+- **状態**: P2確定どおり、アプリ内原本の様式2-6を実測し倍率92%・印刷範囲`A1:AN53`を再確認（P2記載と一致）。`ExcelExportServiceTest.java`のJavadocコメントと`annualClosingBook_form24to26_printSettingsUnchangedByHotfix`の2-6アサーションのみを89%→92%へ是正。ファイル内の他の`89`該当箇所は無し。`app.version`をv1.09→v1.10へ更新。Docker pilotで変更前89%期待の既知失敗を再現後、変更後の単体テストと全件`mvn test`成功を確認済み。Take2では文書整合性だけを最小是正し、`git diff --check`の末尾空行指摘を解消。P4 OK。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_43_form26_print_scale_test_alignment.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_43_form26_print_scale_test_alignment.md`
 - **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_43_form26_print_scale_test_alignment.md`
 - **P4差し戻し**: 製品変更・全件テストはOK。ただしcommit `a10f5c5`に対する`git diff --check`で`CURRENT_STATUS.md`末尾の余分な空行1件を検出し、P3報告の「無出力」と矛盾。共有作業ツリーを一時的に`git checkout`で上書きした手順も再発禁止とする。文書だけを最小是正し、Take2でP4再レビューする。詳細: `docs/handoff/P4_Rollback/cycle_43_form26_print_scale_test_alignment.md`。
 - **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_43_form26_print_scale_test_alignment_take2.md`
-- **次担当**: Dex(P4)。Take2の再レビューを行う。ZIP作成・配布はP4 OKまで禁止。
+- **P4レビュー(Take2)**: `docs/handoff/P4_Dex_Review/cycle_43_form26_print_scale_test_alignment_take2.md`
+- **次担当**: Kazumax。Cycle42の軽いExcel目視確認後に、ZIP作成・配布の最終判断を行う。
+
+## Cycle 44: ワンクリックデータ引継ぎ更新バッチ（CC実装・隔離実証完了・Dex(P4)レビュー待ち）
+
+- **状態**: 「データを引き継いで更新.bat」を新規実装し、`app.version`をv1.10→v1.11へ更新。実装中に3件の環境固有の重大な落とし穴（①UTF-8保存だと日本語混在BATの構文解析が崩壊→既存bat群と同じCP932保存＋日本語文言は外部txt化に統一、②LF改行のみだとcmd.exeの括弧ブロック解析が崩壊→CRLF統一、③`call`の相対ファイル名参照がこの実行経路で不安定→sibling batの`call`はすべて絶対パス化）を発見・是正した。`C:\ihk_c44\`（Git外・実データ外）に実際のDocker識別子と完全に別名の隔離環境を作り、通常更新（旧版のテスト活動が新版で確認できることを実機ブラウザで確認）・停止済み旧版・バックアップ失敗（旧版を停止しない）・二重実行防止の4シナリオをフルE2Eで実施し全て成功。候補なし・候補複数・不正選択（自己/親/ドライブ直下/ネットワーク）の判定ロジックは、ダイアログ呼び出し自体を除き値注入によるロジック検証で確認（実際のFolderBrowserDialog操作は人間のGUI操作が必要なため未実施・要Kazumax/Dex確認）。クリーンZIP（`アイスホッケー書類ツール_v1.11_配布用.zip`、95エントリ）を作成し必須27ファイル・禁止14パターン・app.version・展開後の日本語ファイル名を監査済み。Docker pilotの既存全171件相当テストも無影響で成功（Cycle44はJavaコード無変更）。テスト中、実際の開発用コンテナ（`budget-pilot-net`等）には一切触れていない。
+- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_44_one_click_update.md`
+- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_44_one_click_update.md`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_44_one_click_update.md`
+- **次担当**: Dex(P4)。特にFolderBrowserDialogの実インタラクション未検証である点を踏まえてレビューする。ZIP配布は引き続きP4 OKまで禁止。
 
 ## Current Cycle
 
-- Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2完了、Dex(P4)再レビュー待ち
+- Cycle 44 (One-Click Update) - CC(P3)実装・隔離実証完了、Dex(P4)レビュー待ち
+- Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
+- Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
 - Cycle 42 (Template Identity Blanks) - P4 OK、軽いExcel確認待ち。全体テストの旧期待値不一致はCycle43で是正
 - Cycle 41 (Strict Original Audit Fix) - Take2 P4 OK、軽いExcel確認待ち
 - Cycle 40 (UI Physical Lock / Post-P4 Strict Original Audit) - 原本不一致2件はCycle41で是正済み
@@ -98,7 +109,9 @@
 
 ## 次の担当
 
-- **Dex**: Cycle43 Take2のP4再レビューを行う。
+- **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
+- **CC**: Kazumaxの最終確認OK後、作業フォルダーを丸ごと圧縮せず、クリーンな配布用フォルダーからv1.10 ZIPを作成・展開起動試験する。
+- **Dex**: Cycle 44のP4レビューを行う（FolderBrowserDialogの実インタラクション未検証を踏まえた判断を含む）。
 - **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
@@ -106,7 +119,7 @@
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
-3. 担当に応じた各種handoffファイル（Cycle43 Take2は `P4_Rollback/cycle_43_form26_print_scale_test_alignment.md`）
+3. 担当に応じた各種handoffファイル（Cycle44実装は `P2_Dex_to_CC/cycle_44_one_click_update.md`）
 
 ## Stop Conditions
 
