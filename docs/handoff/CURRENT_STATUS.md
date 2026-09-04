@@ -85,7 +85,7 @@
 - **P4レビュー(Take2)**: `docs/handoff/P4_Dex_Review/cycle_43_form26_print_scale_test_alignment_take2.md`
 - **次担当**: Kazumax。Cycle42の軽いExcel目視確認後に、ZIP作成・配布の最終判断を行う。
 
-## Cycle 44: ワンクリックデータ引継ぎ更新バッチ（Take3・Dex(P4)再レビュー待ち）
+## Cycle 44: ワンクリックデータ引継ぎ更新バッチ（Take3・P4 OK）
 
 - **状態**: 「データを引き継いで更新.bat」を新規実装し、`app.version`をv1.10→v1.11へ更新（Take1）。実装中に3件の環境固有の重大な落とし穴（①UTF-8保存だと日本語混在BATの構文解析が崩壊→CP932保存＋日本語文言の外部txt化、②LF改行のみだとcmd.exeの括弧ブロック解析が崩壊→CRLF統一、③`call`の相対ファイル名参照がこの実行経路で不安定→絶対パス化）を発見・是正。通常更新・停止済み旧版・バックアップ失敗・二重実行防止をフルE2Eで確認。**Take2**: P4差し戻しNG-1〜3に対応。(NG-1) `作業開始.bat`と同一のDocker Desktop自動起動・60秒待機ロジックを追加し、Docker Desktop完全停止状態からの自動復帰を実証。(NG-2) 新版起動失敗時に`docker compose down`（`-v`なし）で後始末し、旧版が再起動可能であることを実証（新版ビルド失敗を意図的に発生させ、旧版再起動→保存済み活動の表示まで確認）。(NG-3) フォルダー選択の検証をPowerShell側へ完全一本化し、CMD側は固定語彙の結果ファイルを`set /p`で読むだけにしてパイプ生展開を撤廃。`&`を含む特殊フォルダー名でも安全に動作することを分離ユニットテストで確認したが、**実際のWindows Explorer操作によるダイアログの人手インタラクションはCCの環境では実施不能**なため未実施（Kazumaxの実機確認を推奨）。全修正後、通常更新シナリオを再度フルE2Eで確認し成功。Docker pilotの既存全テストも無影響で成功。テスト中、実際の開発用コンテナには一切触れていない。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_44_one_click_update.md`
@@ -97,11 +97,15 @@
 - **状態**: NG-1/NG-2は是正されたが、FolderBrowserDialog経路は実操作未検証で、Windows PowerShell 5.1のUTF-8 BOMが`OK:<選択パス>`をBATで壊すおそれを検出。初心者にフォルダー選択をさせず、旧新版を同じ親フォルダーに置く「候補1件だけ自動更新」へ簡素化する。候補なし／複数ではDockerを起動せず変更ゼロで中断する。バックアップ同一秒衝突の確認も追加する。
 - **P3報告(Take3)**: `docs/handoff/P3_CC_to_Dex/cycle_44_one_click_update_take3.md`
 - **状態**: P2確定どおりフォルダー選択画面（`FolderBrowserDialog`・PowerShell経由の選択パス返却・結果ファイル）を完全撤廃し、新版の親フォルダー直下に有効な旧版候補がちょうど1件のときだけ自動更新する方式へ簡素化した。Docker Desktopの検出・自動起動は候補が1件に確定した後にのみ行うよう順序を変更（候補0件・2件以上では一切Dockerに触れない）。バックアップ確認条件はファイル名だけでなくサイズも比較するよう是正し、同一秒でのファイル名衝突でも新規/更新を正しく検出できることを分離ユニットテストで確認した。隔離環境で「候補0件」「候補2件以上」（いずれもDocker Desktopが起動されないこと・新版に`.env`/`backups`が作られないことを確認）、「候補1件・Docker Desktop完全停止状態からの横並び自動更新」（旧版のテスト活動データが新版v1.11の活動一覧に表示されることまでE2Eで確認）、「新版起動失敗後、旧版データが無傷で復旧できること」（Take2から無変更のコードを再確認、ただし`作業開始.bat`内部の`pause`をCCの非対話実行環境から自動突破できず、後始末ログそのものの再キャプチャは一部見送り）を実証した。クリーンZIP監査・`mvn -B test`全171件成功・`git diff --check`無出力も確認済み。利用者向け手順DOCXも2ステップ化（v1.02）。
-- **次担当**: Dex(P4)。特に「NG-2後始末ログの自動再キャプチャを一部見送った点（コードはTake2から無変更、位置移動のみ）」を踏まえてレビューする。配布ZIPはP4 OKまで禁止。
+- **P4レビュー(Take3)**: `docs/handoff/P4_Dex_Review/cycle_44_one_click_update_take3.md`
+- **状態**: P4 OK。FolderBrowserDialogを撤廃し、旧新版を同じ親フォルダーに置いた候補1件だけを自動更新する方式へ安全化。候補0件／複数件はDocker・旧版・新版データに触れず停止する。Docker停止時の起動、バックアップ確認、旧活動の新版表示、失敗時の旧版復帰、クリーンZIPを確認済み。
+- **P5報告**: `docs/handoff/P5_CC_to_Kazumax/cycle_44_v1_11_distribution_zip.md`
+- **状態**: 監査済みコミット（`5eea6b3`/`ba391e6`）から`アイスホッケー書類ツール_v1.11_配布用.zip`（95ファイル・約344KB）をクリーン作成した。禁止物・秘密情報0件、必須ファイル全項目存在、`app.version=v1.11`を確認。展開はWindows Explorerの実際の展開エンジン（`Shell.Application`のCOM経由・shell32、右クリック「すべて展開」と同一処理）で行い、日本語ファイル名の文字化けなし・必須ファイル揃っていることを確認した。ZIPはプロジェクト直下に配置（旧版ZIPと同様Git管理外）。マウス操作によるExplorer実操作・Docker初回起動試験・DOCXのWord実開封はCC側では未実施（既知の制約、Kazumax確認を依頼）。
+- **次担当**: Kazumax。Docker初回起動試験・Explorer実操作展開・DOCX開封の最終確認後、送付判断を行う。
 
 ## Current Cycle
 
-- Cycle 44 (One-Click Update) - Take3完了、Dex(P4)再レビュー待ち
+- Cycle 44 (One-Click Update) - v1.11配布ZIP作成済み、Kazumax最終確認・送付判断待ち
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
 - Cycle 42 (Template Identity Blanks) - P4 OK、軽いExcel確認待ち。全体テストの旧期待値不一致はCycle43で是正
@@ -117,7 +121,7 @@
 
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 - **CC**: Kazumaxの最終確認OK後、作業フォルダーを丸ごと圧縮せず、クリーンな配布用フォルダーからv1.10 ZIPを作成・展開起動試験する。
-- **Dex**: Cycle 44 Take3のP4再レビューを行う。
+- **Kazumax**: Cycle44のv1.11配布ZIPについて、Docker初回起動試験・Explorer実操作展開・DOCX開封を確認し、送付判断を行う。
 - **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
