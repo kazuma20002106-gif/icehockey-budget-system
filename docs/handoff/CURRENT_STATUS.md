@@ -76,15 +76,15 @@
 
 ## Cycle 43: 様式2-6印刷倍率テスト期待値是正（CC実装完了・Dex(P4)レビュー待ち）
 
-- **状態**: P2確定どおり、アプリ内原本の様式2-6を実測し倍率92%・印刷範囲`A1:AN53`を再確認（P2記載と一致）。`ExcelExportServiceTest.java`のJavadocコメントと`annualClosingBook_form24to26_printSettingsUnchangedByHotfix`の2-6アサーションのみを89%→92%へ是正。ファイル内の他の`89`該当箇所は無し。`app.version`をv1.09→v1.10へ更新。**Docker検証について**: 作業中にDocker Desktopが起動時エラー（`%LOCALAPPDATA%`配下の壊れたUnix socket特殊ファイルが削除不能）で繰り返しクラッシュし、Kazumaxの判断でDocker pilotでの`mvn test`実行は今回見送り、報告書のみ先に進めた。ローカルの`mvnw.cmd -DskipTests compile`/`test-compile`は成功し、`target/classes/application.properties`のバージョンはv1.10と一致、対象ファイルの`git diff --check`も無出力。**Docker pilotでの実テスト実行（変更前89%失敗の再確認・変更後92%成功の確認・全件`Failures:0/Errors:0`確認）は未実施**のため、Dex(P4)にはこの前提でレビューを依頼する。
+- **状態**: P2確定どおり、アプリ内原本の様式2-6を実測し倍率92%・印刷範囲`A1:AN53`を再確認（P2記載と一致）。`ExcelExportServiceTest.java`のJavadocコメントと`annualClosingBook_form24to26_printSettingsUnchangedByHotfix`の2-6アサーションのみを89%→92%へ是正。ファイル内の他の`89`該当箇所は無し。`app.version`をv1.09→v1.10へ更新。**Docker検証について**: 作業中にDocker Desktopが起動時エラー（`%LOCALAPPDATA%`配下の壊れたUnix socket特殊ファイルが削除不能）で繰り返しクラッシュしたが、該当ディレクトリを退避しKazumax許可のもと再起動して復旧した。復旧後、Docker pilot内（正しいホスト名は`db`。過去handoffの「budget-pilot-db」表記は誤りだったため訂正）で、変更前(89%期待)の既知失敗再現→変更後(92%期待)の単体テスト成功→全件`mvn test`成功（ERROR/FAILUREなし）の3段階をすべて実施・確認した。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_43_form26_print_scale_test_alignment.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_43_form26_print_scale_test_alignment.md`
 - **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_43_form26_print_scale_test_alignment.md`
-- **次担当**: Dex(P4)。Docker検証が未実施である前提を踏まえてレビューし、Docker修復後の実テスト実行要否を判断する。ZIP作成・配布はP4 OKまで禁止。
+- **次担当**: Dex(P4)。P2必須検証（Docker pilotでの前後比較・全件テスト）はすべて実施・成功済みの前提でレビューする。ZIP作成・配布はP4 OKまで禁止。
 
 ## Current Cycle
 
-- Cycle 43 (Form2-6 Print Scale Test Alignment) - CC(P3)実装完了（Docker検証は未実施）、Dex(P4)レビュー待ち
+- Cycle 43 (Form2-6 Print Scale Test Alignment) - CC(P3)実装・Docker検証完了、Dex(P4)レビュー待ち
 - Cycle 42 (Template Identity Blanks) - P4 OK、軽いExcel確認待ち。全体テストの旧期待値不一致はCycle43で是正
 - Cycle 41 (Strict Original Audit Fix) - Take2 P4 OK、軽いExcel確認待ち
 - Cycle 40 (UI Physical Lock / Post-P4 Strict Original Audit) - 原本不一致2件はCycle41で是正済み
@@ -96,7 +96,7 @@
 
 ## 次の担当
 
-- **Dex**: Cycle43のP4レビューを行う（Docker検証が未実施である点を踏まえた判断を含む）。
+- **Dex**: Cycle43のP4レビューを行う。
 - **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
