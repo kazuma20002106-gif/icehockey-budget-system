@@ -90,4 +90,4 @@ Docker CLI探索・Docker Engine到達性チェック・Docker Desktop自動起�
 ## 版番号・コミット
 
 - `app.version`: `v1.11`（Take2から変更なし）
-- commit hash: （このコミット後に追記）
+- commit hash: 5eea6b3
