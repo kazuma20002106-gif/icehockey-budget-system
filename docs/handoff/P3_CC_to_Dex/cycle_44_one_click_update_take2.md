@@ -72,4 +72,4 @@ Take1のシナリオ1・2（テスト活動保存→旧版停止→更新BAT実�
 ## 版番号・コミット
 
 - `app.version`: `v1.11`（Take1から変更なし）
-- commit hash: 本報告書保存後に追記コミットで記載する。
+- commit hash: 2eda689
