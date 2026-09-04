@@ -85,17 +85,19 @@
 - **P4レビュー(Take2)**: `docs/handoff/P4_Dex_Review/cycle_43_form26_print_scale_test_alignment_take2.md`
 - **次担当**: Kazumax。Cycle42の軽いExcel目視確認後に、ZIP作成・配布の最終判断を行う。
 
-## Cycle 44: ワンクリックデータ引継ぎ更新バッチ（CC実装・隔離実証完了・Dex(P4)レビュー待ち）
+## Cycle 44: ワンクリックデータ引継ぎ更新バッチ（Take2・Dex(P4)再レビュー待ち）
 
-- **状態**: 「データを引き継いで更新.bat」を新規実装し、`app.version`をv1.10→v1.11へ更新。実装中に3件の環境固有の重大な落とし穴（①UTF-8保存だと日本語混在BATの構文解析が崩壊→既存bat群と同じCP932保存＋日本語文言は外部txt化に統一、②LF改行のみだとcmd.exeの括弧ブロック解析が崩壊→CRLF統一、③`call`の相対ファイル名参照がこの実行経路で不安定→sibling batの`call`はすべて絶対パス化）を発見・是正した。`C:\ihk_c44\`（Git外・実データ外）に実際のDocker識別子と完全に別名の隔離環境を作り、通常更新（旧版のテスト活動が新版で確認できることを実機ブラウザで確認）・停止済み旧版・バックアップ失敗（旧版を停止しない）・二重実行防止の4シナリオをフルE2Eで実施し全て成功。候補なし・候補複数・不正選択（自己/親/ドライブ直下/ネットワーク）の判定ロジックは、ダイアログ呼び出し自体を除き値注入によるロジック検証で確認（実際のFolderBrowserDialog操作は人間のGUI操作が必要なため未実施・要Kazumax/Dex確認）。クリーンZIP（`アイスホッケー書類ツール_v1.11_配布用.zip`、95エントリ）を作成し必須27ファイル・禁止14パターン・app.version・展開後の日本語ファイル名を監査済み。Docker pilotの既存全171件相当テストも無影響で成功（Cycle44はJavaコード無変更）。テスト中、実際の開発用コンテナ（`budget-pilot-net`等）には一切触れていない。
+- **状態**: 「データを引き継いで更新.bat」を新規実装し、`app.version`をv1.10→v1.11へ更新（Take1）。実装中に3件の環境固有の重大な落とし穴（①UTF-8保存だと日本語混在BATの構文解析が崩壊→CP932保存＋日本語文言の外部txt化、②LF改行のみだとcmd.exeの括弧ブロック解析が崩壊→CRLF統一、③`call`の相対ファイル名参照がこの実行経路で不安定→絶対パス化）を発見・是正。通常更新・停止済み旧版・バックアップ失敗・二重実行防止をフルE2Eで確認。**Take2**: P4差し戻しNG-1〜3に対応。(NG-1) `作業開始.bat`と同一のDocker Desktop自動起動・60秒待機ロジックを追加し、Docker Desktop完全停止状態からの自動復帰を実証。(NG-2) 新版起動失敗時に`docker compose down`（`-v`なし）で後始末し、旧版が再起動可能であることを実証（新版ビルド失敗を意図的に発生させ、旧版再起動→保存済み活動の表示まで確認）。(NG-3) フォルダー選択の検証をPowerShell側へ完全一本化し、CMD側は固定語彙の結果ファイルを`set /p`で読むだけにしてパイプ生展開を撤廃。`&`を含む特殊フォルダー名でも安全に動作することを分離ユニットテストで確認したが、**実際のWindows Explorer操作によるダイアログの人手インタラクションはCCの環境では実施不能**なため未実施（Kazumaxの実機確認を推奨）。全修正後、通常更新シナリオを再度フルE2Eで確認し成功。Docker pilotの既存全テストも無影響で成功。テスト中、実際の開発用コンテナには一切触れていない。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_44_one_click_update.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_44_one_click_update.md`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_44_one_click_update.md`
-- **次担当**: Dex(P4)。特にFolderBrowserDialogの実インタラクション未検証である点を踏まえてレビューする。ZIP配布は引き続きP4 OKまで禁止。
+- **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_44_one_click_update.md`
+- **P4差し戻し**: `docs/handoff/P4_Rollback/cycle_44_one_click_update.md`（NG-1: Docker Desktop停止時に自動起動しない／NG-2: 新版起動失敗後にコンテナが残る／NG-3: ダイアログ未実証・特殊文字の安全でないCMD展開）
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_44_one_click_update_take2.md`
+- **次担当**: Dex(P4)。特にNG-3のWindows Explorer実操作がCCでは実施不能である点を踏まえてレビューする。配布ZIPはP4 OKまで禁止。
 
 ## Current Cycle
 
-- Cycle 44 (One-Click Update) - CC(P3)実装・隔離実証完了、Dex(P4)レビュー待ち
+- Cycle 44 (One-Click Update) - Take2完了、Dex(P4)再レビュー待ち
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
 - Cycle 42 (Template Identity Blanks) - P4 OK、軽いExcel確認待ち。全体テストの旧期待値不一致はCycle43で是正
@@ -111,7 +113,7 @@
 
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 - **CC**: Kazumaxの最終確認OK後、作業フォルダーを丸ごと圧縮せず、クリーンな配布用フォルダーからv1.10 ZIPを作成・展開起動試験する。
-- **Dex**: Cycle 44のP4レビューを行う（FolderBrowserDialogの実インタラクション未検証を踏まえた判断を含む）。
+- **Dex**: Cycle 44 Take2のP4再レビューを行う。
 - **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 

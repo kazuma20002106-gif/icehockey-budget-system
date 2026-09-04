@@ -11,6 +11,12 @@ echo.
 rem Expected version of this (new) package. Prevents running the batch from a wrong/mismatched ZIP.
 set "EXPECTED_VERSION=v1.11"
 
+rem File names of the sibling batch files this script drives. Kept in variables
+rem (instead of literal filenames inside quoted strings passed to PowerShell)
+rem so the Japanese file names never need to be embedded in a nested command line.
+set "START_BAT_NAME=作業開始.bat"
+set "BACKUP_BAT_NAME=データのバックアップ.bat"
+
 rem ===== A. Self-check of the new package (nothing is changed if this fails) =====
 
 set "NEWROOT=%~dp0"
@@ -24,8 +30,8 @@ if exist "%NEWROOT%.env" (
 
 if not exist "%NEWROOT%.env.example" goto :fail_selfcheck
 if not exist "%NEWROOT%compose.yaml" goto :fail_selfcheck
-if not exist "%NEWROOT%作業開始.bat" goto :fail_selfcheck
-if not exist "%NEWROOT%データのバックアップ.bat" goto :fail_selfcheck
+if not exist "%NEWROOT%%START_BAT_NAME%" goto :fail_selfcheck
+if not exist "%NEWROOT%%BACKUP_BAT_NAME%" goto :fail_selfcheck
 if not exist "%NEWROOT%src\main\resources\application.properties" goto :fail_selfcheck
 goto :selfcheck_ok
 
@@ -60,11 +66,30 @@ if not defined DOCKER_CLI (
     goto :fail
 )
 
+rem ===== Check Docker Engine reachability, starting Docker Desktop if needed (same as start-batch, wait up to 60 seconds) =====
 "%DOCKER_CLI%" version >nul 2>nul
-if errorlevel 1 (
-    echo [ERROR] Cannot reach Docker Engine. Please start Docker Desktop and run this again.
+if not errorlevel 1 goto :engine_ready
+
+echo Cannot reach Docker Engine yet. Trying to start it...
+if not exist "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe" (
+    echo [ERROR] Docker Desktop application was not found.
     goto :fail
 )
+start "" "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
+
+set "ENGINE_WAIT_COUNT=0"
+:engine_wait_loop
+set /a ENGINE_WAIT_COUNT+=1
+timeout /t 3 /nobreak >nul
+"%DOCKER_CLI%" version >nul 2>nul
+if not errorlevel 1 goto :engine_ready
+if %ENGINE_WAIT_COUNT% GEQ 20 (
+    echo [ERROR] Could not reach Docker Engine within 60 seconds.
+    goto :fail
+)
+goto :engine_wait_loop
+
+:engine_ready
 
 rem ===== B. Decide the old-version candidate folder =====
 
@@ -75,16 +100,10 @@ if "%PARENT_DIR_NOSLASH:~-1%"=="\" set "PARENT_DIR_NOSLASH=%PARENT_DIR_NOSLASH:~
 set "CANDIDATE_COUNT=0"
 set "CANDIDATE_1="
 
-for /d %%D in ("%PARENT_DIR_NOSLASH%\*") do (
-    set "CUR=%%~fD"
-    if /I not "!CUR!"=="%NEWROOT_NOSLASH%" (
-        call :validate_candidate "!CUR!"
-        if "!VALID_RESULT!"=="1" (
-            set /a CANDIDATE_COUNT+=1
-            if "!CANDIDATE_COUNT!"=="1" set "CANDIDATE_1=!CUR!"
-        )
-    )
-)
+rem Each sibling folder is handed to :process_candidate via a plain %1 call
+rem argument (not delayed-expansion !CUR!), so a literal ! or & in a folder
+rem name cannot be misread as delayed-expansion or command syntax.
+for /d %%D in ("%PARENT_DIR_NOSLASH%\*") do call :process_candidate "%%~fD"
 
 if "%CANDIDATE_COUNT%"=="1" (
     set "OLDROOT=%CANDIDATE_1%"
@@ -92,43 +111,63 @@ if "%CANDIDATE_COUNT%"=="1" (
 )
 
 rem 0 or 2+ candidates: always ask via the folder picker (never auto-select).
-set "INITIAL_DIR=%PARENT_DIR_NOSLASH%"
-set "FBD_RESULT="
-for /f "usebackq delims=" %%P in (`powershell.exe -NoProfile -STA -Command "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Select the folder of the previous version to update from.'; $f.SelectedPath = $env:INITIAL_DIR; if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath } else { exit 1 }"`) do set "FBD_RESULT=%%P"
+rem The entire selection AND its validation (self / parent / drive root / network /
+rem required-files check) happens inside PowerShell, which handles any character in
+rem the chosen path safely as a .NET string. CMD never pipes the raw selected path
+rem into another command and never re-parses it, so characters such as & or ! in a
+rem folder name cannot be interpreted as command syntax. CMD only reads back a short
+rem fixed-vocabulary ASCII verdict line from a result file.
+set "SELECTION_RESULT_FILE=%NEWROOT%update_selection_result.txt"
+if exist "%SELECTION_RESULT_FILE%" del /f /q "%SELECTION_RESULT_FILE%" >nul 2>nul
 
-if not defined FBD_RESULT (
+set "INITIAL_DIR=%PARENT_DIR_NOSLASH%"
+set "SELF_DIR=%NEWROOT_NOSLASH%"
+set "PARENT_DIR_ENV=%PARENT_DIR_NOSLASH%"
+set "RESULT_FILE_ENV=%SELECTION_RESULT_FILE%"
+
+powershell.exe -NoProfile -STA -Command "$ErrorActionPreference='Stop'; try { Add-Type -AssemblyName System.Windows.Forms; $initial=$env:INITIAL_DIR; $self=$env:SELF_DIR; $parent=$env:PARENT_DIR_ENV; $resultFile=$env:RESULT_FILE_ENV; $startName=$env:START_BAT_NAME; $backupName=$env:BACKUP_BAT_NAME; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='Select the folder of the previous version to update from.'; $f.SelectedPath=$initial; if ($f.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Set-Content -Path $resultFile -Value 'CANCELLED' -Encoding ASCII; exit 0 }; $sel=$f.SelectedPath.TrimEnd('\'); if ($sel -ieq $self) { Set-Content -Path $resultFile -Value 'REJECT_SELF' -Encoding ASCII; exit 0 }; if ($sel -ieq $parent) { Set-Content -Path $resultFile -Value 'REJECT_PARENT' -Encoding ASCII; exit 0 }; $root=([System.IO.Path]::GetPathRoot($sel)).TrimEnd('\'); if ($sel -ieq $root) { Set-Content -Path $resultFile -Value 'REJECT_DRIVEROOT' -Encoding ASCII; exit 0 }; if ($sel.StartsWith('\\')) { Set-Content -Path $resultFile -Value 'REJECT_NETWORK' -Encoding ASCII; exit 0 }; $envFile=Join-Path $sel '.env'; $composeFile=Join-Path $sel 'compose.yaml'; $startBat=Join-Path $sel $startName; $backupBat=Join-Path $sel $backupName; $valid=(Test-Path -LiteralPath $envFile) -and (Test-Path -LiteralPath $composeFile) -and (Test-Path -LiteralPath $startBat) -and (Test-Path -LiteralPath $backupBat); if ($valid -and (Get-Item -LiteralPath $envFile).Length -eq 0) { $valid=$false }; if ($valid) { $c=Get-Content -LiteralPath $composeFile -Raw; if ($c -notmatch 'budget-pilot-db-data') { $valid=$false }; if ($c -notmatch 'budget-pilot-net') { $valid=$false }; if ($c -notmatch 'db-pilot-data') { $valid=$false } }; if (-not $valid) { Set-Content -Path $resultFile -Value 'REJECT_INVALID' -Encoding ASCII; exit 0 }; Set-Content -Path $resultFile -Value ('OK:' + $sel) -Encoding UTF8; exit 0 } catch { Set-Content -Path $env:RESULT_FILE_ENV -Value 'REJECT_INVALID' -Encoding ASCII; exit 1 }"
+
+rem Read back with set /p (file-redirected input), not a for /f loop: for /f
+rem substitutes the matched text directly into the command line before it is
+rem evaluated, which can split on an embedded & even inside quotes. set /p
+rem reads the whole line straight into the variable, so any character in a
+rem validated path survives intact.
+set "SELECTION_VERDICT="
+if exist "%SELECTION_RESULT_FILE%" (
+    set /p "SELECTION_VERDICT=" < "%SELECTION_RESULT_FILE%"
+)
+del /f /q "%SELECTION_RESULT_FILE%" >nul 2>nul
+
+if not defined SELECTION_VERDICT (
+    echo [ERROR] The folder selection could not be completed.
+    goto :fail
+)
+if "%SELECTION_VERDICT%"=="CANCELLED" (
     if exist "%NEWROOT%batch-messages-update-cancelled.txt" type "%NEWROOT%batch-messages-update-cancelled.txt"
     goto :end_noop
 )
-
-set "SELECTED=%FBD_RESULT%"
-if "%SELECTED:~-1%"=="\" set "SELECTED=%SELECTED:~0,-1%"
-
-if /I "%SELECTED%"=="%NEWROOT_NOSLASH%" (
+if "%SELECTION_VERDICT%"=="REJECT_SELF" (
     echo [ERROR] The new version's own folder cannot be selected.
     goto :fail
 )
-if /I "%SELECTED%"=="%PARENT_DIR_NOSLASH%" (
+if "%SELECTION_VERDICT%"=="REJECT_PARENT" (
     echo [ERROR] This folder cannot be selected. Please select the folder that directly contains the previous version.
     goto :fail
 )
-echo %SELECTED%| findstr /r "^[A-Za-z]:$" >nul
-if not errorlevel 1 (
+if "%SELECTION_VERDICT%"=="REJECT_DRIVEROOT" (
     echo [ERROR] A drive root cannot be selected.
     goto :fail
 )
-if "%SELECTED:~0,2%"=="\\" (
+if "%SELECTION_VERDICT%"=="REJECT_NETWORK" (
     echo [ERROR] A network location cannot be selected.
     goto :fail
 )
-
-call :validate_candidate "%SELECTED%"
-if not "%VALID_RESULT%"=="1" (
+if "%SELECTION_VERDICT%"=="REJECT_INVALID" (
     echo [ERROR] The selected folder was not recognized as a previous version of this tool.
     goto :fail
 )
 
-set "OLDROOT=%SELECTED%"
+set "OLDROOT=%SELECTION_VERDICT:~3%"
 
 :old_root_decided
 
@@ -142,7 +181,7 @@ for /f "usebackq delims=" %%S in (`"%DOCKER_CLI%" compose ps --status running --
 )
 
 if not defined OLD_DB_RUNNING (
-    call "%OLDROOT%\作業開始.bat"
+    call "%OLDROOT%\%START_BAT_NAME%"
     if errorlevel 1 (
         echo [ERROR] Failed to start the previous version.
         cd /d "%NEWROOT%"
@@ -158,7 +197,7 @@ if exist "backups\backup_*.sql" (
     )
 )
 
-call "%OLDROOT%\データのバックアップ.bat"
+call "%OLDROOT%\%BACKUP_BAT_NAME%"
 set "BACKUP_RC=%ERRORLEVEL%"
 
 set "OLD_BACKUP_AFTER="
@@ -236,9 +275,12 @@ if "%NEW_ENV_SIZE%"=="0" (
     goto :fail
 )
 
-call "%NEWROOT%作業開始.bat"
+call "%NEWROOT%%START_BAT_NAME%"
 if errorlevel 1 (
-    echo [ERROR] Failed to start the new version. It will not be retried automatically.
+    echo [ERROR] Failed to start the new version.
+    "%DOCKER_CLI%" compose down
+    echo [ERROR] The new version has been stopped so the previous version can be restarted if needed.
+    if exist "%NEWROOT%batch-messages-update-copy-recovery.txt" type "%NEWROOT%batch-messages-update-copy-recovery.txt"
     goto :fail
 )
 
@@ -264,6 +306,22 @@ endlocal
 exit /b 1
 
 rem ===================================================================
+rem :process_candidate <absolute folder path>
+rem Excludes the new version's own folder, then validates the rest via
+rem :validate_candidate. Updates CANDIDATE_COUNT / CANDIDATE_1 using only
+rem percent expansion (no !VAR!), so special characters in the folder
+rem name are never re-interpreted.
+rem ===================================================================
+:process_candidate
+set "CUR=%~1"
+if /I "%CUR%"=="%NEWROOT_NOSLASH%" exit /b 0
+call :validate_candidate "%CUR%"
+if not "%VALID_RESULT%"=="1" exit /b 0
+set /a CANDIDATE_COUNT+=1
+if %CANDIDATE_COUNT%==1 set "CANDIDATE_1=%CUR%"
+exit /b 0
+
+rem ===================================================================
 rem :validate_candidate <absolute folder path>
 rem Result goes into VALID_RESULT (1 = valid / empty = invalid).
 rem Conditions:
@@ -277,8 +335,8 @@ set "VALID_RESULT="
 
 if not exist "%VC_DIR%\.env" goto :validate_candidate_done
 if not exist "%VC_DIR%\compose.yaml" goto :validate_candidate_done
-if not exist "%VC_DIR%\作業開始.bat" goto :validate_candidate_done
-if not exist "%VC_DIR%\データのバックアップ.bat" goto :validate_candidate_done
+if not exist "%VC_DIR%\%START_BAT_NAME%" goto :validate_candidate_done
+if not exist "%VC_DIR%\%BACKUP_BAT_NAME%" goto :validate_candidate_done
 
 set "VC_ENV_SIZE=0"
 for %%F in ("%VC_DIR%\.env") do set "VC_ENV_SIZE=%%~zF"
