@@ -1,4 +1,4 @@
-# CURRENT STATUS
+﻿# CURRENT STATUS
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
@@ -65,17 +65,27 @@
 - **P4レビュー(Take2)**: `docs/handoff/P4_Dex_Review/cycle_41_strict_original_audit_fix_take2.md`
 - **次担当**: Kazumax。様式2-4の見出しと選択丸をExcelで軽く目視確認する。
 
-## Cycle 42: 新原本の競技名・団体名空欄是正（CC実装・検証完了・Dex(P4)レビュー待ち）
+## Cycle 42: 新原本の競技名・団体名空欄是正（P4 OK・軽いExcel確認待ち）
 
 - **状態**: P2確定の5セル（様式2-3 V1、選手強化費2-4 A4、ふるさと2-4/様式2-5 D5、様式2-6 G5）へ、旧原本(`e8b69e4^`)実測値をそのまま`writeSafe()`で書込み。定数3個で一元管理。A4は左右共有のためシート生成ごとに1回だけ書く設計。実生成Excelでの5セル完全一致検査＋対象外回帰（トップチーム2-4の安全停止維持、様式2-7の空欄複製維持）を新規テスト7件で確認、全PASS。**Docker全体実行で無関係な既存失敗1件を検出**（`ExcelExportServiceTest.annualClosingBook_form24to26_printSettingsUnchangedByHotfix`、FORM_26のscale期待値89 vs 実装92の不一致）。Cycle 42適用前のベースラインでも同一失敗が再現することを確認済みで、今回の変更が原因ではない。Cycle 42のスコープ外のためCCは修正せず、Dexへ切り分け・対応方針の判断を依頼。`app.version=v1.09`。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_42_template_identity_blanks.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_42_template_identity_blanks.md`
 - **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_42_template_identity_blanks.md`
-- **次担当**: Dex(P4)。実装内容のレビューと、既存の無関係な失敗（scale 89 vs 92）の切り分け・対応方針判断。
+- **P4判定**: 機能実装はOK。新原本の様式2-6は実測92%であり、89%を期待する既存テストがCycle38以前のまま残っていることをDexが独立確認した。実装を89%へ戻すのではなく、Cycle43でテスト期待値を92%へ是正して全件成功へ戻す。詳細: `docs/handoff/P4_Dex_Review/cycle_42_template_identity_blanks.md`。
+- **次担当**: Air(P1)。Cycle43の「様式2-6印刷倍率テスト期待値是正」Blueprintを作成する。ZIP作成・配布はCycle43のP4 OKまで禁止。
+
+## Cycle 43: 様式2-6印刷倍率テスト期待値是正（CC実装完了・Dex(P4)レビュー待ち）
+
+- **状態**: P2確定どおり、アプリ内原本の様式2-6を実測し倍率92%・印刷範囲`A1:AN53`を再確認（P2記載と一致）。`ExcelExportServiceTest.java`のJavadocコメントと`annualClosingBook_form24to26_printSettingsUnchangedByHotfix`の2-6アサーションのみを89%→92%へ是正。ファイル内の他の`89`該当箇所は無し。`app.version`をv1.09→v1.10へ更新。**Docker検証について**: 作業中にDocker Desktopが起動時エラー（`%LOCALAPPDATA%`配下の壊れたUnix socket特殊ファイルが削除不能）で繰り返しクラッシュし、Kazumaxの判断でDocker pilotでの`mvn test`実行は今回見送り、報告書のみ先に進めた。ローカルの`mvnw.cmd -DskipTests compile`/`test-compile`は成功し、`target/classes/application.properties`のバージョンはv1.10と一致、対象ファイルの`git diff --check`も無出力。**Docker pilotでの実テスト実行（変更前89%失敗の再確認・変更後92%成功の確認・全件`Failures:0/Errors:0`確認）は未実施**のため、Dex(P4)にはこの前提でレビューを依頼する。
+- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_43_form26_print_scale_test_alignment.md`
+- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_43_form26_print_scale_test_alignment.md`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_43_form26_print_scale_test_alignment.md`
+- **次担当**: Dex(P4)。Docker検証が未実施である前提を踏まえてレビューし、Docker修復後の実テスト実行要否を判断する。ZIP作成・配布はP4 OKまで禁止。
 
 ## Current Cycle
 
-- Cycle 42 (Template Identity Blanks) - CC(P3)実装・検証完了、Dex(P4)レビュー待ち（無関係な既存テスト失敗1件を報告）
+- Cycle 43 (Form2-6 Print Scale Test Alignment) - CC(P3)実装完了（Docker検証は未実施）、Dex(P4)レビュー待ち
+- Cycle 42 (Template Identity Blanks) - P4 OK、軽いExcel確認待ち。全体テストの旧期待値不一致はCycle43で是正
 - Cycle 41 (Strict Original Audit Fix) - Take2 P4 OK、軽いExcel確認待ち
 - Cycle 40 (UI Physical Lock / Post-P4 Strict Original Audit) - 原本不一致2件はCycle41で是正済み
 - Cycle 39 (Furusato Template Alignment) - P4 OK、軽いExcel確認待ち
@@ -86,7 +96,7 @@
 
 ## 次の担当
 
-- **Dex**: Cycle42のP4レビューと、既存の無関係なscale不一致(89 vs 92)の対応方針判断。
+- **Dex**: Cycle43のP4レビューを行う（Docker検証が未実施である点を踏まえた判断を含む）。
 - **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
 - **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
@@ -94,7 +104,7 @@
 
 1. `AGENTS.md`
 2. `docs/PROJECT_RULES.md`
-3. 担当に応じた各種handoffファイル
+3. 担当に応じた各種handoffファイル（Cycle43は `P2_Dex_to_CC/cycle_43_form26_print_scale_test_alignment.md`）
 
 ## Stop Conditions
 
@@ -107,3 +117,4 @@
 
 ## 履歴アーカイブ
 - 古い進捗や過去サイクルの読み物一覧は `docs/handoff/STATUS_ARCHIVE.md` および各 handoff フォルダを参照
+

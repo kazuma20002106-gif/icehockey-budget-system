@@ -213,13 +213,16 @@ class ExcelExportServiceTest {
     }
 
     /**
-     * Cycle 33 Hotfix Take2回帰: 2-4=84%・2-5=倍率なし(setScale未呼出、実測でOOXML既定値100)・2-6=89%かつ、
+     * Cycle 33 Hotfix Take2回帰: 2-4=84%・2-5=倍率なし(setScale未呼出、実測でOOXML既定値100)・2-6=92%かつ、
      * いずれもfitToPage=falseが今回のHotfixで変更されていないことを固定する。
      * P4差し戻し(NG-1)対応: 旧版は2-4/2-6しか検査しておらず、2-5の回帰アサーションが
      * 欠落していたため、2-5_シートの検査を追加した。また、対象シートが1件も無いまま
      * 検査ループが黙って素通りしないよう、各様式ごとに検査件数が1件以上であることも確認する。
      * 2-4/2-5/2-6は実際の活動データがないとブックへ生成されないため、実DBデータがある場合だけ検証する
      * （テスト用データをDBへ新規作成しない）。
+     * Cycle 43: 2-6の期待値はCycle 33当時の旧原本で実測した89%のまま残っていたが、
+     * Cycle 38の新原本移行後は原本・実装とも92%が正であることをDex(P2)が独立確認したため、
+     * テスト期待値のみを実際の原本・実装値である92%へ是正する。
      */
     @Test
     void annualClosingBook_form24to26_printSettingsUnchangedByHotfix() throws Exception {
@@ -259,7 +262,7 @@ class ExcelExportServiceTest {
                     assertFalse(sheet.getFitToPage(), name + " should keep fitToPage=false (Cycle32, unchanged by Hotfix)");
                     checked25++;
                 } else if (name.startsWith("2-6_")) {
-                    assertEquals((short) 89, sheet.getPrintSetup().getScale(), name + " scale should remain 89");
+                    assertEquals((short) 92, sheet.getPrintSetup().getScale(), name + " scale should remain 92 (Cycle 43: aligned to new template's actual value)");
                     assertFalse(sheet.getFitToPage(), name + " should keep fitToPage=false (Cycle32, unchanged by Hotfix)");
                     checked26++;
                 }
