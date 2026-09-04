@@ -12,7 +12,6 @@ rem Expected version of this (new) package. Prevents running the batch from a wr
 set "EXPECTED_VERSION=v1.11"
 
 rem File names of the sibling batch files this script drives. Kept in variables
-rem (instead of literal filenames inside quoted strings passed to PowerShell)
 rem so the Japanese file names never need to be embedded in a nested command line.
 set "START_BAT_NAME=作業開始.bat"
 set "BACKUP_BAT_NAME=データのバックアップ.bat"
@@ -51,7 +50,36 @@ if not "%FOUND_VERSION%"=="%EXPECTED_VERSION%" (
     goto :fail
 )
 
+rem ===== B. Find the previous-version sibling folder (Docker is NOT touched here) =====
+rem Only a folder placed next to the new version's own folder is considered, and
+rem only when there is exactly one valid candidate. There is no folder picker any
+rem more: if zero or two-or-more valid candidates are found, this batch stops here
+rem without starting Docker Desktop, without touching the previous version, and
+rem without creating .env/backups in the new version.
+
+for %%A in ("%NEWROOT_NOSLASH%") do set "PARENT_DIR=%%~dpA"
+set "PARENT_DIR_NOSLASH=%PARENT_DIR%"
+if "%PARENT_DIR_NOSLASH:~-1%"=="\" set "PARENT_DIR_NOSLASH=%PARENT_DIR_NOSLASH:~0,-1%"
+
+set "CANDIDATE_COUNT=0"
+set "CANDIDATE_1="
+
+rem Each sibling folder is handed to :process_candidate via a plain %1 call
+rem argument (not delayed-expansion !CUR!), so a literal ! or & in a folder
+rem name cannot be misread as delayed-expansion or command syntax.
+for /d %%D in ("%PARENT_DIR_NOSLASH%\*") do call :process_candidate "%%~fD"
+
+if not "%CANDIDATE_COUNT%"=="1" (
+    if exist "%NEWROOT%batch-messages-update-no-sibling.txt" type "%NEWROOT%batch-messages-update-no-sibling.txt"
+    goto :end_no_sibling
+)
+
+set "OLDROOT=%CANDIDATE_1%"
+
+:old_root_decided
+
 rem ===== Locate Docker CLI (same safe method as the other batch files) =====
+rem Reached only after exactly one previous-version candidate was confirmed above.
 set "DOCKER_CLI="
 where docker.exe >nul 2>nul
 if not errorlevel 1 (
@@ -91,86 +119,6 @@ goto :engine_wait_loop
 
 :engine_ready
 
-rem ===== B. Decide the old-version candidate folder =====
-
-for %%A in ("%NEWROOT_NOSLASH%") do set "PARENT_DIR=%%~dpA"
-set "PARENT_DIR_NOSLASH=%PARENT_DIR%"
-if "%PARENT_DIR_NOSLASH:~-1%"=="\" set "PARENT_DIR_NOSLASH=%PARENT_DIR_NOSLASH:~0,-1%"
-
-set "CANDIDATE_COUNT=0"
-set "CANDIDATE_1="
-
-rem Each sibling folder is handed to :process_candidate via a plain %1 call
-rem argument (not delayed-expansion !CUR!), so a literal ! or & in a folder
-rem name cannot be misread as delayed-expansion or command syntax.
-for /d %%D in ("%PARENT_DIR_NOSLASH%\*") do call :process_candidate "%%~fD"
-
-if "%CANDIDATE_COUNT%"=="1" (
-    set "OLDROOT=%CANDIDATE_1%"
-    goto :old_root_decided
-)
-
-rem 0 or 2+ candidates: always ask via the folder picker (never auto-select).
-rem The entire selection AND its validation (self / parent / drive root / network /
-rem required-files check) happens inside PowerShell, which handles any character in
-rem the chosen path safely as a .NET string. CMD never pipes the raw selected path
-rem into another command and never re-parses it, so characters such as & or ! in a
-rem folder name cannot be interpreted as command syntax. CMD only reads back a short
-rem fixed-vocabulary ASCII verdict line from a result file.
-set "SELECTION_RESULT_FILE=%NEWROOT%update_selection_result.txt"
-if exist "%SELECTION_RESULT_FILE%" del /f /q "%SELECTION_RESULT_FILE%" >nul 2>nul
-
-set "INITIAL_DIR=%PARENT_DIR_NOSLASH%"
-set "SELF_DIR=%NEWROOT_NOSLASH%"
-set "PARENT_DIR_ENV=%PARENT_DIR_NOSLASH%"
-set "RESULT_FILE_ENV=%SELECTION_RESULT_FILE%"
-
-powershell.exe -NoProfile -STA -Command "$ErrorActionPreference='Stop'; try { Add-Type -AssemblyName System.Windows.Forms; $initial=$env:INITIAL_DIR; $self=$env:SELF_DIR; $parent=$env:PARENT_DIR_ENV; $resultFile=$env:RESULT_FILE_ENV; $startName=$env:START_BAT_NAME; $backupName=$env:BACKUP_BAT_NAME; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='Select the folder of the previous version to update from.'; $f.SelectedPath=$initial; if ($f.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Set-Content -Path $resultFile -Value 'CANCELLED' -Encoding ASCII; exit 0 }; $sel=$f.SelectedPath.TrimEnd('\'); if ($sel -ieq $self) { Set-Content -Path $resultFile -Value 'REJECT_SELF' -Encoding ASCII; exit 0 }; if ($sel -ieq $parent) { Set-Content -Path $resultFile -Value 'REJECT_PARENT' -Encoding ASCII; exit 0 }; $root=([System.IO.Path]::GetPathRoot($sel)).TrimEnd('\'); if ($sel -ieq $root) { Set-Content -Path $resultFile -Value 'REJECT_DRIVEROOT' -Encoding ASCII; exit 0 }; if ($sel.StartsWith('\\')) { Set-Content -Path $resultFile -Value 'REJECT_NETWORK' -Encoding ASCII; exit 0 }; $envFile=Join-Path $sel '.env'; $composeFile=Join-Path $sel 'compose.yaml'; $startBat=Join-Path $sel $startName; $backupBat=Join-Path $sel $backupName; $valid=(Test-Path -LiteralPath $envFile) -and (Test-Path -LiteralPath $composeFile) -and (Test-Path -LiteralPath $startBat) -and (Test-Path -LiteralPath $backupBat); if ($valid -and (Get-Item -LiteralPath $envFile).Length -eq 0) { $valid=$false }; if ($valid) { $c=Get-Content -LiteralPath $composeFile -Raw; if ($c -notmatch 'budget-pilot-db-data') { $valid=$false }; if ($c -notmatch 'budget-pilot-net') { $valid=$false }; if ($c -notmatch 'db-pilot-data') { $valid=$false } }; if (-not $valid) { Set-Content -Path $resultFile -Value 'REJECT_INVALID' -Encoding ASCII; exit 0 }; Set-Content -Path $resultFile -Value ('OK:' + $sel) -Encoding UTF8; exit 0 } catch { Set-Content -Path $env:RESULT_FILE_ENV -Value 'REJECT_INVALID' -Encoding ASCII; exit 1 }"
-
-rem Read back with set /p (file-redirected input), not a for /f loop: for /f
-rem substitutes the matched text directly into the command line before it is
-rem evaluated, which can split on an embedded & even inside quotes. set /p
-rem reads the whole line straight into the variable, so any character in a
-rem validated path survives intact.
-set "SELECTION_VERDICT="
-if exist "%SELECTION_RESULT_FILE%" (
-    set /p "SELECTION_VERDICT=" < "%SELECTION_RESULT_FILE%"
-)
-del /f /q "%SELECTION_RESULT_FILE%" >nul 2>nul
-
-if not defined SELECTION_VERDICT (
-    echo [ERROR] The folder selection could not be completed.
-    goto :fail
-)
-if "%SELECTION_VERDICT%"=="CANCELLED" (
-    if exist "%NEWROOT%batch-messages-update-cancelled.txt" type "%NEWROOT%batch-messages-update-cancelled.txt"
-    goto :end_noop
-)
-if "%SELECTION_VERDICT%"=="REJECT_SELF" (
-    echo [ERROR] The new version's own folder cannot be selected.
-    goto :fail
-)
-if "%SELECTION_VERDICT%"=="REJECT_PARENT" (
-    echo [ERROR] This folder cannot be selected. Please select the folder that directly contains the previous version.
-    goto :fail
-)
-if "%SELECTION_VERDICT%"=="REJECT_DRIVEROOT" (
-    echo [ERROR] A drive root cannot be selected.
-    goto :fail
-)
-if "%SELECTION_VERDICT%"=="REJECT_NETWORK" (
-    echo [ERROR] A network location cannot be selected.
-    goto :fail
-)
-if "%SELECTION_VERDICT%"=="REJECT_INVALID" (
-    echo [ERROR] The selected folder was not recognized as a previous version of this tool.
-    goto :fail
-)
-
-set "OLDROOT=%SELECTION_VERDICT:~3%"
-
-:old_root_decided
-
 rem ===== C. Make sure the old version can be backed up, and prove that it was =====
 
 cd /d "%OLDROOT%"
@@ -189,11 +137,19 @@ if not defined OLD_DB_RUNNING (
     )
 )
 
-rem Record the most recent backup file name before running the backup (not shown on screen).
+rem Record the most recent backup file's name AND size before running the backup
+rem (the name is not shown on screen). Both are compared against the post-backup
+rem state below, so a new backup is still recognized as new/updated even if its
+rem file name happens to collide with the previous newest file, for example when
+rem two backups are created within the same second.
 set "OLD_BACKUP_BEFORE="
+set "OLD_BACKUP_BEFORE_SIZE=0"
 if exist "backups\backup_*.sql" (
     for /f "usebackq delims=" %%F in (`dir /b /o-d /a-d "backups\backup_*.sql" 2^>nul`) do (
-        if not defined OLD_BACKUP_BEFORE set "OLD_BACKUP_BEFORE=%%F"
+        if not defined OLD_BACKUP_BEFORE (
+            set "OLD_BACKUP_BEFORE=%%F"
+            for %%Z in ("backups\%%F") do set "OLD_BACKUP_BEFORE_SIZE=%%~zZ"
+        )
     )
 )
 
@@ -201,16 +157,24 @@ call "%OLDROOT%\%BACKUP_BAT_NAME%"
 set "BACKUP_RC=%ERRORLEVEL%"
 
 set "OLD_BACKUP_AFTER="
+set "OLD_BACKUP_AFTER_SIZE=0"
 if exist "backups\backup_*.sql" (
     for /f "usebackq delims=" %%F in (`dir /b /o-d /a-d "backups\backup_*.sql" 2^>nul`) do (
-        if not defined OLD_BACKUP_AFTER set "OLD_BACKUP_AFTER=%%F"
+        if not defined OLD_BACKUP_AFTER (
+            set "OLD_BACKUP_AFTER=%%F"
+            for %%Z in ("backups\%%F") do set "OLD_BACKUP_AFTER_SIZE=%%~zZ"
+        )
     )
 )
 
+rem Success requires: the backup script itself reported success, a newest backup
+rem file exists, it is not 0 bytes, AND it is either a different file from before
+rem or the same file name with a different size (created-or-updated, per spec).
 set "BACKUP_OK="
 if defined OLD_BACKUP_AFTER (
-    if not "%OLD_BACKUP_AFTER%"=="%OLD_BACKUP_BEFORE%" (
-        for %%F in ("backups\%OLD_BACKUP_AFTER%") do if not "%%~zF"=="0" set "BACKUP_OK=1"
+    if not "%OLD_BACKUP_AFTER_SIZE%"=="0" (
+        if not "%OLD_BACKUP_AFTER%"=="%OLD_BACKUP_BEFORE%" set "BACKUP_OK=1"
+        if not "%OLD_BACKUP_AFTER_SIZE%"=="%OLD_BACKUP_BEFORE_SIZE%" set "BACKUP_OK=1"
     )
 )
 if not "%BACKUP_RC%"=="0" set "BACKUP_OK="
@@ -287,6 +251,13 @@ if errorlevel 1 (
 echo.
 if exist "%NEWROOT%batch-messages-update-success.txt" type "%NEWROOT%batch-messages-update-success.txt"
 timeout /t 3 /nobreak >nul
+popd
+endlocal
+exit /b 0
+
+:end_no_sibling
+echo Please keep this window open and check the messages above.
+pause
 popd
 endlocal
 exit /b 0
