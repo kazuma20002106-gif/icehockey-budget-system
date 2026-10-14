@@ -281,14 +281,14 @@
                                 </td>
                                 <td>
                                     <div class="input-group">
-                                        <input type="text" class="form-control text-center px-1" placeholder="出発" onchange="updateRoute(this)">
+                                        <input type="text" class="form-control text-center px-1" placeholder="出発" onchange="handleRouteFieldInput(this)">
                                         <span class="input-group-text px-1">～</span>
-                                        <input type="text" class="form-control text-center px-1" placeholder="到着" onchange="updateRoute(this)">
+                                        <input type="text" class="form-control text-center px-1" placeholder="到着" onchange="handleRouteFieldInput(this)">
                                         <input type="hidden" class="route-hidden" th:name="|expenses[${stat.index}].transportRoute|" th:value="${e.transportRoute}">
                                     </div>
                                 </td>
                                 <td><input type="number" class="form-control text-end distance-input" th:name="|expenses[${stat.index}].transportDistanceKm|" th:value="${e.transportDistanceKm}" min="0" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
-                                <td><input type="number" class="form-control text-end cost-input" th:name="|expenses[${stat.index}].transportCost|" th:value="${e.transportCost}" min="0" oninput="calculateTotals()" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
+                                <td><input type="number" class="form-control text-end cost-input" th:name="|expenses[${stat.index}].transportCost|" th:value="${e.transportCost}" min="0" oninput="onTransportCostManualInput(this)" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
                                 <td>
                                     <input type="number" class="form-control text-end cost-input bg-light" th:name="|expenses[${stat.index}].accommodationCost|" th:value="${e.accommodationCost}" min="0" oninput="calculateTotals()" readonly>
                                     <input type="hidden" th:name="|expenses[${stat.index}].miscellaneousCost|" th:value="${e.miscellaneousCost}">
@@ -441,14 +441,14 @@
             </td>
             <td>
                 <div class="input-group">
-                    <input type="text" class="form-control text-center px-1" placeholder="出発" onchange="updateRoute(this)">
+                    <input type="text" class="form-control text-center px-1" placeholder="出発" onchange="handleRouteFieldInput(this)">
                     <span class="input-group-text px-1">～</span>
-                    <input type="text" class="form-control text-center px-1" placeholder="到着" onchange="updateRoute(this)">
+                    <input type="text" class="form-control text-center px-1" placeholder="到着" onchange="handleRouteFieldInput(this)">
                     <input type="hidden" class="route-hidden" name="expenses[IDX].transportRoute">
                 </div>
             </td>
             <td><input type="number" class="form-control text-end distance-input" name="expenses[IDX].transportDistanceKm" min="0" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
-            <td><input type="number" class="form-control text-end cost-input" name="expenses[IDX].transportCost" value="0" min="0" oninput="calculateTotals()" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
+            <td><input type="number" class="form-control text-end cost-input" name="expenses[IDX].transportCost" value="0" min="0" oninput="onTransportCostManualInput(this)" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
             <td>
                 <input type="number" class="form-control text-end cost-input bg-light" name="expenses[IDX].accommodationCost" value="0" min="0" oninput="calculateTotals()" readonly>
                 <input type="hidden" name="expenses[IDX].miscellaneousCost" value="0">
@@ -509,22 +509,16 @@
         function autoFillDeparture(el){
             const row=el.closest('tr'); const idx=rowIndex(row);
             const member=membersData.find(m=>m.name===el.value);
-            if(!member) return;
+            if(!member){ updateCounts(); return; }
             // 登録済みの年齢・種別を名簿行に呼び出し（未入力のときのみ）
             const ageInput=row.querySelector('input[name*=".memberAge"]');
             if(ageInput && !ageInput.value && member.age != null){ ageInput.value=member.age; }
             const roleSelect=row.querySelector('.role-select');
             if(roleSelect && member.role){ roleSelect.value=member.role; }
-            // 出発地点は連動する支出行の交通区間に呼び出し（未入力のときのみ）
+            // 選手選択は距離自動補完の3トリガーの1つ。出発地の補完・距離APIの要否判定は
+            // tryAutoRecallDistance側のガード条件（距離欄空欄・交通費未編集等）に一本化する。
             const eRow=expenseBody.querySelectorAll('tr')[idx];
-            if(eRow && member.departurePoint){
-                const g=eRow.querySelector('.route-hidden').closest('.input-group');
-                const ins=g.querySelectorAll('input[type="text"]');
-                if(!ins[0].value){ ins[0].value=member.departurePoint; updateRoute(ins[0]); }
-                // 出発地が確定したので距離を自動取得
-                const venue=document.querySelector('input[name="project.locationVenue"]').value;
-                autoFetchDistance(idx, member.departurePoint, venue);
-            }
+            if(eRow) tryAutoRecallDistance(eRow);
             updateCounts();
         }
         function initRoutes(){
@@ -723,7 +717,10 @@
         // recalc=false のときは距離欄の有効/無効切替だけを行い、交通費(costInput)は上書きしない。
         // 編集画面の初期表示で保存済み交通費が現在の単価設定で再計算・上書きされることを防ぐため
         // （Cycle 38 Take2 NG-2: 保存済み交通費は単価設定の変更や画面読込だけで変化してはならない）。
+        // recalc=false（初期表示・内部処理）では距離自動補完も呼ばない（Cycle 45）。
         function syncDistanceLock(row, recalc){
+            // 交通手段の変更は、この行に対する未完了の距離自動補完要求を無効化する。
+            bumpDistanceToken(row);
             const method=getTransportMethod(row);
             const distInput=row.querySelector('.distance-input');
             if(!distInput) return;
@@ -736,6 +733,7 @@
             }
             if(recalc!==false) calculateTransportCostForRow(row);
             calculateTotals();
+            if(recalc!==false && method==='自家用車') tryAutoRecallDistance(row);
         }
         function syncAllDistanceLocks(recalc){
             expenseBody.querySelectorAll('.expense-row').forEach(row=>syncDistanceLock(row, recalc));
@@ -755,27 +753,117 @@
             expenseBody.querySelectorAll('tr').forEach(row=>calculateTransportCostForRow(row));
             calculateTotals();
         }
-        async function autoFetchDistance(expenseRowIndex, departure, venue){
-            if(!departure||!venue) return;
-            try{
-                const response=await fetch(`/api/routes/distance?departure=${encodeURIComponent(departure)}&destination=${encodeURIComponent(venue)}`);
-                if(response.ok){
-                    const data=await response.json();
-                    const expenseRow=expenseBody.querySelectorAll('tr')[expenseRowIndex];
-                    if(!expenseRow) return;
-                    if(getTransportMethod(expenseRow)!=='自家用車') return;
-                    const routeGroup=expenseRow.querySelector('.route-hidden').closest('.input-group');
-                    const routeInputs=routeGroup.querySelectorAll('input[type="text"]');
+        // ===== Cycle 45: 選手選択時の距離記憶・自動補完（入力順非依存・上書き防止） =====
+        // 行ごとの単調増加トークン。交通手段変更・出発地/到着地の手入力・距離/交通費の手入力・
+        // 新しい補完要求の開始のいずれかが起きるたびに進める。非同期応答が返ってきた時点で
+        // このトークンが呼び出し時と一致しなければ、古い応答として破棄する。
+        function bumpDistanceToken(row){
+            if(!row) return;
+            const cur=parseInt(row.dataset.distToken,10)||0;
+            row.dataset.distToken=String(cur+1);
+        }
+        // 距離欄が「空欄」として扱えるか。0・手入力済みの数値・disabled欄は空欄扱いにしない。
+        function isDistanceEmptyForRecall(distInput){
+            return !!distInput && !distInput.disabled && distInput.value.trim()==='';
+        }
+        // 交通費欄が「未編集」として扱えるか（空文字または初期値0のみ）。それ以外は手入力済みとみなす。
+        function isTransportCostUneditedForRecall(costInput){
+            if(!costInput) return true;
+            const v=costInput.value.trim();
+            return v===''||v==='0';
+        }
+        // 出発・到着の区間入力欄をユーザーが直接編集したときだけ呼ぶ（自動補完自身による
+        // 値のセットはupdateRoute()を直接呼び、ここは経由しないのでトークンは進まない）。
+        // 編集した側の欄に「手入力済み」フラグを立て、以後tryAutoRecallDistanceがその欄を
+        // 自動で追従・上書きしないようにする（手入力していない側は選手/会場の変更に追従し続ける）。
+        function handleRouteFieldInput(el){
+            updateRoute(el);
+            const row=el.closest('tr');
+            bumpDistanceToken(row);
+            const group=el.closest('.input-group');
+            const texts=group.querySelectorAll('input[type="text"]');
+            if(el===texts[0]) row.dataset.depManual='1';
+            else if(el===texts[1]) row.dataset.destManual='1';
+        }
+        // 交通費欄をユーザーが直接編集したときだけ呼ぶ。
+        function onTransportCostManualInput(el){
+            calculateTotals();
+            bumpDistanceToken(el.closest('tr'));
+        }
+
+        // 選手選択・交通手段の自家用車への変更・活動会場の変更の3トリガーから共通で呼ぶ。
+        // 初期表示(IIFE)・initRoutes()・syncAllDistanceLocks(false)・編集画面を開いただけの
+        // 時点では一切呼ばない（呼び出し側で制御する）。
+        async function tryAutoRecallDistance(row){
+            if(!row) return;
+            // どの呼び出しも、この行に対する以前の未完了補完要求をまず無効化する。
+            bumpDistanceToken(row);
+            const myToken=row.dataset.distToken;
+
+            if(getTransportMethod(row)!=='自家用車') return;
+
+            const distInput=row.querySelector('.distance-input');
+            const costInput=row.querySelector('input[name*=".transportCost"]');
+            if(!isDistanceEmptyForRecall(distInput)) return;
+            if(!isTransportCostUneditedForRecall(costInput)) return;
+
+            const routeHidden=row.querySelector('.route-hidden');
+            if(!routeHidden) return;
+            const routeGroup=routeHidden.closest('.input-group');
+            const routeInputs=routeGroup.querySelectorAll('input[type="text"]');
+            let departure=routeInputs[0].value.trim();
+            let destination=routeInputs[1].value.trim();
+
+            // 出発地を利用者が手入力していない限り、連動する名簿行の選手の登録済み出発地点に
+            // 追従させる（手入力済みの出発地は書き換えない）。
+            if(row.dataset.depManual!=='1'){
+                const idx=rowIndex(row);
+                const rRow=rosterBody.querySelectorAll('tr')[idx];
+                const nameInput=rRow ? rRow.querySelector('.name-input') : null;
+                if(nameInput && nameInput.value){
+                    const member=membersData.find(m=>m.name===nameInput.value);
+                    if(member && member.departurePoint && routeInputs[0].value.trim()!==member.departurePoint){
+                        routeInputs[0].value=member.departurePoint;
+                        updateRoute(routeInputs[0]);
+                    }
+                }
+            }
+            departure=routeInputs[0].value.trim();
+            // 到着地を利用者が手入力していない限り、活動会場に追従させる
+            // （手入力済みの到着地は書き換えない）。
+            if(row.dataset.destManual!=='1'){
+                const venueInput=document.querySelector('input[name="project.locationVenue"]');
+                const venue=venueInput ? venueInput.value.trim() : '';
+                if(venue && routeInputs[1].value.trim()!==venue){
                     routeInputs[1].value=venue;
                     updateRoute(routeInputs[1]);
-                    const distInput=expenseRow.querySelector('.distance-input');
-                    distInput.value=data.distanceKm;
-                    const rate=parseInt(document.getElementById('transportRate').value,10)||18;
-                    const costInput=expenseRow.querySelector('input[name*=".transportCost"]');
-                    costInput.value=data.distanceKm*rate;
-                    calculateTotals();
                 }
-            }catch(e){ console.error('Distance fetch error',e); }
+            }
+            destination=routeInputs[1].value.trim();
+            if(!departure || !destination) return;
+
+            let data;
+            try{
+                const response=await fetch(`/api/routes/distance?departure=${encodeURIComponent(departure)}&destination=${encodeURIComponent(destination)}`);
+                if(!response.ok) return; // 記憶なし(404)等。推測値・0は入れない。
+                data=await response.json();
+            }catch(e){ console.error('Distance recall error', e); return; }
+
+            // 応答到着時の全再確認。トークン・交通手段・出発地・到着地・距離欄空欄・交通費未編集の
+            // いずれか1つでも通信中に変化していれば、古い応答として破棄する（非同期競合対策）。
+            if(row.dataset.distToken!==myToken) return;
+            if(getTransportMethod(row)!=='自家用車') return;
+            if(!isDistanceEmptyForRecall(distInput)) return;
+            if(!isTransportCostUneditedForRecall(costInput)) return;
+            if(routeInputs[0].value.trim()!==departure) return;
+            if(routeInputs[1].value.trim()!==destination) return;
+
+            if(!data || !(data.distanceKm>0)) return; // 0以下・非数値では推測しない
+
+            distInput.value=data.distanceKm;
+            const rate=parseInt(document.getElementById('transportRate').value,10)||18;
+            costInput.value=data.distanceKm*rate;
+            calculateTotals();
         }
 
         // ===== Cycle 39: 補助金区分に応じて事業名の候補を切り替える =====
@@ -849,6 +937,8 @@
         expenseBody.addEventListener('input', function(e){
             if(e.target.classList.contains('distance-input')){
                 const row=e.target.closest('tr');
+                // 距離欄の手入力は、この行に対する未完了の距離自動補完要求を無効化する。
+                bumpDistanceToken(row);
                 if(row) calculateTransportCostForRow(row);
                 calculateTotals();
             }
@@ -866,16 +956,11 @@
             }
         });
 
-        // 会場変更時：出発地が入力済みの全参加者行の距離を再取得
+        // 会場変更時：距離自動補完の3トリガーの1つ。各行のガード判定はtryAutoRecallDistance側に
+        // 一本化し、距離が空欄の行だけが補完される（入力済みの行はガード条件により保護される）。
         document.querySelector('input[name="project.locationVenue"]').addEventListener('change', function(){
-            const venue=this.value;
-            if(!venue) return;
-            expenseBody.querySelectorAll('tr').forEach((eRow,idx)=>{
-                const h=eRow.querySelector('.route-hidden');
-                if(!h) return;
-                const ins=h.closest('.input-group').querySelectorAll('input[type="text"]');
-                const departure=ins[0].value;
-                if(departure) autoFetchDistance(idx,departure,venue);
+            expenseBody.querySelectorAll('.expense-row').forEach(eRow=>{
+                tryAutoRecallDistance(eRow);
             });
         });
 

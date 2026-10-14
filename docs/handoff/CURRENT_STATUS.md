@@ -104,11 +104,32 @@
 - **P4最終ZIP監査**: 手順書に「更新前に新フォルダーの作業開始を押さない」案内が欠け、先に起動すると更新BATが安全停止することを検出。BAT本体・秘密情報除外は合格。文書だけのTake4差し戻し: `docs/handoff/P4_Rollback/cycle_44_v1_11_distribution_zip.md`。
 - **P3報告(Take4)**: `docs/handoff/P3_CC_to_Dex/cycle_44_v1_11_distribution_zip_take4.md`
 - **状態**: NG-5対応。手順書DOCX（`_v1.03.docx`、`_v1.02.docx`は削除）の「新バージョンへの更新」節に、赤太字の警告段落（「作業開始.batを先に押さない、最初に押すのはデータを引き継いで更新.bat」）を追加し、手順を同じ順序で再構成した。見出しの誤字（引き継ぎで→引き継いで）も修正。今回このPCでMicrosoft Word（COM）が利用可能であることを確認できたため、従来のOOXML直接編集ではなくWord COM経由で編集し、PDF書き出し→Windows標準WinRT APIでのページ画像レンダリングにより実際の見た目を目視確認した（レイアウト崩れなし、警告が明確に表示されることを確認）。ZIPを再作成（95ファイル・約338KB）し、禁止物・秘密情報0件、必須ファイル全項目存在、`app.version=v1.11`、Explorer展開エンジンでの文字化けなしを再確認した。BAT・Java・DB・既存データは無変更。
-- **次担当**: Dex(P4)。Take4のDOCX修正・ZIP再監査を確認する。P4 OK後、Kazumaxが送付判断を行う。
+- **P4レビュー(Take4)**: `docs/handoff/P4_Dex_Review/cycle_44_v1_11_distribution_zip_take4.md`
+- **状態**: P4 OK。ZIPは345,839 bytes・95ファイルで、必須物は揃い、`.env`・バックアップ・開発物・旧手順書は0件。手順書のNG-5警告と番号順の更新手順を再確認済み。配布可。
+- **次担当**: Kazumax。利用者へZIPを配布し、旧版と新版を同じ親フォルダーへ置くこと、新版では更新BATを最初に押すことを案内する。
+
+## Obsidian知識運用試験: アイスホッケー後付け監査（保存済み）
+
+- **Air候補**: `docs/handoff/P1_Air_to_Dex/obsidian_candidates.md`
+- **Dex監査**: `docs/handoff/P2_Dex_Instructions/obsidian_candidates_audit.md`
+- **保存済み**: `C:\Users\kazum\OneDrive\デスクトップ\Obsidian_Vault\MyVault\01_受信箱` に監査済み3件を保存。
+- **ケーススタディ**: `C:\Users\kazum\OneDrive\デスクトップ\Obsidian_Vault\MyVault\03_プロジェクト総括\アイスホッケー書類ツール_プロジェクトケーススタディ.md`
+- **運用改善**: 試運転ルールをv0.2へ更新。知識候補に加え、第三者へ説明できるケーススタディの作成・事実監査・保存承認の流れを追加。
+- **状態**: 試運転の後付け保存を完了。次案件で候補提示とケーススタディ提案が自走するかを検証する。
+
+## Cycle 45: 選手選択時の距離記憶・自動補完（Dex(P4)レビュー待ち）
+
+- **状態**: P2で、入力順に依存しない補完方針を承認した。初期表示の誤発火、保存済み/手入力済み値、通信中に利用者が変更した値を保護する条件を追加。DB/Java/Mapper/schema/Excelは変更対象外。
+- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_45_route_distance_recall.md`
+- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_45_route_distance_recall.md`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall.md`
+- **状態**: `form.html`の距離補完JavaScriptを実装（旧`autoFetchDistance`を`tryAutoRecallDistance`へ一本化）。選手選択・交通手段の自家用車変更・会場変更の3トリガーのみで発火し、IIFE初期化・`syncAllDistanceLocks(false)`・`initRoutes()`では発火しない。行ごとの単調増加トークンで非同期競合を防止し、応答到着時にトークン・交通手段・出発地・到着地・距離欄空欄・交通費未編集を全て再確認する。出発地・到着地は利用者が直接編集するまで選手/会場の最新値に追従し続け、手入力した時点でその欄だけロックする設計（隔離検証中に会場変更時の追従漏れを発見し是正）。隔離環境（`compose.backup-verify.override.yaml`流用、`budget-cycle45-test`）で、入力順6パターン・未記憶区間・非自家用車・手入力保護・非同期競合（fetch遅延harness）・既存活動保護・複製時0リセットをすべて確認。Docker pilotで`mvn -B test`全171件成功。`app.version`をv1.11→v1.12へ更新。実際の開発用コンテナには一切触れていない。
+- **次担当**: Dex(P4)。6入力順序・手入力保護・非同期競合・既存活動保護の検証結果と、出発地/到着地の手入力フラグ設計修正を確認する。
 
 ## Current Cycle
 
-- Cycle 44 (One-Click Update) - v1.11配布ZIP Take4完了、Dex(P4)再レビュー待ち
+- Cycle 45 (Route Distance Recall) - CC実装・隔離検証完了、Dex(P4)レビュー待ち
+- Cycle 44 (One-Click Update) - Take4 P4 OK、v1.11配布ZIPを送付可能
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
 - Cycle 42 (Template Identity Blanks) - P4 OK、軽いExcel確認待ち。全体テストの旧期待値不一致はCycle43で是正
@@ -118,15 +139,12 @@
 - Cycle 38 (Official Template Migration) - Stage1/Stage2 Take2 P4 OK、軽いExcel確認待ち
 - Cycle 37 (UI & Annual Validation) - P4 OK、配布ZIP再作成済み、Kazumax実機確認待ち
 - Manual_Opt - 完了（共通テンプレート同期済み）
-- v1.1 Update Strategy - Dex(P2)回答済み、Kazumax方針了承待ち
 
 ## 次の担当
 
+- **Dex**: Cycle45のP4レビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall.md`）。
+- **Kazumax**: Cycle44 v1.11の配布を行う。更新利用者には、新版の「作業開始.bat」ではなく「データを引き継いで更新.bat」を最初に押すよう案内する。
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
-- **CC**: Kazumaxの最終確認OK後、作業フォルダーを丸ごと圧縮せず、クリーンな配布用フォルダーからv1.10 ZIPを作成・展開起動試験する。
-- **Dex**: Cycle44 Take4（手順書のNG-5是正・ZIP再作成）のP4再レビューを行う。
-- **Kazumax**: Cycle41の様式2-4をExcelで軽く目視確認する。Cycle38とCycle39の選択丸、およびCycle37の配布ZIP実機確認とあわせ、最終統合の可否を判断する。
-- **Kazumax / Air**: `v1_1_update_strategy_response.md` の横並び更新方式を確認し、了承後にAirが実装Blueprintを作成する。
 
 ## 今回読むべきファイル
 
