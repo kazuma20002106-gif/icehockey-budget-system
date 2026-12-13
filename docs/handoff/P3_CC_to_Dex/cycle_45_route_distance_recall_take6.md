@@ -1,7 +1,7 @@
 # Cycle 45 Take6 P3報告
 
 対象: `docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take5.md`（Handoff通番9）
-Commit: `(この報告をコミットする変更に含む)`
+Commit: `8498191`
 
 ## 1. NG-7: 区間の直接編集で、以前の自動補完額が残る問題の是正
 
