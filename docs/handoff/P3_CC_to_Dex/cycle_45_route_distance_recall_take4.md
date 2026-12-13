@@ -58,4 +58,4 @@ Take3報告で「選手変更時に一度だけ想定外の結果が出たが再
 ## 版番号・コミット
 
 - `app.version`: `v1.12`（Take3から変更なし、Take4もJS修正のみのため据え置き）
-- commit hash: （このコミット後に追記）
+- commit hash: 3d72d20
