@@ -497,7 +497,22 @@
         function closeDigitSpinner(){ const s=document.getElementById('digitSpinner'); if(s) s.style.display='none'; }
         function openDistanceSpinner(el){ if(el.disabled) return; closeDigitSpinner(); currentSpinnerTarget = el; const s=document.getElementById('distanceSpinner'); s.style.display='block'; const r=el.getBoundingClientRect(); const sh=s.offsetHeight; s.style.top=(window.scrollY+r.top-sh-4)+'px'; let leftX=window.scrollX+r.left-30; if(leftX<0) leftX=10; s.style.left=leftX+'px'; }
         function closeDistanceSpinner(){ const s=document.getElementById('distanceSpinner'); if(s) s.style.display='none'; }
-        function spinDigit(amount, dir){ if(!currentSpinnerTarget) return; let v=parseInt(currentSpinnerTarget.value,10); if(isNaN(v)) v=0; v+=amount*dir; if(v<0) v=0; currentSpinnerTarget.value=v; if(currentSpinnerTarget.classList.contains('distance-input')||currentSpinnerTarget.id==='transportRate') recalculateTransportCosts(); else if(currentSpinnerTarget.id==='accommodationRate') recalculateAccommodationCosts(); else calculateTotals(); }
+        // スピナーは対象欄のvalueを直接書き換えるだけでinput/changeイベントを発火しないため、
+        // 通常の手入力検知（距離欄input・交通費oninput）を素通りしてしまう。これを放置すると、
+        // 自家用車かつ距離自動補完が進行中の行で、マウスのスピナー操作による距離・交通費の
+        // 一時的な変更（0へ戻す等を含む）が「手入力」として検知されず、後から届く古い補完応答が
+        // 上書きしてしまう（Cycle45 Take2 NG-3）。スピナー操作も明示操作として、対象が支出行
+        // 内の欄であれば常にその行の未完了補完要求を無効化する。
+        function spinDigit(amount, dir){
+            if(!currentSpinnerTarget) return;
+            let v=parseInt(currentSpinnerTarget.value,10); if(isNaN(v)) v=0; v+=amount*dir; if(v<0) v=0;
+            currentSpinnerTarget.value=v;
+            const row=currentSpinnerTarget.closest('.expense-row');
+            if(row) bumpDistanceToken(row);
+            if(currentSpinnerTarget.classList.contains('distance-input')||currentSpinnerTarget.id==='transportRate') recalculateTransportCosts();
+            else if(currentSpinnerTarget.id==='accommodationRate') recalculateAccommodationCosts();
+            else calculateTotals();
+        }
         document.addEventListener('click', function(e){
             const sp=document.getElementById('digitSpinner'), dp=document.getElementById('distanceSpinner');
             if(sp && sp.style.display==='block' && !sp.contains(e.target) && !e.target.classList.contains('cost-input')) closeDigitSpinner();
@@ -506,6 +521,26 @@
 
         // ===== 区間 =====
         function updateRoute(el){ const g=el.closest('.input-group'); const ins=g.querySelectorAll('input[type="text"]'); const h=g.querySelector('.route-hidden'); const f=ins[0].value||'', t=ins[1].value||''; h.value=(f||t)?(f+'～'+t):''; }
+        // 選手の登録済み出発地点を、連動する支出行の出発地欄へ表示する。
+        // 交通手段にかかわらず行う既存機能（Cycle45以前からの挙動）で、距離API呼び出し・
+        // 交通費計算とは独立している。手入力済み（depManual）または既に値がある欄は書き換えない。
+        function syncDepartureFromMember(eRow){
+            if(!eRow) return;
+            if(eRow.dataset.depManual==='1') return;
+            const routeHidden=eRow.querySelector('.route-hidden');
+            if(!routeHidden) return;
+            const routeGroup=routeHidden.closest('.input-group');
+            const routeInputs=routeGroup.querySelectorAll('input[type="text"]');
+            const idx=rowIndex(eRow);
+            const rRow=rosterBody.querySelectorAll('tr')[idx];
+            const nameInput=rRow ? rRow.querySelector('.name-input') : null;
+            if(!nameInput || !nameInput.value) return;
+            const member=membersData.find(m=>m.name===nameInput.value);
+            if(member && member.departurePoint && routeInputs[0].value.trim()!==member.departurePoint){
+                routeInputs[0].value=member.departurePoint;
+                updateRoute(routeInputs[0]);
+            }
+        }
         function autoFillDeparture(el){
             const row=el.closest('tr'); const idx=rowIndex(row);
             const member=membersData.find(m=>m.name===el.value);
@@ -515,15 +550,31 @@
             if(ageInput && !ageInput.value && member.age != null){ ageInput.value=member.age; }
             const roleSelect=row.querySelector('.role-select');
             if(roleSelect && member.role){ roleSelect.value=member.role; }
-            // 選手選択は距離自動補完の3トリガーの1つ。出発地の補完・距離APIの要否判定は
-            // tryAutoRecallDistance側のガード条件（距離欄空欄・交通費未編集等）に一本化する。
             const eRow=expenseBody.querySelectorAll('tr')[idx];
-            if(eRow) tryAutoRecallDistance(eRow);
+            if(eRow){
+                // 出発地点の表示は交通手段にかかわらず常に行う（Cycle45 Take2 NG-2是正）。
+                syncDepartureFromMember(eRow);
+                // 距離API呼び出し・交通費計算（自家用車限定）はtryAutoRecallDistance側のガード条件に一本化する。
+                tryAutoRecallDistance(eRow);
+            }
             updateCounts();
         }
         function initRoutes(){
             document.querySelectorAll('.route-hidden').forEach(h=>{
-                if(h.value){ const parts=h.value.split(/～|〜/); const g=h.closest('.input-group'); const ins=g.querySelectorAll('input[type="text"]'); ins[0].value=parts[0]||''; if(parts.length>1) ins[1].value=parts[1]||''; }
+                if(h.value){
+                    const parts=h.value.split(/～|〜/); const g=h.closest('.input-group'); const ins=g.querySelectorAll('input[type="text"]');
+                    const dep=parts[0]||''; const dest=parts.length>1?(parts[1]||''):'';
+                    ins[0].value=dep; ins[1].value=dest;
+                    // 保存済みの区間は、選手・会場の変更時にtryAutoRecallDistanceが
+                    // 勝手に書き換えないよう、読込時点で「手入力済み」として保護する
+                    // （Cycle45 Take2 NG-1: 距離欄が空欄・交通費0の既存行でも、保存済み
+                    // 区間そのものは常に保護対象とする）。
+                    const row=h.closest('tr');
+                    if(row){
+                        if(dep) row.dataset.depManual='1';
+                        if(dest) row.dataset.destManual='1';
+                    }
+                }
             });
         }
 
@@ -815,19 +866,9 @@
             let destination=routeInputs[1].value.trim();
 
             // 出発地を利用者が手入力していない限り、連動する名簿行の選手の登録済み出発地点に
-            // 追従させる（手入力済みの出発地は書き換えない）。
-            if(row.dataset.depManual!=='1'){
-                const idx=rowIndex(row);
-                const rRow=rosterBody.querySelectorAll('tr')[idx];
-                const nameInput=rRow ? rRow.querySelector('.name-input') : null;
-                if(nameInput && nameInput.value){
-                    const member=membersData.find(m=>m.name===nameInput.value);
-                    if(member && member.departurePoint && routeInputs[0].value.trim()!==member.departurePoint){
-                        routeInputs[0].value=member.departurePoint;
-                        updateRoute(routeInputs[0]);
-                    }
-                }
-            }
+            // 追従させる（手入力済みの出発地は書き換えない）。表示用の同期はsyncDepartureFromMember
+            // に一本化（NG-2是正：交通手段にかかわらず行う既存機能と共通化）。
+            syncDepartureFromMember(row);
             departure=routeInputs[0].value.trim();
             // 到着地を利用者が手入力していない限り、活動会場に追従させる
             // （手入力済みの到着地は書き換えない）。

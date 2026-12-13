@@ -1,5 +1,8 @@
 # CURRENT STATUS
 
+Handoff通番（最新）: 2
+Open handoffs: 2 / Dex(P4) / Cycle 45 Take2レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take2.md`
+
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
 
@@ -117,18 +120,21 @@
 - **運用改善**: 試運転ルールをv0.2へ更新。知識候補に加え、第三者へ説明できるケーススタディの作成・事実監査・保存承認の流れを追加。
 - **状態**: 試運転の後付け保存を完了。次案件で候補提示とケーススタディ提案が自走するかを検証する。
 
-## Cycle 45: 選手選択時の距離記憶・自動補完（Dex(P4)レビュー待ち）
+## Cycle 45: 選手選択時の距離記憶・自動補完（Take2・Dex(P4)レビュー待ち）
 
 - **状態**: P2で、入力順に依存しない補完方針を承認した。初期表示の誤発火、保存済み/手入力済み値、通信中に利用者が変更した値を保護する条件を追加。DB/Java/Mapper/schema/Excelは変更対象外。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_45_route_distance_recall.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_45_route_distance_recall.md`
 - **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall.md`
 - **状態**: `form.html`の距離補完JavaScriptを実装（旧`autoFetchDistance`を`tryAutoRecallDistance`へ一本化）。選手選択・交通手段の自家用車変更・会場変更の3トリガーのみで発火し、IIFE初期化・`syncAllDistanceLocks(false)`・`initRoutes()`では発火しない。行ごとの単調増加トークンで非同期競合を防止し、応答到着時にトークン・交通手段・出発地・到着地・距離欄空欄・交通費未編集を全て再確認する。出発地・到着地は利用者が直接編集するまで選手/会場の最新値に追従し続け、手入力した時点でその欄だけロックする設計（隔離検証中に会場変更時の追従漏れを発見し是正）。隔離環境（`compose.backup-verify.override.yaml`流用、`budget-cycle45-test`）で、入力順6パターン・未記憶区間・非自家用車・手入力保護・非同期競合（fetch遅延harness）・既存活動保護・複製時0リセットをすべて確認。Docker pilotで`mvn -B test`全171件成功。`app.version`をv1.11→v1.12へ更新。実際の開発用コンテナには一切触れていない。
-- **次担当**: Dex(P4)。6入力順序・手入力保護・非同期競合・既存活動保護の検証結果と、出発地/到着地の手入力フラグ設計修正を確認する。
+- **P4判定**: NG。保存済み区間の上書き、非自家用車での出発地補完後退、スピナー操作と非同期応答の競合を同一修正束で是正する。詳細: `docs/handoff/P4_Rollback/cycle_45_route_distance_recall.md`。
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take2.md`
+- **状態**: NG-1〜NG-3をまとめて是正。(NG-1) `initRoutes()`で保存済み区間を復元する際、非空ならdepManual/destManualを立てて保護し、選手・会場変更での上書きを防止。(NG-2) 出発地点の表示補完を`syncDepartureFromMember()`として独立させ、交通手段にかかわらず選手選択で動作するよう復旧（距離API・交通費計算は引き続き自家用車限定）。(NG-3) `spinDigit()`冒頭でその行の`bumpDistanceToken()`を呼ぶようにし、マウスのスピナー操作（input/changeイベントを発火しない）も明示操作として未完了の補完要求を無効化するようにした。NG-3は実際のマウスクリックで交通費スピナーを操作し、25秒遅延させたfetchの古い応答が手動設定値を上書きしないことを確認した。検証は既存の共用試験ボリュームを再利用・削除せず、Take2専用の新規隔離環境（`budget-cycle45-take2-*`）で実施し、使用後にその専用環境のみ削除した。Docker pilotで`mvn -B test`全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
+- **次担当**: Dex(P4)。NG-1〜NG-3の是正内容とTake2の検証範囲（6順序は代表2パターン、スピナー実クリックは交通費欄のみ）を確認する。配布ZIP作成はP4 OKまで保留。
 
 ## Current Cycle
 
-- Cycle 45 (Route Distance Recall) - CC実装・隔離検証完了、Dex(P4)レビュー待ち
+- Cycle 45 (Route Distance Recall) - Take2完了、Dex(P4)レビュー待ち
 - Cycle 44 (One-Click Update) - Take4 P4 OK、v1.11配布ZIPを送付可能
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
@@ -142,7 +148,7 @@
 
 ## 次の担当
 
-- **Dex**: Cycle45のP4レビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall.md`）。
+- **Dex**: Cycle45 Take2のP4レビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take2.md`）。
 - **Kazumax**: Cycle44 v1.11の配布を行う。更新利用者には、新版の「作業開始.bat」ではなく「データを引き継いで更新.bat」を最初に押すよう案内する。
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 
