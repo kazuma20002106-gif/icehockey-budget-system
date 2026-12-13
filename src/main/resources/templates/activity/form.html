@@ -486,6 +486,10 @@
     <script th:inline="javascript">
         /*<![CDATA[*/
         const membersData = /*[[${members}]]*/ [];
+        // 複製直後の画面かどうか。複製は距離・交通費をサーバー側で意図的に空欄/0へ
+        // リセットしており、JSの自動補完で再計算させる設計のため、複製時は
+        // 既存行への自動保護（costManual）の対象から外す（Cycle45 Take3 NG-4）。
+        const isDuplicated = /*[[${duplicated}]]*/ false;
         /*]]>*/
 
         const rosterBody = document.getElementById('rosterBody');
@@ -508,10 +512,26 @@
             let v=parseInt(currentSpinnerTarget.value,10); if(isNaN(v)) v=0; v+=amount*dir; if(v<0) v=0;
             currentSpinnerTarget.value=v;
             const row=currentSpinnerTarget.closest('.expense-row');
-            if(row) bumpDistanceToken(row);
-            if(currentSpinnerTarget.classList.contains('distance-input')||currentSpinnerTarget.id==='transportRate') recalculateTransportCosts();
-            else if(currentSpinnerTarget.id==='accommodationRate') recalculateAccommodationCosts();
-            else calculateTotals();
+            if(row){
+                bumpDistanceToken(row);
+                // 交通費欄のスピナー操作も、キーボード入力と同様に「手入力済み」として扱う。
+                // 明示的に0円へ設定した場合も含め、以後の自動補完で上書きしない（Cycle45 Take3 NG-4）。
+                if(currentSpinnerTarget.matches('input[name*=".transportCost"]')) row.dataset.costManual='1';
+            }
+            if(currentSpinnerTarget.classList.contains('distance-input')){
+                // 対象行のみ再計算する。recalculateTransportCosts()（全行再計算）を使うと、
+                // ある行の距離を操作しただけで他の参加者の保存済み交通費まで変化してしまう
+                // （Cycle45 Take3 NG-5）。
+                if(row) calculateTransportCostForRow(row);
+                calculateTotals();
+            } else if(currentSpinnerTarget.id==='transportRate'){
+                // 交通費単価の変更は全行の再計算が正しい既存仕様（維持）。
+                recalculateTransportCosts();
+            } else if(currentSpinnerTarget.id==='accommodationRate'){
+                recalculateAccommodationCosts();
+            } else {
+                calculateTotals();
+            }
         }
         document.addEventListener('click', function(e){
             const sp=document.getElementById('digitSpinner'), dp=document.getElementById('distanceSpinner');
@@ -559,8 +579,9 @@
             }
             updateCounts();
         }
-        function initRoutes(){
+        function initRoutes(protectExistingCost){
             document.querySelectorAll('.route-hidden').forEach(h=>{
+                const row=h.closest('tr');
                 if(h.value){
                     const parts=h.value.split(/～|〜/); const g=h.closest('.input-group'); const ins=g.querySelectorAll('input[type="text"]');
                     const dep=parts[0]||''; const dest=parts.length>1?(parts[1]||''):'';
@@ -569,11 +590,16 @@
                     // 勝手に書き換えないよう、読込時点で「手入力済み」として保護する
                     // （Cycle45 Take2 NG-1: 距離欄が空欄・交通費0の既存行でも、保存済み
                     // 区間そのものは常に保護対象とする）。
-                    const row=h.closest('tr');
                     if(row){
                         if(dep) row.dataset.depManual='1';
                         if(dest) row.dataset.destManual='1';
                     }
+                }
+                // 複製ではない既存活動を開いた場合、保存済みの交通費（明示的な0円を含む）も
+                // 読込時点から保護する。複製時はサーバー側で距離・交通費を意図的にリセットして
+                // JSの自動補完で再計算させる設計のため対象外とする（Cycle45 Take3 NG-4）。
+                if(protectExistingCost && row){
+                    row.dataset.costManual='1';
                 }
             });
         }
@@ -836,10 +862,13 @@
             if(el===texts[0]) row.dataset.depManual='1';
             else if(el===texts[1]) row.dataset.destManual='1';
         }
-        // 交通費欄をユーザーが直接編集したときだけ呼ぶ。
+        // 交通費欄をユーザーが直接編集したときだけ呼ぶ。0円への変更も「手入力済み」として扱い、
+        // 以後の自動補完では上書きしない（Cycle45 Take3 NG-4: 初期値の0と明示操作の0を区別する）。
         function onTransportCostManualInput(el){
             calculateTotals();
-            bumpDistanceToken(el.closest('tr'));
+            const row=el.closest('tr');
+            bumpDistanceToken(row);
+            if(row) row.dataset.costManual='1';
         }
 
         // 選手選択・交通手段の自家用車への変更・活動会場の変更の3トリガーから共通で呼ぶ。
@@ -856,6 +885,9 @@
             const distInput=row.querySelector('.distance-input');
             const costInput=row.querySelector('input[name*=".transportCost"]');
             if(!isDistanceEmptyForRecall(distInput)) return;
+            // costManualは、値が0かどうかに関わらず「利用者が明示的に設定した」ことを示す
+            // （Cycle45 Take3 NG-4: 初期値の0と明示操作の0を区別する）。
+            if(row.dataset.costManual==='1') return;
             if(!isTransportCostUneditedForRecall(costInput)) return;
 
             const routeHidden=row.querySelector('.route-hidden');
@@ -895,6 +927,7 @@
             if(row.dataset.distToken!==myToken) return;
             if(getTransportMethod(row)!=='自家用車') return;
             if(!isDistanceEmptyForRecall(distInput)) return;
+            if(row.dataset.costManual==='1') return;
             if(!isTransportCostUneditedForRecall(costInput)) return;
             if(routeInputs[0].value.trim()!==departure) return;
             if(routeInputs[1].value.trim()!==destination) return;
@@ -957,9 +990,10 @@
 
         // ===== 初期化 =====
         (function(){
-            if(rosterBody.querySelectorAll('tr').length===0){ addRow(); }
+            const hadPersistedRows = rosterBody.querySelectorAll('tr').length > 0;
+            if(!hadPersistedRows){ addRow(); }
             else { reindexAll(); }
-            initRoutes();
+            initRoutes(hadPersistedRows && !isDuplicated);
             rosterBody.querySelectorAll('.name-input').forEach(mirrorName);
             syncAllDistanceLocks(false); // 初期表示: 距離欄の有効/無効切替のみ。保存済み交通費は再計算しない
             calculateTotals();
