@@ -66,4 +66,4 @@ P4差し戻し（`docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take2.
 ## 版番号・コミット
 
 - `app.version`: `v1.12`（Take2から変更なし、Take3もJS修正のみのため据え置き）
-- commit hash: （このコミット後に追記）
+- commit hash: d628e34
