@@ -563,6 +563,11 @@
         }
         function autoFillDeparture(el){
             const row=el.closest('tr'); const idx=rowIndex(row);
+            const eRow=expenseBody.querySelectorAll('tr')[idx];
+            // 氏名の確定は、未登録名・空欄であっても、この行に対する以前の未完了の
+            // 距離自動補完要求を必ず無効化する（Cycle45 Take4 NG-6: 選手を変更・未登録名や
+            // 空欄へ確定した場合、旧選手の応答が後から届いて反映されることを防ぐ）。
+            if(eRow) bumpDistanceToken(eRow);
             const member=membersData.find(m=>m.name===el.value);
             if(!member){ updateCounts(); return; }
             // 登録済みの年齢・種別を名簿行に呼び出し（未入力のときのみ）
@@ -570,7 +575,6 @@
             if(ageInput && !ageInput.value && member.age != null){ ageInput.value=member.age; }
             const roleSelect=row.querySelector('.role-select');
             if(roleSelect && member.role){ roleSelect.value=member.role; }
-            const eRow=expenseBody.querySelectorAll('tr')[idx];
             if(eRow){
                 // 出発地点の表示は交通手段にかかわらず常に行う（Cycle45 Take2 NG-2是正）。
                 syncDepartureFromMember(eRow);
@@ -606,7 +610,12 @@
 
         // ===== 名簿⇔支出 連動 =====
         function rowIndex(row){ const parent=row.parentElement; return Array.prototype.indexOf.call(parent.children, row); }
-        function mirrorName(el){ const idx=rowIndex(el.closest('tr')); const eRow=expenseBody.querySelectorAll('tr')[idx]; if(eRow){ const m=eRow.querySelector('.name-mirror'); if(m) m.value=el.value; } updateMemberList(); }
+        // 氏名欄の入力ごと（oninput）に呼ばれる。1文字でも書き換わった時点で、この行に対する
+        // 以前の未完了の距離自動補完要求を無効化する（Cycle45 Take4 NG-6:
+        // A選手の応答を待っている間にB選手へ入力中の段階で、Aの応答が反映されることを防ぐ）。
+        // bumpDistanceToken自体は新しい検索を起こさないため、初期表示時にこの関数が呼ばれても
+        // 「初期表示では検索しない」という既存条件は維持される。
+        function mirrorName(el){ const idx=rowIndex(el.closest('tr')); const eRow=expenseBody.querySelectorAll('tr')[idx]; if(eRow){ const m=eRow.querySelector('.name-mirror'); if(m) m.value=el.value; bumpDistanceToken(eRow); } updateMemberList(); }
         function toggleAccom(chk){ const h=chk.closest('td').querySelector('.accom-hidden'); if(h) h.value = chk.checked ? 'true' : 'false'; recalculateAccommodationCosts(); }
 
         // ===== 宿泊費自動計算 =====
