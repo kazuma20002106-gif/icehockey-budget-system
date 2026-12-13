@@ -517,6 +517,10 @@
                 // 交通費欄のスピナー操作も、キーボード入力と同様に「手入力済み」として扱う。
                 // 明示的に0円へ設定した場合も含め、以後の自動補完で上書きしない（Cycle45 Take3 NG-4）。
                 if(currentSpinnerTarget.matches('input[name*=".transportCost"]')) row.dataset.costManual='1';
+                // 距離欄のスピナー操作も明示操作であり、以後は自動補完由来（distAuto）の値ではない
+                // ため、選手/会場の切替による自動破棄（invalidateAutoDistance）の対象から外す
+                // （Cycle45 Take5）。
+                if(currentSpinnerTarget.classList.contains('distance-input')) delete row.dataset.distAuto;
             }
             if(currentSpinnerTarget.classList.contains('distance-input')){
                 // 対象行のみ再計算する。recalculateTransportCosts()（全行再計算）を使うと、
@@ -557,9 +561,27 @@
             if(!nameInput || !nameInput.value) return;
             const member=membersData.find(m=>m.name===nameInput.value);
             if(member && member.departurePoint && routeInputs[0].value.trim()!==member.departurePoint){
+                // 出発地が実際に変わる＝選手の切替等で区間の前提が変わるため、この行の距離・
+                // 交通費がすでに自動補完済み（distAuto、手入力/保存値ではない）であれば、新しい
+                // 区間に対して古くなった値をここで破棄する。破棄後はtryAutoRecallDistance側の
+                // 「距離欄が空欄」判定により、新しい出発地で再取得される
+                // （Cycle45 Take5: 選手切替後に旧選手の距離・交通費が取り残される問題の是正）。
+                invalidateAutoDistance(eRow);
                 routeInputs[0].value=member.departurePoint;
                 updateRoute(routeInputs[0]);
             }
+        }
+        // 自動補完（tryAutoRecallDistance）が書き込んだ距離・交通費だけを対象に無効化する。
+        // 手入力・スピナー操作済み（distAuto未設定）やcostManualで保護された行には一切触れない。
+        function invalidateAutoDistance(row){
+            if(!row) return;
+            if(row.dataset.distAuto!=='1') return;
+            if(row.dataset.costManual==='1') return;
+            const distInput=row.querySelector('.distance-input');
+            const costInput=row.querySelector('input[name*=".transportCost"]');
+            if(distInput && !distInput.disabled) distInput.value='';
+            if(costInput && !costInput.disabled) costInput.value='';
+            delete row.dataset.distAuto;
         }
         function autoFillDeparture(el){
             const row=el.closest('tr'); const idx=rowIndex(row);
@@ -813,6 +835,7 @@
             if(method && method!=='自家用車'){
                 distInput.value='';
                 distInput.disabled=true;
+                delete row.dataset.distAuto;
                 closeDistanceSpinner();
             } else {
                 distInput.disabled=false;
@@ -883,6 +906,15 @@
         // 選手選択・交通手段の自家用車への変更・活動会場の変更の3トリガーから共通で呼ぶ。
         // 初期表示(IIFE)・initRoutes()・syncAllDistanceLocks(false)・編集画面を開いただけの
         // 時点では一切呼ばない（呼び出し側で制御する）。
+        // 要求を出した時点の名簿行・氏名を取得する。応答到着時に、同じ支出行に接続している
+        // 名簿行の氏名が要求時と変わっていないかを照合するために使う
+        // （Cycle45 Take4 NG: トークン無効化だけでなく、応答時にも氏名・行対応を照合する）。
+        function captureRosterIdentity(eRow){
+            const idx=rowIndex(eRow);
+            const rRow=rosterBody.querySelectorAll('tr')[idx];
+            const nameInput=rRow ? rRow.querySelector('.name-input') : null;
+            return { rRow: rRow||null, name: nameInput ? nameInput.value : '' };
+        }
         async function tryAutoRecallDistance(row){
             if(!row) return;
             // どの呼び出しも、この行に対する以前の未完了補完要求をまず無効化する。
@@ -893,36 +925,38 @@
 
             const distInput=row.querySelector('.distance-input');
             const costInput=row.querySelector('input[name*=".transportCost"]');
+            const routeHidden=row.querySelector('.route-hidden');
+            if(!routeHidden) return;
+            const routeGroup=routeHidden.closest('.input-group');
+            const routeInputs=routeGroup.querySelectorAll('input[type="text"]');
+
+            // 出発地・到着地の追従は、距離欄が空欄かどうかに関わらず先に行う。すでに自動補完済み
+            // （distAuto）の距離・交通費が、出発地/到着地の変化（選手切替・会場変更）で区間の前提
+            // ごと古くなっている場合はここで破棄され、以後の空欄判定で新しい区間として再取得される
+            // （Cycle45 Take5: 選手切替後に旧選手の距離・交通費が取り残される問題の是正）。
+            syncDepartureFromMember(row);
+            if(row.dataset.destManual!=='1'){
+                const venueInput=document.querySelector('input[name="project.locationVenue"]');
+                const venue=venueInput ? venueInput.value.trim() : '';
+                if(venue && routeInputs[1].value.trim()!==venue){
+                    invalidateAutoDistance(row);
+                    routeInputs[1].value=venue;
+                    updateRoute(routeInputs[1]);
+                }
+            }
+
             if(!isDistanceEmptyForRecall(distInput)) return;
             // costManualは、値が0かどうかに関わらず「利用者が明示的に設定した」ことを示す
             // （Cycle45 Take3 NG-4: 初期値の0と明示操作の0を区別する）。
             if(row.dataset.costManual==='1') return;
             if(!isTransportCostUneditedForRecall(costInput)) return;
 
-            const routeHidden=row.querySelector('.route-hidden');
-            if(!routeHidden) return;
-            const routeGroup=routeHidden.closest('.input-group');
-            const routeInputs=routeGroup.querySelectorAll('input[type="text"]');
-            let departure=routeInputs[0].value.trim();
-            let destination=routeInputs[1].value.trim();
-
-            // 出発地を利用者が手入力していない限り、連動する名簿行の選手の登録済み出発地点に
-            // 追従させる（手入力済みの出発地は書き換えない）。表示用の同期はsyncDepartureFromMember
-            // に一本化（NG-2是正：交通手段にかかわらず行う既存機能と共通化）。
-            syncDepartureFromMember(row);
-            departure=routeInputs[0].value.trim();
-            // 到着地を利用者が手入力していない限り、活動会場に追従させる
-            // （手入力済みの到着地は書き換えない）。
-            if(row.dataset.destManual!=='1'){
-                const venueInput=document.querySelector('input[name="project.locationVenue"]');
-                const venue=venueInput ? venueInput.value.trim() : '';
-                if(venue && routeInputs[1].value.trim()!==venue){
-                    routeInputs[1].value=venue;
-                    updateRoute(routeInputs[1]);
-                }
-            }
-            destination=routeInputs[1].value.trim();
+            const departure=routeInputs[0].value.trim();
+            const destination=routeInputs[1].value.trim();
             if(!departure || !destination) return;
+
+            // 要求時点の名簿行・氏名を記録する（応答時の氏名・行対応照合用）。
+            const requestIdentity=captureRosterIdentity(row);
 
             let data;
             try{
@@ -934,18 +968,27 @@
             // 応答到着時の全再確認。トークン・交通手段・出発地・到着地・距離欄空欄・交通費未編集の
             // いずれか1つでも通信中に変化していれば、古い応答として破棄する（非同期競合対策）。
             if(row.dataset.distToken!==myToken) return;
+            if(!expenseBody.contains(row)) return; // 通信中に行削除済み
             if(getTransportMethod(row)!=='自家用車') return;
             if(!isDistanceEmptyForRecall(distInput)) return;
             if(row.dataset.costManual==='1') return;
             if(!isTransportCostUneditedForRecall(costInput)) return;
             if(routeInputs[0].value.trim()!==departure) return;
             if(routeInputs[1].value.trim()!==destination) return;
+            // 氏名・行対応の再照合: 通信中に名簿行が入れ替わっている、または対応する名簿行の
+            // 氏名が要求時と変わっていれば、トークン・区間が一致していても破棄する
+            // （Cycle45 Take4 NG: 応答時の氏名・行対応照合）。
+            const responseIdentity=captureRosterIdentity(row);
+            if(!responseIdentity.rRow || !rosterBody.contains(responseIdentity.rRow)) return;
+            if(responseIdentity.rRow!==requestIdentity.rRow) return;
+            if(responseIdentity.name!==requestIdentity.name) return;
 
             if(!data || !(data.distanceKm>0)) return; // 0以下・非数値では推測しない
 
             distInput.value=data.distanceKm;
             const rate=parseInt(document.getElementById('transportRate').value,10)||18;
             costInput.value=data.distanceKm*rate;
+            row.dataset.distAuto='1';
             calculateTotals();
         }
 
@@ -1023,6 +1066,9 @@
                 const row=e.target.closest('tr');
                 // 距離欄の手入力は、この行に対する未完了の距離自動補完要求を無効化する。
                 bumpDistanceToken(row);
+                // 手入力した時点で自動補完由来（distAuto）ではなくなるため、選手/会場の切替に
+                // よる自動破棄（invalidateAutoDistance）の対象から外す（Cycle45 Take5）。
+                if(row) delete row.dataset.distAuto;
                 if(row) calculateTransportCostForRow(row);
                 calculateTotals();
             }

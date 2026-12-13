@@ -1,7 +1,7 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 6
-Open handoffs: 6 / Dex(P4) / Cycle 45 Take4レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take4.md`
+Handoff通番（最新）: 8
+Open handoffs: 8 / Dex(P4) / Cycle 45 Take5レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
@@ -120,7 +120,7 @@ Open handoffs: 6 / Dex(P4) / Cycle 45 Take4レビュー待ち / `docs/handoff/P3
 - **運用改善**: 試運転ルールをv0.2へ更新。知識候補に加え、第三者へ説明できるケーススタディの作成・事実監査・保存承認の流れを追加。
 - **状態**: 試運転の後付け保存を完了。次案件で候補提示とケーススタディ提案が自走するかを検証する。
 
-## Cycle 45: 選手選択時の距離記憶・自動補完（Take4・Dex(P4)レビュー待ち）
+## Cycle 45: 選手選択時の距離記憶・自動補完（Take4 P4保留・Take5待ち）
 
 - **状態**: P2で、入力順に依存しない補完方針を承認した。初期表示の誤発火、保存済み/手入力済み値、通信中に利用者が変更した値を保護する条件を追加。DB/Java/Mapper/schema/Excelは変更対象外。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_45_route_distance_recall.md`
@@ -136,11 +136,14 @@ Open handoffs: 6 / Dex(P4) / Cycle 45 Take4レビュー待ち / `docs/handoff/P3
 - **P4 Take3判定**: NG。選手名入力中・未登録名や空欄確定時に古い選手の距離応答が残る競合を是正する。`docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take3.md`
 - **P3報告(Take4)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take4.md`
 - **状態**: NG-6を是正。`mirrorName()`（氏名欄の`oninput`、全キーストローク）で対応する支出行の`bumpDistanceToken()`を呼ぶようにし、1文字でも入力が変化した時点で以前の未完了要求を無効化するようにした。`autoFillDeparture()`も、未登録名・空欄への確定を含め、関数先頭で無条件にトークンを進めるよう変更した（従来は`!member`で早期returnしトークンを進めないまま抜けていた）。実際のテストで、A選手確定後にfetch応答前でB選手へ入力中・未登録名確定・空欄確定の3パターンすべてで、Aの古い応答が反映されないことを確認した。既存活動の初期表示での非発火、6入力順序全件、NG-4（明示0円保護）、NG-5（距離スピナー対象行限定）をTake4専用の新規隔離環境（`budget-cycle45-take4-*`、既存の共用ボリューム・他Take環境は未使用）で再確認した。Docker pilotで`mvn -B test`全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
-- **次担当**: Dex(P4)。NG-6の是正内容と検証結果を確認する。配布ZIP作成はP4 OKまで保留。
+- **P4 Take4判定**: 保留。氏名入力時の要求無効化は改善したが、応答時の氏名・行対応照合と関連する競合検証が未達。`docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take4.md`
+- **P3報告(Take5)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`
+- **状態**: Take4の未達2件を是正。(1) `tryAutoRecallDistance()`の応答時再確認に、トークン・区間文字列照合とは独立した「氏名・行対応照合」を追加。要求時に名簿行の実体・氏名を記録し、応答時に支出行がDOMに接続中であること、対応する名簿行の実体・氏名が要求時と変わっていないことを確認してから値を反映する。(2) 検証中、A選手の自動補完完了後にB選手へ切替えると出発地だけが追従し、A由来の距離・交通費が取り残される別の欠陥を発見し是正した。行ごとの`distAuto`フラグ（自動補完由来であることを示す、手入力・スピナー操作で即解除）を追加し、出発地・到着地が実際に変化した時点で自動補完値のみを破棄・再取得する。保存済み・手入力値（`depManual`/`destManual`/`costManual`）は対象外。出発地点が偶然同一の選手2名を用いた隔離検証で、同一区間での切替（値維持）・異なる区間への切替（遅延応答を含め正しく再取得・旧応答discard）・B入力途中/未登録名/空欄確定を経た最終確定・行削除中の競合を確認し、実際に保存したDB値が表示値と一致することも確認した。NG-4・NG-5は実クリックで回帰確認済み。Docker pilotで`mvn -B test`全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
+- **次担当**: Dex(P4)。Cycle45 Take5のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`）。配布ZIP作成はP4 OKまで保留。
 
 ## Current Cycle
 
-- Cycle 45 (Route Distance Recall) - Take4完了、Dex(P4)レビュー待ち
+- Cycle 45 (Route Distance Recall) - Take5完了、Dex(P4)レビュー待ち
 - Cycle 44 (One-Click Update) - Take4 P4 OK、v1.11配布ZIPを送付可能
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
@@ -154,7 +157,7 @@ Open handoffs: 6 / Dex(P4) / Cycle 45 Take4レビュー待ち / `docs/handoff/P3
 
 ## 次の担当
 
-- **Dex**: Cycle45 Take4のP4レビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take4.md`）。
+- **Dex**: Cycle45 Take5のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`）。
 - **Kazumax**: Cycle44 v1.11の配布を行う。更新利用者には、新版の「作業開始.bat」ではなく「データを引き継いで更新.bat」を最初に押すよう案内する。
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 
