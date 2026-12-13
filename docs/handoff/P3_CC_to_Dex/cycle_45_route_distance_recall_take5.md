@@ -1,7 +1,7 @@
 # Cycle 45 Take5 P3報告
 
 対象: `docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take4.md`（Handoff通番7）
-Commit: `(この報告をコミットする変更に含む)`
+Commit: `38a55f9`
 
 ## 1. 未達: 応答時の氏名・行対応照合
 
