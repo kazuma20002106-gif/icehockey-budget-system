@@ -1,7 +1,7 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 8
-Open handoffs: 8 / Dex(P4) / Cycle 45 Take5レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`
+Handoff通番（最新）: 10
+Open handoffs: 10 / Dex(P4) / Cycle 45 Take6レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
@@ -120,7 +120,7 @@ Open handoffs: 8 / Dex(P4) / Cycle 45 Take5レビュー待ち / `docs/handoff/P3
 - **運用改善**: 試運転ルールをv0.2へ更新。知識候補に加え、第三者へ説明できるケーススタディの作成・事実監査・保存承認の流れを追加。
 - **状態**: 試運転の後付け保存を完了。次案件で候補提示とケーススタディ提案が自走するかを検証する。
 
-## Cycle 45: 選手選択時の距離記憶・自動補完（Take4 P4保留・Take5待ち）
+## Cycle 45: 選手選択時の距離記憶・自動補完（Take6完了・Take6 P4レビュー待ち・Kazumax判断依頼あり）
 
 - **状態**: P2で、入力順に依存しない補完方針を承認した。初期表示の誤発火、保存済み/手入力済み値、通信中に利用者が変更した値を保護する条件を追加。DB/Java/Mapper/schema/Excelは変更対象外。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_45_route_distance_recall.md`
@@ -139,11 +139,14 @@ Open handoffs: 8 / Dex(P4) / Cycle 45 Take5レビュー待ち / `docs/handoff/P3
 - **P4 Take4判定**: 保留。氏名入力時の要求無効化は改善したが、応答時の氏名・行対応照合と関連する競合検証が未達。`docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take4.md`
 - **P3報告(Take5)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`
 - **状態**: Take4の未達2件を是正。(1) `tryAutoRecallDistance()`の応答時再確認に、トークン・区間文字列照合とは独立した「氏名・行対応照合」を追加。要求時に名簿行の実体・氏名を記録し、応答時に支出行がDOMに接続中であること、対応する名簿行の実体・氏名が要求時と変わっていないことを確認してから値を反映する。(2) 検証中、A選手の自動補完完了後にB選手へ切替えると出発地だけが追従し、A由来の距離・交通費が取り残される別の欠陥を発見し是正した。行ごとの`distAuto`フラグ（自動補完由来であることを示す、手入力・スピナー操作で即解除）を追加し、出発地・到着地が実際に変化した時点で自動補完値のみを破棄・再取得する。保存済み・手入力値（`depManual`/`destManual`/`costManual`）は対象外。出発地点が偶然同一の選手2名を用いた隔離検証で、同一区間での切替（値維持）・異なる区間への切替（遅延応答を含め正しく再取得・旧応答discard）・B入力途中/未登録名/空欄確定を経た最終確定・行削除中の競合を確認し、実際に保存したDB値が表示値と一致することも確認した。NG-4・NG-5は実クリックで回帰確認済み。Docker pilotで`mvn -B test`全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
-- **次担当**: Dex(P4)。Cycle45 Take5のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`）。配布ZIP作成はP4 OKまで保留。
+- **P4 Take5判定**: NG。直接の区間編集後に旧距離・金額が残る問題と、補完値破棄後の合計表示不一致を是正する。`docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take5.md`
+- **P3報告(Take6)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`
+- **状態**: NG-7・NG-8を是正。(NG-7) `handleRouteFieldInput()`（区間テキスト欄の直接編集）に`invalidateAutoDistance(row)`を追加し、自動補完由来（`distAuto`）の古い距離・交通費が編集後の新しい区間と誤って組み合わさって保存されないようにした。手入力・保存値（`costManual`）は従来どおり保護され変化しない。(NG-8) `invalidateAutoDistance()`内で値クリア直後に`calculateTotals()`を同期的に呼ぶようにし、後続の検索が404・通信失敗で終了しても合計欄に古い金額が残らないようにした。検証中、既存活動（保存済み・保護対象）の区間を直接編集すると、区間表示だけが変わり保護された距離・交通費は変化しないため「存在しない組合せが警告なしに保存され得る」ことを確認した。これは保護設計の必然的な副作用であり、警告UIの新規追加はAir(P1)設計を要する機能拡張と判断し、本Take6では実装せず**Kazumaxへ判断を依頼**（区間直接編集後の自動再取得要否／保存時の不一致警告UIの要否）。6入力順序・NG-4〜6・既存活動保護・複製フローの回帰も確認。Docker pilotで`mvn -B test`全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
+- **次担当**: Dex(P4)。Cycle45 Take6のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`）。Kazumaxへの判断依頼2件（区間直接編集後の自動再取得要否／保存時の不一致警告UI要否）を合わせて確認。配布ZIP作成はP4 OKまで保留。
 
 ## Current Cycle
 
-- Cycle 45 (Route Distance Recall) - Take5完了、Dex(P4)レビュー待ち
+- Cycle 45 (Route Distance Recall) - Take6完了、Dex(P4)レビュー待ち。Kazumax判断依頼2件あり
 - Cycle 44 (One-Click Update) - Take4 P4 OK、v1.11配布ZIPを送付可能
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
@@ -157,7 +160,8 @@ Open handoffs: 8 / Dex(P4) / Cycle 45 Take5レビュー待ち / `docs/handoff/P3
 
 ## 次の担当
 
-- **Dex**: Cycle45 Take5のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take5.md`）。
+- **Dex**: Cycle45 Take6のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`）。
+- **Kazumax**: Cycle45 Take6で生じた判断依頼2件（区間直接編集後の自動再取得要否／保存時の不一致警告UI要否）に回答する。
 - **Kazumax**: Cycle44 v1.11の配布を行う。更新利用者には、新版の「作業開始.bat」ではなく「データを引き継いで更新.bat」を最初に押すよう案内する。
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 

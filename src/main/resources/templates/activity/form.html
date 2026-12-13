@@ -582,6 +582,10 @@
             if(distInput && !distInput.disabled) distInput.value='';
             if(costInput && !costInput.disabled) costInput.value='';
             delete row.dataset.distAuto;
+            // 破棄直後、検索が404・通信失敗等で終了しても合計欄に古い金額が残らないよう、
+            // 非同期処理を待たずこの時点で同期的に合計を再計算する
+            // （Cycle45 Take6 NG-8: 破棄後の合計表示が古いまま残る問題の是正）。
+            calculateTotals();
         }
         function autoFillDeparture(el){
             const row=el.closest('tr'); const idx=rowIndex(row);
@@ -889,6 +893,12 @@
             updateRoute(el);
             const row=el.closest('tr');
             bumpDistanceToken(row);
+            // 区間（出発地・到着地）を直接編集した時点で、この行の距離・交通費が自動補完由来
+            // （distAuto）のままであれば、編集前の区間に対する値を無警告で新しい区間と組み合わ
+            // せて保存できてしまうため、ここで破棄する。手入力・保存済み（costManual/非distAuto）
+            // の値には一切触れない（Cycle45 Take6 NG-7: 区間の直接編集で旧い自動補完額が残る
+            // 問題の是正）。
+            invalidateAutoDistance(row);
             const group=el.closest('.input-group');
             const texts=group.querySelectorAll('input[type="text"]');
             if(el===texts[0]) row.dataset.depManual='1';
