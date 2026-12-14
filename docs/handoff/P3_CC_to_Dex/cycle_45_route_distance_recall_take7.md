@@ -2,6 +2,7 @@
 
 対象handoff: `docs/handoff/P2_Dex_to_CC/cycle_45_route_distance_recall_take7.md`（通番11）
 受領通番: 11
+commit: `21f9e1d`
 
 ## 実装内容
 
