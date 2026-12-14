@@ -9,7 +9,7 @@ if exist "%~dp0batch-messages-update-start.txt" type "%~dp0batch-messages-update
 echo.
 
 rem Expected version of this (new) package. Prevents running the batch from a wrong/mismatched ZIP.
-set "EXPECTED_VERSION=v1.11"
+set "EXPECTED_VERSION=v1.12"
 
 rem File names of the sibling batch files this script drives. Kept in variables
 rem so the Japanese file names never need to be embedded in a nested command line.

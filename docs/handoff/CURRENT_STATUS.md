@@ -1,7 +1,7 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 14
-Open handoffs: 14 / Dex(P4) / Cycle 45 Take8レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take8.md`
+Handoff通番（最新）: 16
+Open handoffs: 16 / Dex(P4) / Cycle 45 v1.12配布ZIPレビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_v1_12_distribution_zip.md`
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
@@ -148,11 +148,14 @@ Open handoffs: 14 / Dex(P4) / Cycle 45 Take8レビュー待ち / `docs/handoff/P
 - **P4 Take7判定**: NG。片方の数値編集で保護確認が消える点、確認文言の断定、検索失敗時の案内不足を是正する。`docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take7.md`
 - **P3報告(Take8)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take8.md`
 - **状態**: NG-9〜11を是正。(1) NG-9: 距離・交通費の確認基準値（区間）を`distRouteBaseline`/`costRouteBaseline`に分離し、片方の編集・スピナー操作がもう片方の確認状態を無警告で解消しないようにした。距離の操作（手入力・スピナー）は既存仕様により交通費も機械的に再計算されるため、その場合のみ両基準値を揃えて更新する（判断根拠をP3報告に明記）。(2) NG-10: 確認ダイアログの文言から「一致していません」という断定を削除し、P2指示どおりの文言に統一。(3) NG-11: 距離欄に既定プレースホルダー「手入力してください」を設け、記憶なし(404)・通信失敗時は「記憶なし。手入力してください」に変化させ、ポップアップを重ねずに案内する。隔離環境（`budget-cycle45-take8-*`）で交通費だけ/距離だけ/両方変更・明示0円・元区間復帰・複数行・確認キャンセル/保存後DB値・遅延応答・既存活動・複製・NG-4/5実クリック回帰を確認。mvn test全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
-- **次担当**: Dex(P4)。`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take8.md` のレビューを行う。配布ZIP作成はP4 OKまで保留。
+- **P4 Take8**: 機能差分レビューOK（独立E2E未実施、CC報告に基づく）。Kazumax確認用データでの実機確認は必須。利用者PCのDocker/DB起動障害は別件で未解決。`docs/handoff/P4_Dex_Review/cycle_45_route_distance_recall_take8.md`
+- **P3報告(v1.12配布ZIP)**: `docs/handoff/P3_CC_to_Dex/cycle_45_v1_12_distribution_zip.md`
+- **状態**: クリーン配布ZIP作成時の検証で、`データを引き継いで更新.bat`の`EXPECTED_VERSION`がCycle44作成時の`v1.11`のまま据え置かれ、`app.version=v1.12`の現パッケージでは更新バッチの自己検証が必ず失敗する不具合を発見し、`v1.12`へ是正（1行のみ、本件唯一のソース変更）。`59a518a`からクリーンZIP（`アイスホッケー書類ツール_v1.12_配布用.zip`、95ファイル・約345KB）を作成し、禁止物・秘密情報0件、必須ファイル全項目、`app.version=v1.12`、Explorer実展開エンジンでの文字化けなしを確認。リポジトリ外の隔離環境で、既存配布済みv1.11を旧版・新版v1.12を隣接配置し、`compose.yaml`のnetwork/volume名のみ専用隔離値へ置換（`validate_candidate`の文字列検証用に識別子はコメントで保持）した上で、旧版へ投入したテスト活動データが新版起動後も引き継がれ画面に表示されることを確認した。バッチ本体の対話実行（ダブルクリック相当）は自己検証・バージョン確認・バックアップ成立判定・旧版停止までの到達をログで確認したが、本セッションの自動化環境に対話可能なコンソール画面がないため、以降の`.env`引継ぎ・新版起動は同じ操作を直接実行して代替確認した（既知の制約）。隔離環境・Dockerイメージは検証後に完全削除し、実環境（`budget-system-app-1`/`budget-system-db-1`）は無停止・無変更。
+- **次担当**: Dex(P4)でのレビュー、Kazumaxでの実機最終確認（特にバッチ本体のダブルクリック実行）。利用者PCへの適用は起動障害の原因確認・配布物受入まで案内しない。
 
 ## Current Cycle
 
-- Cycle 45 (Route Distance Recall) - Take8完了、Dex(P4) Take8レビュー待ち
+- Cycle 45 (Route Distance Recall) - Take8機能差分P4 OK。v1.12配布ZIP作成・隔離更新検証完了、Dex(P4)レビュー待ち
 - Cycle 44 (One-Click Update) - Take4 P4 OK、v1.11配布ZIPを送付可能
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
@@ -166,7 +169,8 @@ Open handoffs: 14 / Dex(P4) / Cycle 45 Take8レビュー待ち / `docs/handoff/P
 
 ## 次の担当
 
-- **Dex**: Cycle45 Take8のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take8.md`）。
+- **Dex**: Cycle45 v1.12配布ZIPのレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_v1_12_distribution_zip.md`）。
+- **Kazumax**: `データを引き継いで更新.bat`の実機ダブルクリック実行（最終確認）。
 - **Kazumax**: Cycle44 v1.11の配布を行う。更新利用者には、新版の「作業開始.bat」ではなく「データを引き継いで更新.bat」を最初に押すよう案内する。
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 
