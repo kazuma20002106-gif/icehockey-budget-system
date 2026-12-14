@@ -44,7 +44,7 @@
         この活動は複製されました。入力ひな形として使用してください。金額項目は未入力（0）、印刷ステータスは未印刷です。内容を確認・入力して保存してください。
     </div>
 
-    <form th:action="@{/activity/save}" method="post" id="activityForm" onsubmit="return validateForm()">
+    <form th:action="@{/activity/save}" method="post" id="activityForm">
         <input type="hidden" name="project.id" th:if="${editId != null}" th:value="${activityForm.project.id}" />
 
         <!-- ===== 基本情報 ===== -->
@@ -516,11 +516,13 @@
                 bumpDistanceToken(row);
                 // 交通費欄のスピナー操作も、キーボード入力と同様に「手入力済み」として扱う。
                 // 明示的に0円へ設定した場合も含め、以後の自動補完で上書きしない（Cycle45 Take3 NG-4）。
-                if(currentSpinnerTarget.matches('input[name*=".transportCost"]')) row.dataset.costManual='1';
+                // この時点の区間を基準値として記録し、以後区間だけが変わった場合に保存時確認の
+                // 対象とする（Cycle45 Take7-2）。
+                if(currentSpinnerTarget.matches('input[name*=".transportCost"]')){ row.dataset.costManual='1'; row.dataset.routeBaseline=getActualRoute(row); }
                 // 距離欄のスピナー操作も明示操作であり、以後は自動補完由来（distAuto）の値ではない
                 // ため、選手/会場の切替による自動破棄（invalidateAutoDistance）の対象から外す
-                // （Cycle45 Take5）。
-                if(currentSpinnerTarget.classList.contains('distance-input')) delete row.dataset.distAuto;
+                // （Cycle45 Take5）。同様に区間の基準値を記録する（Cycle45 Take7-2）。
+                if(currentSpinnerTarget.classList.contains('distance-input')){ delete row.dataset.distAuto; row.dataset.routeBaseline=getActualRoute(row); }
             }
             if(currentSpinnerTarget.classList.contains('distance-input')){
                 // 対象行のみ再計算する。recalculateTransportCosts()（全行再計算）を使うと、
@@ -545,6 +547,8 @@
 
         // ===== 区間 =====
         function updateRoute(el){ const g=el.closest('.input-group'); const ins=g.querySelectorAll('input[type="text"]'); const h=g.querySelector('.route-hidden'); const f=ins[0].value||'', t=ins[1].value||''; h.value=(f||t)?(f+'～'+t):''; }
+        // 支出行に現在表示されている「実際に適用される区間」の文字列を返す（route-hiddenの値）。
+        function getActualRoute(row){ const h=row ? row.querySelector('.route-hidden') : null; return h ? h.value : ''; }
         // 選手の登録済み出発地点を、連動する支出行の出発地欄へ表示する。
         // 交通手段にかかわらず行う既存機能（Cycle45以前からの挙動）で、距離API呼び出し・
         // 交通費計算とは独立している。手入力済み（depManual）または既に値がある欄は書き換えない。
@@ -582,6 +586,9 @@
             if(distInput && !distInput.disabled) distInput.value='';
             if(costInput && !costInput.disabled) costInput.value='';
             delete row.dataset.distAuto;
+            // 破棄する値は自動補完由来（distAuto）であり、保存済み・手入力の保護対象ではないため、
+            // 保存時の区間不一致確認の基準値も合わせて削除する（Cycle45 Take7-2）。
+            delete row.dataset.routeBaseline;
             // 破棄直後、検索が404・通信失敗等で終了しても合計欄に古い金額が残らないよう、
             // 非同期処理を待たずこの時点で同期的に合計を再計算する
             // （Cycle45 Take6 NG-8: 破棄後の合計表示が古いまま残る問題の是正）。
@@ -630,6 +637,9 @@
                 // JSの自動補完で再計算させる設計のため対象外とする（Cycle45 Take3 NG-4）。
                 if(protectExistingCost && row){
                     row.dataset.costManual='1';
+                    // 読込時点の区間を基準値として記録する。以後、利用者が区間を直接編集して
+                    // この基準値と食い違った場合、保存時に確認する（Cycle45 Take7-2）。
+                    row.dataset.routeBaseline=h.value||'';
                 }
             });
         }
@@ -903,6 +913,12 @@
             const texts=group.querySelectorAll('input[type="text"]');
             if(el===texts[0]) row.dataset.depManual='1';
             else if(el===texts[1]) row.dataset.destManual='1';
+            // 区間の直接編集後、自家用車かつ出発地・到着地が揃い、その行に保存済み・手入力済みの
+            // 距離/交通費（costManual）が無ければ、新しい区間で距離記憶を検索し補完する。
+            // tryAutoRecallDistance自身のガード（交通手段・空欄判定・costManual・トークン・氏名/行
+            // 対応照合）にすべて従うため無条件に呼ぶ。skipSync指定により、選手の出発地点・会場への
+            // 追従（編集していない側の欄の上書き）は行わない（Cycle45 Take7-1）。
+            tryAutoRecallDistance(row, {skipSync:true});
         }
         // 交通費欄をユーザーが直接編集したときだけ呼ぶ。0円への変更も「手入力済み」として扱い、
         // 以後の自動補完では上書きしない（Cycle45 Take3 NG-4: 初期値の0と明示操作の0を区別する）。
@@ -910,7 +926,8 @@
             calculateTotals();
             const row=el.closest('tr');
             bumpDistanceToken(row);
-            if(row) row.dataset.costManual='1';
+            // この時点の区間を基準値として記録する（Cycle45 Take7-2）。
+            if(row){ row.dataset.costManual='1'; row.dataset.routeBaseline=getActualRoute(row); }
         }
 
         // 選手選択・交通手段の自家用車への変更・活動会場の変更の3トリガーから共通で呼ぶ。
@@ -925,7 +942,10 @@
             const nameInput=rRow ? rRow.querySelector('.name-input') : null;
             return { rRow: rRow||null, name: nameInput ? nameInput.value : '' };
         }
-        async function tryAutoRecallDistance(row){
+        // opts.skipSync=true のときは選手の出発地点・活動会場への追従を一切行わない。区間
+        // （出発地・到着地）を直接編集した直後の呼び出し（handleRouteFieldInput）専用で、編集して
+        // いない側の欄まで選手/会場の値で上書きしてしまうことを防ぐ（Cycle45 Take7-1）。
+        async function tryAutoRecallDistance(row, opts){
             if(!row) return;
             // どの呼び出しも、この行に対する以前の未完了補完要求をまず無効化する。
             bumpDistanceToken(row);
@@ -940,18 +960,20 @@
             const routeGroup=routeHidden.closest('.input-group');
             const routeInputs=routeGroup.querySelectorAll('input[type="text"]');
 
-            // 出発地・到着地の追従は、距離欄が空欄かどうかに関わらず先に行う。すでに自動補完済み
-            // （distAuto）の距離・交通費が、出発地/到着地の変化（選手切替・会場変更）で区間の前提
-            // ごと古くなっている場合はここで破棄され、以後の空欄判定で新しい区間として再取得される
-            // （Cycle45 Take5: 選手切替後に旧選手の距離・交通費が取り残される問題の是正）。
-            syncDepartureFromMember(row);
-            if(row.dataset.destManual!=='1'){
-                const venueInput=document.querySelector('input[name="project.locationVenue"]');
-                const venue=venueInput ? venueInput.value.trim() : '';
-                if(venue && routeInputs[1].value.trim()!==venue){
-                    invalidateAutoDistance(row);
-                    routeInputs[1].value=venue;
-                    updateRoute(routeInputs[1]);
+            if(!(opts && opts.skipSync)){
+                // 出発地・到着地の追従は、距離欄が空欄かどうかに関わらず先に行う。すでに自動補完済み
+                // （distAuto）の距離・交通費が、出発地/到着地の変化（選手切替・会場変更）で区間の前提
+                // ごと古くなっている場合はここで破棄され、以後の空欄判定で新しい区間として再取得される
+                // （Cycle45 Take5: 選手切替後に旧選手の距離・交通費が取り残される問題の是正）。
+                syncDepartureFromMember(row);
+                if(row.dataset.destManual!=='1'){
+                    const venueInput=document.querySelector('input[name="project.locationVenue"]');
+                    const venue=venueInput ? venueInput.value.trim() : '';
+                    if(venue && routeInputs[1].value.trim()!==venue){
+                        invalidateAutoDistance(row);
+                        routeInputs[1].value=venue;
+                        updateRoute(routeInputs[1]);
+                    }
                 }
             }
 
@@ -999,6 +1021,10 @@
             const rate=parseInt(document.getElementById('transportRate').value,10)||18;
             costInput.value=data.distanceKm*rate;
             row.dataset.distAuto='1';
+            // 自動補完由来の値は保存時の区間不一致確認の対象外（isTransportValueProtectedで
+            // distAuto==='1'のとき除外）のため、古い基準値が残っていれば削除しておく
+            // （Cycle45 Take7-2）。
+            delete row.dataset.routeBaseline;
             calculateTotals();
         }
 
@@ -1046,8 +1072,58 @@
             let count=0;
             names.forEach(n=>{ if(n.value.trim()) count++; });
             if(count===0){ alert('参加者を1名以上入力してください。'); return false; }
-            formDirty = false; // 送信成功時のみ離脱警告を解除
+            // formDirtyの解除は、区間不一致の確認（必要な場合）も経て実際にネイティブ送信する
+            // 直前（submitActivityForm）でのみ行う。ここで解除すると、区間不一致の確認ダイアログを
+            // 「戻って確認」でキャンセルした際に離脱警告が後退してしまう（Cycle45 Take7-2）。
             return true;
+        }
+
+        // ===== Cycle45 Take7-2: 保存済み・手入力済み距離/交通費と区間の不一致確認 =====
+        // 行の距離・交通費が「自動補完由来ではない実際の値」を持つかどうか。保存済み読込時・
+        // 手入力・スピナー操作（costManual）のいずれかで確立された値を対象とする。
+        // distAuto==='1'（純粋な自動補完値）は、選手/会場切替時にinvalidateAutoDistanceが
+        // 無警告で破棄する対象であり、ここでの確認対象ではない。
+        function isTransportValueProtected(row){
+            // costManualは、距離欄が自動補完由来（distAuto）のままでも常に保護対象を示す
+            // （invalidateAutoDistance自身もcostManual==='1'を distAuto の状態より優先して保護する。
+            // 自動補完済みの距離に対し交通費だけを手動で0円等に設定した行がこれに当たる）。
+            if(row.dataset.costManual==='1') return true;
+            if(row.dataset.distAuto==='1') return false;
+            const distInput=row.querySelector('.distance-input');
+            if(distInput && distInput.value.trim()!=='') return true;
+            return false;
+        }
+        // 保存済み・手入力済みの距離/交通費を持つ行のうち、その値が確立された時点の区間
+        // （routeBaseline）と、現在実際に適用される区間（route-hidden）が食い違っている行を返す。
+        function collectRouteMismatchRows(){
+            const mismatched=[];
+            expenseBody.querySelectorAll('.expense-row').forEach(row=>{
+                if(!isTransportValueProtected(row)) return;
+                const baseline=row.dataset.routeBaseline;
+                if(baseline===undefined) return; // 基準値未記録（確立時点が追えない）は対象外
+                if(getActualRoute(row)!==baseline){
+                    const rowNoEl=row.querySelector('.row-no');
+                    mismatched.push(rowNoEl ? rowNoEl.textContent : '?');
+                }
+            });
+            return mismatched;
+        }
+        // 既存UI（SweetAlert2）の確認ダイアログで、該当行番号を示して保存継続の可否を問う。
+        // キーボード操作可能（Tab/Enter/Escはライブラリ既定動作）。確認ボタン押下時のみtrueを返す。
+        function showRouteMismatchConfirm(rowNumbers){
+            return Swal.fire({
+                title: '区間が変わりました',
+                html: '対象行（' + rowNumbers.join('、') + '行目）で、保存済み・手入力済みの距離・交通費と実際の区間が一致していません。<br>距離と交通費を確認してください。',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: '確認して保存',
+                cancelButtonText: '戻って確認',
+                confirmButtonColor: '#dc3545'
+            }).then(result => result.isConfirmed);
+        }
+        function submitActivityForm(){
+            formDirty = false; // 実際にネイティブ送信する直前にのみ離脱警告を解除する
+            document.getElementById('activityForm').submit(); // ネイティブsubmit: submitイベントを再発火しない
         }
 
         // ===== 初期化 =====
@@ -1078,7 +1154,8 @@
                 bumpDistanceToken(row);
                 // 手入力した時点で自動補完由来（distAuto）ではなくなるため、選手/会場の切替に
                 // よる自動破棄（invalidateAutoDistance）の対象から外す（Cycle45 Take5）。
-                if(row) delete row.dataset.distAuto;
+                // この時点の区間を基準値として記録する（Cycle45 Take7-2）。
+                if(row){ delete row.dataset.distAuto; row.dataset.routeBaseline=getActualRoute(row); }
                 if(row) calculateTransportCostForRow(row);
                 calculateTotals();
             }
@@ -1112,9 +1189,29 @@
         let formDirty = false;
         document.getElementById('activityForm').addEventListener('input', () => { formDirty = true; });
         document.getElementById('activityForm').addEventListener('change', () => { formDirty = true; });
-        // formDirty=false はバリデーション成功時（validateForm内）でのみ解除する
+        // formDirty=false は実際にネイティブ送信する直前（submitActivityForm内）でのみ解除する
         window.addEventListener('beforeunload', function(e){
             if(formDirty){ e.preventDefault(); e.returnValue = ''; }
+        });
+
+        // ===== 送信: バリデーション → 区間不一致確認（必要時）→ 実送信 =====
+        // onsubmit属性での同期returnではSweetAlert2（Promiseベース）の結果を待てないため、
+        // submitイベントをpreventDefaultし、確認後に明示的にネイティブsubmit()する方式へ変更した
+        // （Cycle45 Take7-2）。validateFormの既存バリデーション・離脱警告は後退させない。
+        let awaitingRouteMismatchConfirm = false;
+        document.getElementById('activityForm').addEventListener('submit', function(e){
+            e.preventDefault();
+            // 確認ダイアログ表示中の二重送信（ボタン連打・Enter連打）を防ぐ。
+            if(awaitingRouteMismatchConfirm) return;
+            if(!validateForm()) return;
+            const mismatchedRows=collectRouteMismatchRows();
+            if(mismatchedRows.length===0){ submitActivityForm(); return; }
+            awaitingRouteMismatchConfirm=true;
+            showRouteMismatchConfirm(mismatchedRows).then(confirmed=>{
+                awaitingRouteMismatchConfirm=false;
+                if(confirmed) submitActivityForm();
+                // キャンセル・Esc・ダイアログ外クリックはすべてconfirmed=falseとなり送信しない。
+            });
         });
     </script>
 </div>

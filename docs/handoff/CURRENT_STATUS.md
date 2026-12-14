@@ -1,7 +1,7 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 10
-Open handoffs: 10 / Dex(P4) / Cycle 45 Take6レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`
+Handoff通番（最新）: 12
+Open handoffs: 12 / Dex(P4) / Cycle 45 Take7レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take7.md`
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
@@ -120,7 +120,7 @@ Open handoffs: 10 / Dex(P4) / Cycle 45 Take6レビュー待ち / `docs/handoff/P
 - **運用改善**: 試運転ルールをv0.2へ更新。知識候補に加え、第三者へ説明できるケーススタディの作成・事実監査・保存承認の流れを追加。
 - **状態**: 試運転の後付け保存を完了。次案件で候補提示とケーススタディ提案が自走するかを検証する。
 
-## Cycle 45: 選手選択時の距離記憶・自動補完（Take6完了・Take6 P4レビュー待ち・Kazumax判断依頼あり）
+## Cycle 45: 選手選択時の距離記憶・自動補完（Take7完了・Take7 P4レビュー待ち）
 
 - **状態**: P2で、入力順に依存しない補完方針を承認した。初期表示の誤発火、保存済み/手入力済み値、通信中に利用者が変更した値を保護する条件を追加。DB/Java/Mapper/schema/Excelは変更対象外。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_45_route_distance_recall.md`
@@ -142,11 +142,14 @@ Open handoffs: 10 / Dex(P4) / Cycle 45 Take6レビュー待ち / `docs/handoff/P
 - **P4 Take5判定**: NG。直接の区間編集後に旧距離・金額が残る問題と、補完値破棄後の合計表示不一致を是正する。`docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take5.md`
 - **P3報告(Take6)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`
 - **状態**: NG-7・NG-8を是正。(NG-7) `handleRouteFieldInput()`（区間テキスト欄の直接編集）に`invalidateAutoDistance(row)`を追加し、自動補完由来（`distAuto`）の古い距離・交通費が編集後の新しい区間と誤って組み合わさって保存されないようにした。手入力・保存値（`costManual`）は従来どおり保護され変化しない。(NG-8) `invalidateAutoDistance()`内で値クリア直後に`calculateTotals()`を同期的に呼ぶようにし、後続の検索が404・通信失敗で終了しても合計欄に古い金額が残らないようにした。検証中、既存活動（保存済み・保護対象）の区間を直接編集すると、区間表示だけが変わり保護された距離・交通費は変化しないため「存在しない組合せが警告なしに保存され得る」ことを確認した。これは保護設計の必然的な副作用であり、警告UIの新規追加はAir(P1)設計を要する機能拡張と判断し、本Take6では実装せず**Kazumaxへ判断を依頼**（区間直接編集後の自動再取得要否／保存時の不一致警告UIの要否）。6入力順序・NG-4〜6・既存活動保護・複製フローの回帰も確認。Docker pilotで`mvn -B test`全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
-- **次担当**: Dex(P4)。Cycle45 Take6のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`）。Kazumaxへの判断依頼2件（区間直接編集後の自動再取得要否／保存時の不一致警告UI要否）を合わせて確認。配布ZIP作成はP4 OKまで保留。
+- **Kazumax判断**: 区間直接編集後は記憶済み距離を再取得し、保存済み・手入力値がある区間変更は保存前に利用者へ確認する。両方Dex推奨案で確定。
+- **P3報告(Take7)**: `docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take7.md`
+- **状態**: Kazumax確定仕様の2件を実装。(1) 区間直接編集後、自家用車・出発地/到着地が揃い保存済み/手入力値が無ければ記憶を再検索・補完する（編集していない側の欄は選手/会場で上書きしない）。(2) 保存済み・手入力済み（明示0円含む）の距離/交通費がある行で実際の区間が変わった場合、値を無断で書き換えず、保存時にSweetAlert2の確認ダイアログ（キーボード操作可能）で対象行を示して確認する。「戻って確認」は送信せず、「確認して保存」のみ送信する。離脱警告（beforeunload）の後退がないことも確認済み。隔離環境（`budget-cycle45-take7-*`）で新規6入力順序・自家用車以外・記憶なし404・複数行不一致・区間復元による再評価・既存活動のTake6相当シナリオの再確認・複製・NG-4/5実クリック回帰を確認。mvn test全171件成功。`app.version`はv1.12のまま据え置き（JS修正のみ）。
+- **次担当**: Dex(P4)。`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take7.md` のレビューを行う。配布ZIP作成はP4 OKまで保留。
 
 ## Current Cycle
 
-- Cycle 45 (Route Distance Recall) - Take6完了、Dex(P4)レビュー待ち。Kazumax判断依頼2件あり
+- Cycle 45 (Route Distance Recall) - Take7完了、Dex(P4) Take7レビュー待ち
 - Cycle 44 (One-Click Update) - Take4 P4 OK、v1.11配布ZIPを送付可能
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
@@ -160,8 +163,7 @@ Open handoffs: 10 / Dex(P4) / Cycle 45 Take6レビュー待ち / `docs/handoff/P
 
 ## 次の担当
 
-- **Dex**: Cycle45 Take6のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take6.md`）。
-- **Kazumax**: Cycle45 Take6で生じた判断依頼2件（区間直接編集後の自動再取得要否／保存時の不一致警告UI要否）に回答する。
+- **Dex**: Cycle45 Take7のレビューを行う（`docs/handoff/P3_CC_to_Dex/cycle_45_route_distance_recall_take7.md`）。
 - **Kazumax**: Cycle44 v1.11の配布を行う。更新利用者には、新版の「作業開始.bat」ではなく「データを引き継いで更新.bat」を最初に押すよう案内する。
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。
 
