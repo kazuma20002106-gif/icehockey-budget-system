@@ -2,6 +2,7 @@
 
 対象handoff: `docs/handoff/P4_Rollback/cycle_45_route_distance_recall_take7.md`（通番13）
 受領通番: 13
+commit: `e540068`
 
 ## 是正内容
 
