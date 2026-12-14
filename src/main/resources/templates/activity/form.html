@@ -287,7 +287,7 @@
                                         <input type="hidden" class="route-hidden" th:name="|expenses[${stat.index}].transportRoute|" th:value="${e.transportRoute}">
                                     </div>
                                 </td>
-                                <td><input type="number" class="form-control text-end distance-input" th:name="|expenses[${stat.index}].transportDistanceKm|" th:value="${e.transportDistanceKm}" min="0" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
+                                <td><input type="number" class="form-control text-end distance-input" th:name="|expenses[${stat.index}].transportDistanceKm|" th:value="${e.transportDistanceKm}" min="0" placeholder="手入力してください" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
                                 <td><input type="number" class="form-control text-end cost-input" th:name="|expenses[${stat.index}].transportCost|" th:value="${e.transportCost}" min="0" oninput="onTransportCostManualInput(this)" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
                                 <td>
                                     <input type="number" class="form-control text-end cost-input bg-light" th:name="|expenses[${stat.index}].accommodationCost|" th:value="${e.accommodationCost}" min="0" oninput="calculateTotals()" readonly>
@@ -447,7 +447,7 @@
                     <input type="hidden" class="route-hidden" name="expenses[IDX].transportRoute">
                 </div>
             </td>
-            <td><input type="number" class="form-control text-end distance-input" name="expenses[IDX].transportDistanceKm" min="0" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
+            <td><input type="number" class="form-control text-end distance-input" name="expenses[IDX].transportDistanceKm" min="0" placeholder="手入力してください" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
             <td><input type="number" class="form-control text-end cost-input" name="expenses[IDX].transportCost" value="0" min="0" oninput="onTransportCostManualInput(this)" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
             <td>
                 <input type="number" class="form-control text-end cost-input bg-light" name="expenses[IDX].accommodationCost" value="0" min="0" oninput="calculateTotals()" readonly>
@@ -516,13 +516,22 @@
                 bumpDistanceToken(row);
                 // 交通費欄のスピナー操作も、キーボード入力と同様に「手入力済み」として扱う。
                 // 明示的に0円へ設定した場合も含め、以後の自動補完で上書きしない（Cycle45 Take3 NG-4）。
-                // この時点の区間を基準値として記録し、以後区間だけが変わった場合に保存時確認の
-                // 対象とする（Cycle45 Take7-2）。
-                if(currentSpinnerTarget.matches('input[name*=".transportCost"]')){ row.dataset.costManual='1'; row.dataset.routeBaseline=getActualRoute(row); }
+                // この時点の区間を交通費専用の基準値として記録する（Cycle45 Take8: NG-9是正。
+                // 距離・交通費は別々に「利用者が確認した区間」を持つため、互いの編集は他方の
+                // 確認状態に影響しない）。
+                if(currentSpinnerTarget.matches('input[name*=".transportCost"]')){ row.dataset.costManual='1'; row.dataset.costRouteBaseline=getActualRoute(row); }
                 // 距離欄のスピナー操作も明示操作であり、以後は自動補完由来（distAuto）の値ではない
                 // ため、選手/会場の切替による自動破棄（invalidateAutoDistance）の対象から外す
-                // （Cycle45 Take5）。同様に区間の基準値を記録する（Cycle45 Take7-2）。
-                if(currentSpinnerTarget.classList.contains('distance-input')){ delete row.dataset.distAuto; row.dataset.routeBaseline=getActualRoute(row); }
+                // （Cycle45 Take5）。この操作は対象行の交通費も距離×単価で機械的に再計算する
+                // （後続のcalculateTransportCostForRow）ため、交通費も同じタイミングで現区間を
+                // 基準として記録する。距離・交通費の双方が今まさに現在の区間で確定したという
+                // 事実をそのまま基準に反映するだけであり、距離欄の操作だけで交通費の基準を
+                // 勝手に動かすわけではない（Cycle45 Take8: NG-9是正）。
+                if(currentSpinnerTarget.classList.contains('distance-input')){
+                    delete row.dataset.distAuto;
+                    row.dataset.distRouteBaseline=getActualRoute(row);
+                    row.dataset.costRouteBaseline=getActualRoute(row);
+                }
             }
             if(currentSpinnerTarget.classList.contains('distance-input')){
                 // 対象行のみ再計算する。recalculateTransportCosts()（全行再計算）を使うと、
@@ -585,10 +594,15 @@
             const costInput=row.querySelector('input[name*=".transportCost"]');
             if(distInput && !distInput.disabled) distInput.value='';
             if(costInput && !costInput.disabled) costInput.value='';
+            // 区間が変わって古い値を破棄した時点なので、以前の「記憶なし」表示が誤って残らない
+            // よう汎用の案内へ戻す（Cycle45 Take8 NG-11）。
+            if(distInput && !distInput.disabled) distInput.placeholder='手入力してください';
             delete row.dataset.distAuto;
             // 破棄する値は自動補完由来（distAuto）であり、保存済み・手入力の保護対象ではないため、
-            // 保存時の区間不一致確認の基準値も合わせて削除する（Cycle45 Take7-2）。
-            delete row.dataset.routeBaseline;
+            // 保存時の区間不一致確認の基準値（距離・交通費それぞれ）も合わせて削除する
+            // （Cycle45 Take7-2、Take8でdist/cost別々に分離）。
+            delete row.dataset.distRouteBaseline;
+            delete row.dataset.costRouteBaseline;
             // 破棄直後、検索が404・通信失敗等で終了しても合計欄に古い金額が残らないよう、
             // 非同期処理を待たずこの時点で同期的に合計を再計算する
             // （Cycle45 Take6 NG-8: 破棄後の合計表示が古いまま残る問題の是正）。
@@ -635,11 +649,19 @@
                 // 複製ではない既存活動を開いた場合、保存済みの交通費（明示的な0円を含む）も
                 // 読込時点から保護する。複製時はサーバー側で距離・交通費を意図的にリセットして
                 // JSの自動補完で再計算させる設計のため対象外とする（Cycle45 Take3 NG-4）。
+                // 読込時点で距離欄に値（サーバー描画済み・保存済み）があれば、距離の確認基準値を
+                // 記録する。複製時はサーバー側で距離がリセットされ空欄になるため対象外となる
+                // （Cycle45 Take8: NG-9是正。距離・交通費は別々に基準値を持つ）。
+                const distInput=row ? row.querySelector('.distance-input') : null;
+                if(row && distInput && distInput.value.trim()!==''){
+                    row.dataset.distRouteBaseline=h.value||'';
+                }
                 if(protectExistingCost && row){
                     row.dataset.costManual='1';
-                    // 読込時点の区間を基準値として記録する。以後、利用者が区間を直接編集して
-                    // この基準値と食い違った場合、保存時に確認する（Cycle45 Take7-2）。
-                    row.dataset.routeBaseline=h.value||'';
+                    // 読込時点の区間を交通費の確認基準値として記録する。以後、利用者が区間を直接
+                    // 編集してこの基準値と食い違った場合、保存時に確認する（Cycle45 Take7-2、
+                    // Take8でdist/cost別々に分離）。
+                    row.dataset.costRouteBaseline=h.value||'';
                 }
             });
         }
@@ -926,8 +948,9 @@
             calculateTotals();
             const row=el.closest('tr');
             bumpDistanceToken(row);
-            // この時点の区間を基準値として記録する（Cycle45 Take7-2）。
-            if(row){ row.dataset.costManual='1'; row.dataset.routeBaseline=getActualRoute(row); }
+            // この時点の区間を交通費専用の基準値として記録する。距離の基準値には触れない
+            // （Cycle45 Take7-2、Take8でdist/cost別々に分離: NG-9是正）。
+            if(row){ row.dataset.costManual='1'; row.dataset.costRouteBaseline=getActualRoute(row); }
         }
 
         // 選手選択・交通手段の自家用車への変更・活動会場の変更の3トリガーから共通で呼ぶ。
@@ -955,6 +978,10 @@
 
             const distInput=row.querySelector('.distance-input');
             const costInput=row.querySelector('input[name*=".transportCost"]');
+            // 検索を試みるたびに、前回の「記憶なし」表示をいったん汎用の案内へ戻す。区間が
+            // 変わっている場合などに古い「記憶なし」表示が誤って残らないようにする
+            // （Cycle45 Take8 NG-11）。
+            if(distInput) distInput.placeholder='手入力してください';
             const routeHidden=row.querySelector('.route-hidden');
             if(!routeHidden) return;
             const routeGroup=routeHidden.closest('.input-group');
@@ -993,9 +1020,19 @@
             let data;
             try{
                 const response=await fetch(`/api/routes/distance?departure=${encodeURIComponent(departure)}&destination=${encodeURIComponent(destination)}`);
-                if(!response.ok) return; // 記憶なし(404)等。推測値・0は入れない。
+                if(!response.ok){
+                    // 記憶なし(404)等。推測値・0は入れない。該当行に手入力が必要なことを示す
+                    // （Cycle45 Take8 NG-11是正）。
+                    if(row.dataset.distToken===myToken) markDistanceRecallNotFound(row);
+                    return;
+                }
                 data=await response.json();
-            }catch(e){ console.error('Distance recall error', e); return; }
+            }catch(e){
+                console.error('Distance recall error', e);
+                // 通信失敗時も同様に手入力が必要なことを示す（Cycle45 Take8 NG-11是正）。
+                if(row.dataset.distToken===myToken) markDistanceRecallNotFound(row);
+                return;
+            }
 
             // 応答到着時の全再確認。トークン・交通手段・出発地・到着地・距離欄空欄・交通費未編集の
             // いずれか1つでも通信中に変化していれば、古い応答として破棄する（非同期競合対策）。
@@ -1021,11 +1058,19 @@
             const rate=parseInt(document.getElementById('transportRate').value,10)||18;
             costInput.value=data.distanceKm*rate;
             row.dataset.distAuto='1';
-            // 自動補完由来の値は保存時の区間不一致確認の対象外（isTransportValueProtectedで
-            // distAuto==='1'のとき除外）のため、古い基準値が残っていれば削除しておく
-            // （Cycle45 Take7-2）。
-            delete row.dataset.routeBaseline;
+            // 自動補完由来の値は保存時の区間不一致確認の対象外（isDistanceValueProtected/
+            // isCostValueProtectedでdistAuto==='1'のとき除外）のため、古い基準値が残っていれば
+            // 削除しておく（Cycle45 Take7-2、Take8でdist/cost別々に分離）。
+            delete row.dataset.distRouteBaseline;
+            delete row.dataset.costRouteBaseline;
             calculateTotals();
+        }
+        // 記憶なし(404)・通信失敗時、該当行の距離欄に手入力が必要なことをプレースホルダーで
+        // 示す。ポップアップ等で都度通知せず、空欄であることが0円確定と誤認されないよう、
+        // 「記憶なし」と「まだ検索していない/手入力待ち」を文言で区別する（Cycle45 Take8 NG-11是正）。
+        function markDistanceRecallNotFound(row){
+            const distInput=row ? row.querySelector('.distance-input') : null;
+            if(distInput) distInput.placeholder='記憶なし。手入力してください';
         }
 
         // ===== Cycle 39: 補助金区分に応じて事業名の候補を切り替える =====
@@ -1078,30 +1123,39 @@
             return true;
         }
 
-        // ===== Cycle45 Take7-2: 保存済み・手入力済み距離/交通費と区間の不一致確認 =====
-        // 行の距離・交通費が「自動補完由来ではない実際の値」を持つかどうか。保存済み読込時・
-        // 手入力・スピナー操作（costManual）のいずれかで確立された値を対象とする。
-        // distAuto==='1'（純粋な自動補完値）は、選手/会場切替時にinvalidateAutoDistanceが
-        // 無警告で破棄する対象であり、ここでの確認対象ではない。
-        function isTransportValueProtected(row){
-            // costManualは、距離欄が自動補完由来（distAuto）のままでも常に保護対象を示す
-            // （invalidateAutoDistance自身もcostManual==='1'を distAuto の状態より優先して保護する。
-            // 自動補完済みの距離に対し交通費だけを手動で0円等に設定した行がこれに当たる）。
-            if(row.dataset.costManual==='1') return true;
+        // ===== Cycle45 Take7-2/Take8: 保存済み・手入力済み距離/交通費と区間の不一致確認 =====
+        // 距離・交通費は、それぞれ独立に「自動補完由来ではない実際の値」を持つかどうかを判定する。
+        // 片方だけを編集しても、もう片方の確認状態（基準値）には影響しない（Cycle45 Take8 NG-9是正:
+        // 以前は単一のroute Baselineを共有しており、片方の編集でもう片方の不一致まで無警告で
+        // 解消してしまっていた）。
+        // 距離が保護対象か: 自動補完由来（distAuto==='1'）ではなく、かつ欄に実際の値がある場合。
+        function isDistanceValueProtected(row){
             if(row.dataset.distAuto==='1') return false;
             const distInput=row.querySelector('.distance-input');
-            if(distInput && distInput.value.trim()!=='') return true;
-            return false;
+            return !!(distInput && distInput.value.trim()!=='');
         }
-        // 保存済み・手入力済みの距離/交通費を持つ行のうち、その値が確立された時点の区間
-        // （routeBaseline）と、現在実際に適用される区間（route-hidden）が食い違っている行を返す。
+        // 交通費が保護対象か: costManual（明示0円を含む、手入力・スピナー操作・保存済み読込で
+        // 確立）が立っている場合。
+        function isCostValueProtected(row){
+            return row.dataset.costManual==='1';
+        }
+        // 保護対象の距離・交通費を持つ行のうち、それぞれの値が確立された時点の区間
+        // （distRouteBaseline/costRouteBaseline）と、現在実際に適用される区間（route-hidden）が
+        // 食い違っている行番号を返す（距離・交通費いずれかが食い違えば対象、行番号の重複は含めない）。
         function collectRouteMismatchRows(){
             const mismatched=[];
             expenseBody.querySelectorAll('.expense-row').forEach(row=>{
-                if(!isTransportValueProtected(row)) return;
-                const baseline=row.dataset.routeBaseline;
-                if(baseline===undefined) return; // 基準値未記録（確立時点が追えない）は対象外
-                if(getActualRoute(row)!==baseline){
+                const actualRoute=getActualRoute(row);
+                let rowMismatched=false;
+                if(isDistanceValueProtected(row)){
+                    const baseline=row.dataset.distRouteBaseline;
+                    if(baseline!==undefined && actualRoute!==baseline) rowMismatched=true;
+                }
+                if(!rowMismatched && isCostValueProtected(row)){
+                    const baseline=row.dataset.costRouteBaseline;
+                    if(baseline!==undefined && actualRoute!==baseline) rowMismatched=true;
+                }
+                if(rowMismatched){
                     const rowNoEl=row.querySelector('.row-no');
                     mismatched.push(rowNoEl ? rowNoEl.textContent : '?');
                 }
@@ -1110,10 +1164,12 @@
         }
         // 既存UI（SweetAlert2）の確認ダイアログで、該当行番号を示して保存継続の可否を問う。
         // キーボード操作可能（Tab/Enter/Escはライブラリ既定動作）。確認ボタン押下時のみtrueを返す。
+        // 区間変更だけから距離・交通費の正誤は判定できないため、値が間違っていると断定せず、
+        // P2指示どおりの文言とする（Cycle45 Take8 NG-10是正）。
         function showRouteMismatchConfirm(rowNumbers){
             return Swal.fire({
                 title: '区間が変わりました',
-                html: '対象行（' + rowNumbers.join('、') + '行目）で、保存済み・手入力済みの距離・交通費と実際の区間が一致していません。<br>距離と交通費を確認してください。',
+                html: '対象行（' + rowNumbers.join('、') + '行目）です。<br>距離と交通費を確認してください。',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: '確認して保存',
@@ -1154,8 +1210,14 @@
                 bumpDistanceToken(row);
                 // 手入力した時点で自動補完由来（distAuto）ではなくなるため、選手/会場の切替に
                 // よる自動破棄（invalidateAutoDistance）の対象から外す（Cycle45 Take5）。
-                // この時点の区間を基準値として記録する（Cycle45 Take7-2）。
-                if(row){ delete row.dataset.distAuto; row.dataset.routeBaseline=getActualRoute(row); }
+                // この時点の区間を距離の基準値として記録する。直後のcalculateTransportCostForRowが
+                // 対象行の交通費も距離×単価で機械的に再計算するため、交通費の基準値も同じ区間で
+                // 揃えて記録する（Cycle45 Take7-2、Take8でdist/cost別々に分離: NG-9是正）。
+                if(row){
+                    delete row.dataset.distAuto;
+                    row.dataset.distRouteBaseline=getActualRoute(row);
+                    row.dataset.costRouteBaseline=getActualRoute(row);
+                }
                 if(row) calculateTransportCostForRow(row);
                 calculateTotals();
             }
