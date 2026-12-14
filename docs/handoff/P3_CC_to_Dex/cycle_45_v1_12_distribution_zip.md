@@ -11,7 +11,7 @@
 `EXPECTED_VERSION=v1.11` → `v1.12` の1行のみを是正した（CP932保存・CRLF改行を維持、他の内容は無変更）。
 この修正を含めてZIPを作成した。DB/Java/Mapper/schema/Excelへの変更はない。
 
-commit: `<ここに追記>`
+commit: `1ca4257`
 
 ## クリーンZIP作成
 
