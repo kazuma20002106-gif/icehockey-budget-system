@@ -210,7 +210,7 @@ if defined COPY_OK (
         if not defined NEW_BACKUP_LATEST set "NEW_BACKUP_LATEST=%%F"
     )
     if defined NEW_BACKUP_LATEST (
-        for %%F in ("backups\%NEW_BACKUP_LATEST%") do if "%%~zF"=="0" set "COPY_OK="
+        for %%F in ("backups\!NEW_BACKUP_LATEST!") do if "%%~zF"=="0" set "COPY_OK="
     ) else (
         set "COPY_OK="
     )
