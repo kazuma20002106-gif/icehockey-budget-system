@@ -1,17 +1,23 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 22
-Open handoffs: 22／Dex(P4)／レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense.md`
+Handoff通番（最新）: 24
+Open handoffs: 24／Dex(P4)／Cycle46 Take2 P4再レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take2.md`
 
-## Cycle 46: 有料道路代の入力・帳票集計（P3報告・Dex(P4)レビュー待ち）
+## Cycle 46: 有料道路代の入力・帳票集計（Take2・P4再レビュー待ち）
+
+- Dex(P4)判定NG(Take1): `docs/handoff/P4_Rollback/cycle_46_toll_expense.md`。NG-1〜8（未確認の旧金額が2-6単独で出力できる、参加者と経費明細の紐付け・状態保護、未確認0/NULL、プレビュー、空欄と0、数値overflow、方向、2-7と承認内容の不一致、検証不足・版数）を一束で是正しTake2として提出。
+- **Take2状態**: NG-1〜6・NG-8は是正済み。NG-7（様式2-7を通常一式に含めるか）は**Kazumaxの判断待ちのため未実装、推測せず停止して報告**（2-6「高速代のみ(燃料0円)」の扱いが未確定な間は、個別許可ではなく2-6の全出力経路を安全停止する形で対応）。詳細・テスト証拠は`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take2.md`参照。`app.version=v1.13`。
+- 利用者確認待ち（Take2でも未解消、Dex経由でKazumaxへ転送依頼）: (1) 燃料代0円で高速代のみの人を2-6に0円で記載するか、記載しないか。(2) 通常出力一式に様式2-7（領収書台紙）を毎回含めるか、現状どおり2-6のみで統一するか。いずれも確定まで該当出力は安全停止・未実装のまま。ZIP配布不可。
 
 - Dex(P2)監査: `docs/handoff/P2_Dex_to_CC/cycle_46_toll_expense.md`。Kazumaxが判断A〜Eを「全部おすすめでOK」（Air推奨案を全採用）と回答し、フル実装プロセスが解禁された。
 - Air(P1)設計書: `docs/handoff/P1_Air_Blueprint/cycle_46_toll_expense.md`。
-- **状態**: 新規子テーブル`expense_tolls`＋`expenses.toll_status`/`toll_confirmed_at`を実装。様式2-6は燃料代のみ、様式2-4/2-2-1/2-2/2-3・画面集計（活動一覧／ダッシュボード／出力プレビュー、実装中に自力発見した漏れを含む）は燃料代＋有料道路代を1回だけ合算。旧データ（LEGACY_UNCONFIRMED）への未確認追加はサーバー側で拒否・ロールバック、対象帳票は生成前に安全停止。参加者全削除・再作成時もDBの現在値（member_idキー）で旧明細を対応付け直す設計。実機検証（ブラウザ、実xlsxのセル値解析）、自動テスト2ファイル計20ケース（使い捨てDBコンテナ、本番相当DBは無変更）、バックアップ/復元スクリプトの整合性検証（隔離環境、`expense_tolls`のFK・CASCADEを含め完全一致を確認）を実施。`mvn test`全件成功。配布ZIP作成・再配布（T9）は契約どおりP4完了後の別工程として対象外。詳細は下記P3報告参照。
+- **Take1状態**: 新規子テーブル`expense_tolls`＋`expenses.toll_status`/`toll_confirmed_at`を実装。様式2-6は燃料代のみ、様式2-4/2-2-1/2-2/2-3・画面集計（活動一覧／ダッシュボード／出力プレビュー、実装中に自力発見した漏れを含む）は燃料代＋有料道路代を1回だけ合算。旧データ（LEGACY_UNCONFIRMED）への未確認追加はサーバー側で拒否・ロールバック、対象帳票は生成前に安全停止。実機検証（ブラウザ、実xlsxのセル値解析）、自動テスト2ファイル計20ケース（使い捨てDBコンテナ、本番相当DBは無変更）、バックアップ/復元スクリプトの整合性検証（隔離環境）を実施。
 - **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_46_toll_expense.md`
 - **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_46_toll_expense.md`
-- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense.md`
-- **次担当**: Dex(P4)。P3報告のDexへの質問2件（ふるさと2-4の領収書添付印字、2-6の高速代のみ対象者の扱い）の判断も依頼。
+- **P3報告(Take1)**: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense.md`
+- **P4差し戻し(Take1)**: `docs/handoff/P4_Rollback/cycle_46_toll_expense.md`
+- **P3報告(Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take2.md`
+- **次担当**: Dex(P4)。Take2のP4再レビュー、およびNG-7・2-6高速代のみの扱いについてKazumaxへの確認転送を依頼。
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。

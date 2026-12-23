@@ -270,6 +270,74 @@ class Cycle46TollExpenseTest {
         assertEquals(1200L, secondExpense.getTollTotal());
     }
 
+    @Test
+    void routeFilled_withBlankAmount_isRejected() {
+        // Dex(P4) NG-5: 区間が入力されているのに金額が未入力(null)の行を、無断で0円に変換しない。
+        int projectId = createProject();
+        ProjectParticipant participant = newParticipant("Cycle46 金額未入力太郎");
+        Expense expense = newCarExpense(1000);
+        expense.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", null))));
+
+        assertThrows(TollValidationException.class, () ->
+                projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
+                        List.of(participant), List.of(expense), 18));
+    }
+
+    @Test
+    void staleParticipantId_notBelongingToThisProject_isRejectedAndRolledBack() {
+        // Dex(P4) NG-2: 他活動のID・存在しないIDを送信した場合は、氏名が一致していても保存全体を拒否する。
+        int projectId = createProject();
+        createLegacyUnconfirmedParticipant(projectId, "Cycle46 ID改ざん太郎", 1000);
+
+        int otherProjectId = createProject();
+        int otherParticipantId = createLegacyUnconfirmedParticipant(otherProjectId, "Cycle46 別活動太郎", 1000);
+
+        ProjectParticipant tampered = new ProjectParticipant();
+        tampered.setId(otherParticipantId); // 他活動のparticipant.idを送信
+        tampered.setMemberName("Cycle46 ID改ざん太郎");
+        tampered.setMemberRole("選手");
+        tampered.setIsAccommodated(false);
+        Expense expense = newCarExpense(1000);
+
+        try {
+            assertThrows(StaleParticipantDataException.class, () ->
+                    projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
+                            List.of(tampered), List.of(expense), 18));
+        } finally {
+            projectMapper.delete(otherProjectId);
+        }
+    }
+
+    @Test
+    void oldScreenWithoutAnyParticipantId_whenProjectAlreadyHasParticipants_isRejected() {
+        // Dex(P4) NG-2: 既にDBに参加者がいる活動に対して、安定IDを一切送らない(旧画面)保存は拒否する。
+        int projectId = createProject();
+        createLegacyUnconfirmedParticipant(projectId, "Cycle46 旧画面太郎", 1000);
+
+        ProjectParticipant noIdParticipant = newParticipant("Cycle46 旧画面太郎");
+        Expense expense = newCarExpense(1000);
+
+        assertThrows(StaleParticipantDataException.class, () ->
+                projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
+                        List.of(noIdParticipant), List.of(expense), 18));
+    }
+
+    @Test
+    void duplicateParticipantIdInSameSubmission_isRejected() {
+        // Dex(P4) NG-2: 同一の安定IDが複数行に使われている改ざんPOSTは保存全体を拒否する。
+        int projectId = createProject();
+        int participantId = createLegacyUnconfirmedParticipant(projectId, "Cycle46 重複ID太郎", 1000);
+
+        ProjectParticipant p1 = existingParticipant(projectId, participantId);
+        ProjectParticipant p2 = existingParticipant(projectId, participantId);
+        Expense e1 = newCarExpense(1000);
+        Expense e2 = newCarExpense(1000);
+
+        assertThrows(StaleParticipantDataException.class, () ->
+                projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
+                        List.of(p1, p2), List.of(e1, e2), 18));
+    }
+
     // ===== ヘルパー =====
 
     private int createProject() {
@@ -308,6 +376,9 @@ class Cycle46TollExpenseTest {
         ProjectParticipant existing = participantMapper.findByProjectId(projectId).stream()
                 .filter(p -> p.getId() == participantId).findFirst().orElseThrow();
         ProjectParticipant p = new ProjectParticipant();
+        // Dex(P4) NG-2是正: 実画面と同じく安定ID(participant.id)を送り返す。idを送らないと
+        // 「安定IDを一切送らない古い画面」とみなされStaleParticipantDataExceptionになる。
+        p.setId(existing.getId());
         p.setMemberName(existing.getMemberName());
         p.setMemberRole(existing.getMemberRole());
         p.setIsAccommodated(false);

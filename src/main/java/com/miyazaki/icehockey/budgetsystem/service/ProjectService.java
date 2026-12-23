@@ -141,17 +141,46 @@ public class ProjectService {
             summaryExpenseMapper.insert(summary);
         }
 
-        // Cycle 46: 参加者・経費は毎回全削除→新IDで作り直すため、expense_tollsもCASCADEで消える。
-        // 「どの新しい参加者行が、消える直前のどのexpenseに対応するか」を、削除前にDBの現在値
-        // （クライアント送信値ではなく）を基準に対応付けておく。キーはmember_id（1活動内で同一
-        // メンバーが複数回登場する稀なケースは、先に出現した行を優先し以後はヒットさせない＝
-        // 新規行扱いとして安全側＝CONFIRMEDにする。Dex P2 1-1/1-4対応）。
-        Map<Integer, Expense> oldExpenseByMemberId = new HashMap<>();
-        for (ProjectParticipant old : participantMapper.findByProjectId(projectId)) {
-            List<Expense> oldExList = expenseMapper.findByProjectParticipantId(old.getId());
+        // Dex(P4) NG-2是正: 参加者・経費は毎回全削除→新IDで作り直すため、expense_tollsもCASCADEで消える。
+        // 以前は氏名由来のmember_idで旧Expenseと対応付けていたが、氏名変更・同名・重複member_id・
+        // 並替えで対応が崩れ、未確認データを誤ってCONFIRMEDにしたり他人の明細に付け替え得た。
+        // 安定した行ID（participant.id）を基準に、削除前のDB現在値（クライアント送信値ではなく）と
+        // 照合してから削除・再作成する。
+        List<ProjectParticipant> currentParticipants = participantMapper.findByProjectId(projectId);
+        Map<Integer, Expense> oldExpenseByParticipantId = new HashMap<>();
+        java.util.Set<Integer> currentParticipantIds = new java.util.HashSet<>();
+        for (ProjectParticipant cur : currentParticipants) {
+            currentParticipantIds.add(cur.getId());
+            List<Expense> oldExList = expenseMapper.findByProjectParticipantId(cur.getId());
             if (!oldExList.isEmpty()) {
-                oldExpenseByMemberId.putIfAbsent(old.getMemberId(), oldExList.get(0));
+                oldExpenseByParticipantId.put(cur.getId(), oldExList.get(0));
             }
+        }
+
+        // 事前検証: 削除する前に、送信された行IDがこの活動に実在する参加者か確認する。
+        // 存在しないID・他活動のID・同一IDの重複使用は改ざんまたは競合とみなし、保存全体を拒否する。
+        java.util.Set<Integer> usedParticipantIds = new java.util.HashSet<>();
+        boolean anyExistingIdSubmitted = false;
+        for (ProjectParticipant p : participants) {
+            if (p.getMemberName() == null || p.getMemberName().trim().isEmpty()) continue;
+            int submittedId = p.getId();
+            if (submittedId > 0) {
+                if (!currentParticipantIds.contains(submittedId)) {
+                    throw new StaleParticipantDataException(
+                            "この活動の参加者情報が他の操作で変更されています。画面を再読み込みしてから保存し直してください。");
+                }
+                if (!usedParticipantIds.add(submittedId)) {
+                    throw new StaleParticipantDataException(
+                            "同一の参加者行が重複して送信されました。画面を再読み込みしてから保存し直してください。");
+                }
+                anyExistingIdSubmitted = true;
+            }
+        }
+        // 現在DBに参加者が1人以上いるのに、送信された行がどれもその参加者IDを参照していない場合は、
+        // 古い画面（安定IDを送らない版）からの保存、または全行入替えの改ざんPOSTの可能性があるため拒否する。
+        if (!currentParticipants.isEmpty() && !anyExistingIdSubmitted) {
+            throw new StaleParticipantDataException(
+                    "この活動の参加者情報が最新ではない可能性があります。画面を再読み込みしてから保存し直してください。");
         }
 
         // Recreate participants and expenses for simplicity
@@ -160,6 +189,7 @@ public class ProjectService {
 
         for (int i = 0; i < participants.size(); i++) {
             ProjectParticipant p = participants.get(i);
+            int submittedParticipantId = p.getId();
             p.setProjectId(projectId);
             Expense e = (i < expenses.size()) ? expenses.get(i) : new Expense();
 
@@ -169,8 +199,11 @@ public class ProjectService {
             if (mName == null || mName.trim().isEmpty()) {
                 continue;
             }
-            Expense oldExpenseForThisMember = null;
-            if (mName != null && !mName.trim().isEmpty()) {
+            // Dex(P4) NG-2是正: 旧Expenseとの対応付けは氏名(member_id)ではなく安定ID(participant.id)で行う。
+            // Memberマスタの自動登録・更新自体は引き続き氏名ベースで行う（表記揺れ補正が目的のため）。
+            Expense oldExpenseForThisMember = (submittedParticipantId > 0)
+                    ? oldExpenseByParticipantId.get(submittedParticipantId) : null;
+            {
                 String departure = extractDeparture(e);
                 Member existing = memberMapper.findByName(mName);
                 if (existing == null) {
@@ -192,7 +225,6 @@ public class ProjectService {
                     if (dirty) memberMapper.update(existing);
                 }
                 p.setMemberId(existing.getId());
-                oldExpenseForThisMember = oldExpenseByMemberId.remove(existing.getId());
             }
 
             participantMapper.insert(p);
@@ -218,6 +250,8 @@ public class ProjectService {
      * Cycle 46: 有料道路代明細の検証と、保存するExpenseのtoll_status/toll_confirmed_atの確定。
      * - 区間・金額とも空欄（または0）の行は「未使用」として除外する（Air P1 4.2.1）。
      * - 金額>0なのに区間が空欄はバリデーションエラー（領収書との突合漏れ防止）。
+     * - 区間が入力されているのに金額が未入力(null)はバリデーションエラー（Dex P4 NG-5:
+     *   「未入力」を無断で0円へ変換しない）。
      * - 自家用車以外の交通手段で有料道路代（1件以上）が送信された場合はバリデーションエラー。
      * - 金額は0〜999,999の整数、区間は200文字以内でなければバリデーションエラー。
      * - oldExpenseForThisMember（DBから読んだ現在値。クライアント送信値は信用しない）が
@@ -244,6 +278,11 @@ public class ProjectService {
             if (!isCar) {
                 throw new TollValidationException(
                         "自家用車以外の交通手段では有料道路代を入力できません。交通手段を自家用車にするか、有料道路代を削除してください。");
+            }
+            // Dex(P4) NG-5: 区間が入力されているのに金額が未入力(null)の行を、無断で0円に変換しない。
+            // 「未入力」と「明示的な0円」は別の意味を持つため、未入力のまま保存させず入力を求める。
+            if (!routeBlank && amountBlank) {
+                throw new TollValidationException("有料道路代の区間が入力されていますが、金額が未入力です。金額を入力するか、区間を削除してください。");
             }
             int amt = amountBlank ? 0 : amount;
             if (amt > 0 && routeBlank) {
@@ -273,12 +312,12 @@ public class ProjectService {
 
         boolean oldWasLegacyUnconfirmed = oldExpenseForThisMember != null && oldExpenseForThisMember.isLegacyUnconfirmedToll();
         if (!oldWasLegacyUnconfirmed) {
-            // 新規参加者、または旧データが既に確認済み/対象外(0円・非自家用車等)。常にCONFIRMEDとして保存する。
+            // 新規参加者、または旧データが既に確認済み/対象外(非自家用車等)。常にCONFIRMEDとして保存する。
             e.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
             e.setTollConfirmedAt(oldExpenseForThisMember != null ? oldExpenseForThisMember.getTollConfirmedAt() : null);
             return;
         }
-        // ここに来るのは「旧データが自家用車・交通費1円以上・未確認」のケースのみ。
+        // ここに来るのは「旧データが自家用車・未確認(0円・NULL含む)」のケースのみ（Dex P4 NG-1/NG-3是正）。
         if (e.isTollConfirmed()) {
             e.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
             e.setTollConfirmedAt(LocalDateTime.now());

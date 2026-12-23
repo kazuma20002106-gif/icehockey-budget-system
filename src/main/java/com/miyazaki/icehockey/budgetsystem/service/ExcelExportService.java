@@ -610,6 +610,9 @@ public class ExcelExportService {
 
     public void exportForm26(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         preflightCapacity(projectIds, false, true);
+        // Dex(P4) NG-1: 高速代のみ(燃料0円)の参加者を様式2-6にどう記載するかが未確定なため、
+        // 未確定の間は様式2-6単独出力も安全停止する（様式2-4等と同じpreflightTollConfirmationを適用）。
+        preflightTollConfirmation(projectIds);
         exportMultiSheet("2-6", SHEET_26, projectIds, outputStream, PrintForm.FORM_26,
                 (sheet, project, summary, participants) -> populate26(sheet, project, participants));
     }
@@ -998,9 +1001,14 @@ public class ExcelExportService {
     }
 
     /**
-     * Cycle 46判断C: 旧データで高速代内訳が不明（自家用車・交通費1円以上・toll_status=LEGACY_UNCONFIRMED）な
-     * 参加者が1件でも含まれる活動があれば、対象帳票（燃料代＋有料道路代を合算する様式2-4・2-2-1・2-2・2-3）の
-     * 生成前に直ちに安全停止する。様式2-5（名簿単独出力）・様式2-6（燃料代のみで高速代を含まない）は対象外。
+     * Cycle 46判断C／Dex(P4) NG-1・NG-3: 旧データで高速代内訳が不明（自家用車・toll_status≠CONFIRMED、
+     * 0円・NULLの交通費も対象に含める）な参加者が1件でも含まれる活動があれば、対象帳票（燃料代のみの
+     * 様式2-6を含め、高速のみ・燃料0円の扱いが未確定である以上は安全側で全帳票）の生成前に直ちに
+     * 安全停止する。様式2-5（名簿単独出力、金額を一切含まない）のみ対象外。
+     * 集約後のExpense（aggregate()の戻り値）に対してisLegacyUnconfirmedToll()を呼び直すと、複数Expense
+     * （1参加者1活動の前提が崩れたレガシーデータ）で先頭要素のtransportMethodに判定が引きずられ、
+     * 後続要素の未確認が検出できない（Dex P4 NG-3）。aggregate()は各要素を個別に判定した結果を
+     * tollStatusへ既に確定しているため、ここではhasUnconfirmedTollStatus()でtollStatusの値だけを見る。
      * DB更新・テンプレート更新は一切行わない読み取り専用の検査。
      */
     public void preflightTollConfirmation(List<Integer> projectIds) {
@@ -1008,7 +1016,7 @@ public class ExcelExportService {
         List<Integer> unconfirmed = new ArrayList<>();
         for (int id : projectIds) {
             for (ProjectParticipant part : getLoadedParticipants(id)) {
-                if (part.getExpense() != null && part.getExpense().isLegacyUnconfirmedToll()) {
+                if (part.getExpense() != null && part.getExpense().hasUnconfirmedTollStatus()) {
                     unconfirmed.add(id);
                     break;
                 }

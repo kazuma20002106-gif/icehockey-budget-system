@@ -86,13 +86,27 @@ public class Expense {
     }
 
     /**
-     * 高速代混入の可能性があり未確認のまま（Dex P2 3.3）。自家用車かつ交通費1円以上かつ
-     * toll_status==LEGACY_UNCONFIRMEDのときだけtrue。自動推定（距離×単価一致など）は行わない。
+     * 高速代混入の可能性があり未確認のまま（Dex P2 3.3、P4 NG-1/NG-3）。自家用車の行で
+     * toll_statusがCONFIRMED以外（LEGACY_UNCONFIRMED・null・想定外の値を含む）のときはすべてtrue。
+     * 0円・NULLの交通費も「有料道路代未使用」と推定せず対象に含める（P4 NG-1/NG-3: 0/NULLを
+     * 安全側＝未確認として扱う）。自動推定（距離×単価一致など）は行わない。
+     * 自家用車以外は有料道路代の概念がないため対象外（新規保存時は必ずCONFIRMEDで保存されるため、
+     * 公共交通の旧データがここでtrueになることはない）。
      */
     public boolean isLegacyUnconfirmedToll() {
-        return TOLL_STATUS_LEGACY_UNCONFIRMED.equals(tollStatus)
-                && "自家用車".equals(transportMethod)
-                && transportCost != null && transportCost > 0;
+        if (!"自家用車".equals(transportMethod)) return false;
+        return !TOLL_STATUS_CONFIRMED.equals(tollStatus);
+    }
+
+    /**
+     * 集約後（aggregate()の戻り値）の状態を見るための判定（Dex P4 NG-3）。aggregate()は各要素を
+     * 個別にisLegacyUnconfirmedToll()で判定した結果をtollStatusへ確定済みのため、集約後のオブジェクト
+     * （transportMethodは先頭要素由来で集約全体を代表しない）に対してisLegacyUnconfirmedToll()を
+     * 再度呼ぶと、先頭要素が公共交通・後続要素が未確認自家用車の場合に判定漏れが起こる。
+     * 呼び出し元（Excel出力のpreflight等）はこちらを使い、tollStatusの値だけで判定する。
+     */
+    public boolean hasUnconfirmedTollStatus() {
+        return !TOLL_STATUS_CONFIRMED.equals(tollStatus);
     }
 
     /**
@@ -123,14 +137,21 @@ public class Expense {
             allTolls.addAll(e.getTolls());
             if (e.isLegacyUnconfirmedToll()) aggStatus = TOLL_STATUS_LEGACY_UNCONFIRMED;
         }
-        // 表示用集約のみで、Excel出力の金額計算は(int)キャストせずlongのまま各呼出元で扱う前提のため、
-        // ここでは既存のInteger型フィールドへ収める互換性を優先する（合計が1人分の範囲でInteger桁を
-        // 超えることは実運用上想定しない。将来の安全のためlong集計はExcelExportService側でも共有する）。
-        agg.setTransportCost((int) transport);
-        agg.setAccommodationCost((int) accommodation);
-        agg.setMiscellaneousCost((int) misc);
+        // 表示用集約のみで、Excel出力の金額計算は(int)キャストせずlongのまま各呼出元で扱う前提。
+        // 既存のInteger型フィールドへ収める互換性を優先しつつ、Dex P4 NG-6指摘のとおりInteger桁を
+        // 超える場合に負数・誤った値へ変換されないよう、オーバーフロー時はInteger.MAX_VALUEへ
+        // 飽和させる（1人分の範囲でここに到達することは実運用上想定しないが、安全側に倒す）。
+        agg.setTransportCost(clampToInt(transport));
+        agg.setAccommodationCost(clampToInt(accommodation));
+        agg.setMiscellaneousCost(clampToInt(misc));
         agg.setTolls(allTolls);
         agg.setTollStatus(aggStatus);
         return agg;
+    }
+
+    private static int clampToInt(long v) {
+        if (v > Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        if (v < Integer.MIN_VALUE) return Integer.MIN_VALUE;
+        return (int) v;
     }
 }

@@ -53,6 +53,12 @@
         </div>
     </div>
 
+    <div th:if="${unconfirmedTollProjectCount > 0}" class="alert alert-danger d-flex align-items-center">
+        <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+        <div>⚠ 有料道路代の内訳が未確認の活動が <strong th:text="${unconfirmedTollProjectCount}">0</strong> 件あります。
+            <a href="/activity" class="alert-link">活動一覧</a>から確認してください（未確認のまま出力はできません）。</div>
+    </div>
+
     <!-- 予算配分ごとの使用状況 -->
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white fw-bold">予算配分ごとの使用状況

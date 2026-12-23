@@ -137,6 +137,10 @@ public class ExportController {
         if ("2-2".equals(exportType)) {
             long totalRental = 0, totalSupplies = 0, totalParking = 0, totalCompensation = 0, totalService = 0;
             long totalTransport = 0, totalAccommodation = 0, totalTravelMisc = 0;
+            // Dex(P4) NG-4: 未確認の旧データ(高速代内訳不明)が1件でも含まれていれば、プレビュー画面で
+            // 利用者に案内する（ダウンロードは既にpreflightTollConfirmationで安全停止済みだが、
+            // プレビューは出力より先に見えるため、ここでも未確認の存在を知らせる）。
+            boolean hasUnconfirmedToll = false;
 
             for (int id : projectIds) {
                 ProjectSummaryExpense sum = summaryMapper.findByProjectId(id);
@@ -153,14 +157,17 @@ public class ExportController {
 
                 for (ProjectParticipant p : parts) {
                     List<Expense> exList = expenseMapper.findByProjectParticipantId(p.getId());
-                    for (Expense ex : exList) {
+                    Expense aggregated = Expense.aggregate(exList);
+                    if (aggregated != null) {
                         // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
-                        totalTransport += nz(ex.getTransportCost()) + ex.getTollTotal();
-                        totalAccommodation += nz(ex.getAccommodationCost());
+                        totalTransport += nz(aggregated.getTransportCost()) + aggregated.getTollTotal();
+                        totalAccommodation += nz(aggregated.getAccommodationCost());
+                        if (aggregated.hasUnconfirmedTollStatus()) hasUnconfirmedToll = true;
                     }
                 }
             }
 
+            model.addAttribute("hasUnconfirmedToll", hasUnconfirmedToll);
             model.addAttribute("totalRental", totalRental);
             model.addAttribute("totalSupplies", totalSupplies);
             model.addAttribute("totalParking", totalParking);
@@ -184,6 +191,7 @@ public class ExportController {
 
                     List<ProjectParticipant> parts = participantMapper.findByProjectId(id);
                     long transportSum = 0, accommodationSum = 0;
+                    boolean hasUnconfirmedToll = false;
                     for (ProjectParticipant part : parts) {
                         List<Expense> exList = expenseMapper.findByProjectParticipantId(part.getId());
                         Expense aggregated = Expense.aggregate(exList);
@@ -192,6 +200,8 @@ public class ExportController {
                             // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
                             transportSum += nz(aggregated.getTransportCost()) + aggregated.getTollTotal();
                             accommodationSum += nz(aggregated.getAccommodationCost());
+                            // Dex(P4) NG-3/NG-4: 集約後のtollStatusだけで判定する(hasUnconfirmedTollStatus)。
+                            if (aggregated.hasUnconfirmedTollStatus()) hasUnconfirmedToll = true;
                         }
                     }
                     long travelMiscTotal = (sum != null)
@@ -202,6 +212,7 @@ public class ExportController {
                     pd.put("transportSum", transportSum);
                     pd.put("accommodationSum", accommodationSum);
                     pd.put("travelMiscTotal", travelMiscTotal);
+                    pd.put("hasUnconfirmedToll", hasUnconfirmedToll);
 
                     previewProjects.add(pd);
                 }

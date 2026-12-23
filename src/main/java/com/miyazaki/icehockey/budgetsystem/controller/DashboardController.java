@@ -49,6 +49,8 @@ public class DashboardController {
         int totalCount = 0, printedCount = 0, unprintedCount = 0;
         long grandTotal = 0;
         Map<String, Long> usedMap = new HashMap<>();
+        // Dex(P4) NG-4: 有料道路代の内訳が未確認の活動が年度内に何件あるか、トップ画面でも案内する。
+        int unconfirmedTollProjectCount = 0;
 
         for (Project p : projects) {
             totalCount++;
@@ -56,13 +58,17 @@ public class DashboardController {
 
             List<ProjectParticipant> parts = participantMapper.findByProjectId(p.getId());
             long expenseTotal = 0;
+            boolean projectHasUnconfirmedToll = false;
             for (ProjectParticipant part : parts) {
-                for (Expense e : expenseMapper.findByProjectParticipantId(part.getId())) {
+                Expense aggregated = Expense.aggregate(expenseMapper.findByProjectParticipantId(part.getId()));
+                if (aggregated != null) {
                     // 決算書計上額（様式2-2系）には個人雑費miscellaneousCostを含めない。
                     // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
-                    expenseTotal += nz(e.getTransportCost()) + e.getTollTotal() + nz(e.getAccommodationCost());
+                    expenseTotal += nz(aggregated.getTransportCost()) + aggregated.getTollTotal() + nz(aggregated.getAccommodationCost());
+                    if (aggregated.hasUnconfirmedTollStatus()) projectHasUnconfirmedToll = true;
                 }
             }
+            if (projectHasUnconfirmedToll) unconfirmedTollProjectCount++;
             ProjectSummaryExpense sum = summaryMapper.findByProjectId(p.getId());
             if (sum != null) {
                 expenseTotal += nz(sum.getRentalCost()) + nz(sum.getSuppliesCost()) + nz(sum.getParkingCost())
@@ -134,6 +140,7 @@ public class DashboardController {
         model.addAttribute("unprintedCount", unprintedCount);
         model.addAttribute("grandTotal", grandTotal);
         model.addAttribute("budgetRows", budgetRows);
+        model.addAttribute("unconfirmedTollProjectCount", unconfirmedTollProjectCount);
         return "dashboard/index";
     }
 

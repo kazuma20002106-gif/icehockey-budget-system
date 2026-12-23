@@ -28,8 +28,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 /**
  * Cycle 38: 新規活動の予算区分制限（選手強化費のみ）と、ガソリン単価の入力検証・既定値表示を
@@ -122,14 +123,17 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
 
     @Test
     void save_newActivity_budgetType2_rejectedBeforeServiceCall() throws Exception {
+        // Dex(P4) NG-5: バリデーション失敗時は/activityへredirectして入力を失わせず、
+        // 同じ画面(activity/form)を200 OKで再表示しエラーメッセージを示す。
         mockMvc.perform(post("/activity/save")
                         .param("project.budgetTypeId", "2")
                         .param("project.targetCategory", "成年男子")
                         .param("project.name", "強化練習")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "18"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=budget_type_restricted"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("activity/form"))
+                .andExpect(model().attributeExists("saveErrorMessage"));
 
         verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }
@@ -193,8 +197,9 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
                         .param("project.name", "強化練習")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "18"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=budget_type_change_restricted"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("activity/form"))
+                .andExpect(model().attributeExists("saveErrorMessage"));
 
         verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }
@@ -209,8 +214,9 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
                         .param("project.name", "強化練習")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "18"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=budget_type_change_restricted"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("activity/form"))
+                .andExpect(model().attributeExists("saveErrorMessage"));
 
         verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }
@@ -226,8 +232,9 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
                         .param("project.name", "強化練習")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "0"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=invalid_transport_rate"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("activity/form"))
+                .andExpect(model().attributeExists("saveErrorMessage"));
     }
 
     @Test
@@ -239,8 +246,9 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
                         .param("project.name", "強化練習")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "18"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=budget_type_restricted"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("activity/form"))
+                .andExpect(model().attributeExists("saveErrorMessage"));
 
         verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }
@@ -256,8 +264,9 @@ class ActivityControllerCycle38GasolineAndBudgetRestrictionTest {
                         .param("project.name", "訪問")
                         .param("project.eventDate", "2026-05-01")
                         .param("transportRate", "18"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("/activity?error=budget_type_restricted"));
+                .andExpect(status().isOk())
+                .andExpect(view().name("activity/form"))
+                .andExpect(model().attributeExists("saveErrorMessage"));
 
         verify(projectService, never()).saveProject(any(), any(), any(), any(), any());
     }

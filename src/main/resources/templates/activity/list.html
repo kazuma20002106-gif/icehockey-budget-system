@@ -182,7 +182,12 @@
                                   th:text="${row.budgetLabel}">①選手強化費</span>
                         </td>
                         <td th:text="${row.project.targetCategory}">成年男子</td>
-                        <td th:text="${row.project.name}">強化練習</td>
+                        <td>
+                            <span th:text="${row.project.name}">強化練習</span>
+                            <span th:if="${row.hasUnconfirmedToll}" class="badge text-bg-danger ms-1"
+                                  data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+                                  title="旧データで有料道路代の内訳が未確認の参加者が含まれています。編集画面で確認してください。">⚠未確認</span>
+                        </td>
                         <td th:text="${row.project.locationVenue}">会場</td>
                         <td class="text-end"><span th:text="${row.participantCount}">1</span> 名</td>
                         <td class="text-end fw-bold"><span th:text="${#numbers.formatInteger(row.expenseTotal, 0, 'COMMA')}">0</span> 円</td>

@@ -60,12 +60,16 @@ public class ActivityController {
         for (Project p : projects) {
             List<ProjectParticipant> parts = participantMapper.findByProjectId(p.getId());
             long expenseTotal = 0;
+            boolean hasUnconfirmedToll = false;
             for (ProjectParticipant part : parts) {
                 List<Expense> exList = expenseMapper.findByProjectParticipantId(part.getId());
-                for (Expense e : exList) {
+                Expense aggregated = Expense.aggregate(exList);
+                if (aggregated != null) {
                     // 決算書計上額（様式2-2系）には個人雑費miscellaneousCostを含めない。
                     // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
-                    expenseTotal += nz(e.getTransportCost()) + e.getTollTotal() + nz(e.getAccommodationCost());
+                    expenseTotal += nz(aggregated.getTransportCost()) + aggregated.getTollTotal() + nz(aggregated.getAccommodationCost());
+                    // Dex(P4) NG-3/NG-4: 集約後のtollStatusだけで判定する(hasUnconfirmedTollStatus)。
+                    if (aggregated.hasUnconfirmedTollStatus()) hasUnconfirmedToll = true;
                 }
             }
             ProjectSummaryExpense sum = summaryMapper.findByProjectId(p.getId());
@@ -80,6 +84,7 @@ public class ActivityController {
             row.setBudgetColor(budgetColor(p.getBudgetTypeId()));
             row.setParticipantCount(parts.size());
             row.setExpenseTotal(expenseTotal);
+            row.setHasUnconfirmedToll(hasUnconfirmedToll);
             rows.add(row);
 
             totalCount++;
@@ -105,7 +110,7 @@ public class ActivityController {
 
     // ===== 新規入力フォーム =====
     @GetMapping("/new")
-    public String newForm(Model model) {
+    public String newForm(@RequestParam(value = "error", required = false) String error, Model model) {
         ActivityForm form = new ActivityForm();
         Project p = new Project();
         p.setLocationAccommodation("宿泊なし");
@@ -113,6 +118,7 @@ public class ActivityController {
         p.setBudgetTypeId(1);
         form.setProject(p);
         prepareFormModel(model, form, null);
+        addNewFormErrorMessage(model, error);
         return "activity/form";
     }
 
@@ -120,6 +126,7 @@ public class ActivityController {
     @GetMapping("/{id}/edit")
     public String editForm(@PathVariable("id") int id,
                            @RequestParam(value = "duplicated", required = false) String duplicated,
+                           @RequestParam(value = "error", required = false) String error,
                            Model model) {
         Project project = projectMapper.findById(id);
         if (project == null) return "redirect:/activity";
@@ -149,13 +156,28 @@ public class ActivityController {
 
         prepareFormModel(model, form, id);
         model.addAttribute("duplicated", duplicated != null);
+        addNewFormErrorMessage(model, error);
         return "activity/form";
+    }
+
+    /**
+     * Dex(P4) NG-2: StaleParticipantDataExceptionでredirectされた場合、入力は保持せず
+     * DBから取り直した最新状態の画面に、保存できなかった理由だけを表示する。
+     */
+    private void addNewFormErrorMessage(Model model, String error) {
+        if ("stale_participant_data".equals(error)) {
+            model.addAttribute("saveErrorMessage",
+                    "この活動の参加者情報が他の操作で変更されたため保存できませんでした。入力内容は保存されていません。最新の内容を確認のうえ、入力し直してください。");
+        }
     }
 
     // ===== 保存（新規・編集 共通） =====
     @PostMapping("/save")
-    public String save(@ModelAttribute("activityForm") ActivityForm form) {
+    public String save(@ModelAttribute("activityForm") ActivityForm form, Model model) {
         Project project = form.getProject();
+        // Dex(P4) NG-5: バリデーション失敗時に/activity一覧へredirectすると入力内容が失われるため、
+        // 失敗時はこのフォーム自身(form.getProject().getId())を基準に同じ画面を入力保持のまま再表示する。
+        Integer editIdForReRender = project.getId();
 
         // Cycle 40: 新規活動は区分1(選手強化費)のみ登録可能とする（UI物理ロック。トップチーム・ふるさとは
         // 今後の新規入力を行わない方針）。画面の選択肢も区分1だけに絞っているが、HTMLのrequiredは
@@ -164,12 +186,12 @@ public class ActivityController {
         if (project.getId() == null) {
             Integer bt = project.getBudgetTypeId();
             if (bt == null || bt != 1) {
-                return "redirect:/activity?error=budget_type_restricted";
+                return reRenderFormWithError(model, form, editIdForReRender, "選手強化費（区分1）以外の新規活動は登録できません。");
             }
             // 区分別の正式事業名のみを許可する（HTMLだけで制限しない）。
             java.util.Set<String> allowedNames = ExcelExportService.officialProjectNamesForType(bt);
             if (allowedNames == null || project.getName() == null || !allowedNames.contains(project.getName())) {
-                return "redirect:/activity?error=non_official_name";
+                return reRenderFormWithError(model, form, editIdForReRender, "事業名が正式名称と一致しません。選択肢から選び直してください。");
             }
         } else {
             // Cycle 40: 既存活動の補助金区分は編集画面から変更できない（表示は維持したまま保護する）。
@@ -178,7 +200,7 @@ public class ActivityController {
             // DB上の既存区分とPOST値が一致しない限りProjectServiceを呼ばず安全停止する。
             Project existing = projectMapper.findById(project.getId());
             if (existing == null || !java.util.Objects.equals(existing.getBudgetTypeId(), project.getBudgetTypeId())) {
-                return "redirect:/activity?error=budget_type_change_restricted";
+                return reRenderFormWithError(model, form, editIdForReRender, "補助金区分は編集画面から変更できません。画面を再読み込みしてください。");
             }
         }
 
@@ -189,19 +211,27 @@ public class ActivityController {
         try {
             projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate());
         } catch (com.miyazaki.icehockey.budgetsystem.service.MultiExpenseGuardException e) {
-            return "redirect:/activity?error=multi_expense_guard";
+            return reRenderFormWithError(model, form, editIdForReRender, "この活動は1参加者に複数の経費行が存在するため、この画面からは保存できません。管理者へ連絡してください。");
         } catch (com.miyazaki.icehockey.budgetsystem.service.InvalidTransportRateException e) {
             // Cycle 38: ガソリン単価が範囲外・未入力。@Transactionalによりprojects本体を含めて
             // すべてロールバック済み。既存の活動・費用・既定値はいずれも変わらない。
-            return "redirect:/activity?error=invalid_transport_rate";
+            return reRenderFormWithError(model, form, editIdForReRender, "交通費単価(円/km)が未入力か範囲外です。1〜999の範囲で入力してください。");
         } catch (com.miyazaki.icehockey.budgetsystem.service.TollValidationException e) {
             // Cycle 46: 有料道路代の検証失敗、または未確認の旧データへ明示確認なしで追加しようとした場合。
             // @Transactionalによりprojects本体を含めてすべてロールバック済み。
-            return "redirect:/activity?error=toll_validation";
+            return reRenderFormWithError(model, form, editIdForReRender, e.getMessage());
+        } catch (com.miyazaki.icehockey.budgetsystem.service.StaleParticipantDataException e) {
+            // Dex(P4) NG-2: 送信された参加者/経費の行IDが現在のDB状態と整合しない（競合・古い画面・改ざん）。
+            // @Transactionalによりprojects本体を含めてすべてロールバック済み。入力内容は保持せず、
+            // 現在のDBの最新状態を安全に取得し直させる（この画面の入力をそのまま再送すると同じ理由で
+            // 再び拒否されるため、入力保持ではなく最新データの再取得を促す）。
+            return "redirect:" + (editIdForReRender != null
+                    ? "/activity/" + editIdForReRender + "/edit?error=stale_participant_data"
+                    : "/activity/new?error=stale_participant_data");
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // expenses.project_participant_id の一意制約違反等。@Transactionalによりここまでの変更は
             // projects本体を含めてすべてロールバック済み。成功扱い・部分保存・自動リトライはしない
-            return "redirect:/activity?error=save_integrity_violation";
+            return reRenderFormWithError(model, form, editIdForReRender, "保存時にデータ整合性エラーが発生しました。画面を再読み込みしてから保存し直してください。");
         }
 
         // 距離データの自動学習（UPSERT）
@@ -533,6 +563,17 @@ public class ActivityController {
                 .toUriString();
     }
 
+    /**
+     * Dex(P4) NG-5: バリデーション失敗時に/activityへredirectして入力を失わせず、送信された
+     * フォーム内容を保持したまま同じ画面(activity/form)を再表示する。DB更新は一切行わない
+     * （@Transactionalで既にロールバック済みの後に呼ぶこと）。
+     */
+    private String reRenderFormWithError(Model model, ActivityForm form, Integer editId, String errorMessage) {
+        prepareFormModel(model, form, editId);
+        model.addAttribute("saveErrorMessage", errorMessage);
+        return "activity/form";
+    }
+
     private void prepareFormModel(Model model, ActivityForm form, Integer editId) {
         model.addAttribute("activityForm", form);
         // Cycle 40: 新規作成では区分1(選手強化費)のみ選択肢に表示する（UI物理ロック）。
@@ -601,6 +642,8 @@ public class ActivityController {
         private String budgetColor;
         private int participantCount;
         private long expenseTotal;
+        // Dex(P4) NG-4: この活動に有料道路代の内訳が未確認の参加者が含まれるか（一覧での案内用）。
+        private boolean hasUnconfirmedToll;
 
         public Project getProject() { return project; }
         public void setProject(Project project) { this.project = project; }
@@ -612,5 +655,7 @@ public class ActivityController {
         public void setParticipantCount(int participantCount) { this.participantCount = participantCount; }
         public long getExpenseTotal() { return expenseTotal; }
         public void setExpenseTotal(long expenseTotal) { this.expenseTotal = expenseTotal; }
+        public boolean isHasUnconfirmedToll() { return hasUnconfirmedToll; }
+        public void setHasUnconfirmedToll(boolean hasUnconfirmedToll) { this.hasUnconfirmedToll = hasUnconfirmedToll; }
     }
 }

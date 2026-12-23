@@ -44,6 +44,10 @@
         この活動は複製されました。入力ひな形として使用してください。金額項目は未入力（0）、印刷ステータスは未印刷です。内容を確認・入力して保存してください。
     </div>
 
+    <div th:if="${saveErrorMessage}" class="alert alert-danger">
+        保存できませんでした：<span th:text="${saveErrorMessage}"></span>
+    </div>
+
     <form th:action="@{/activity/save}" method="post" id="activityForm">
         <input type="hidden" name="project.id" th:if="${editId != null}" th:value="${activityForm.project.id}" />
 
@@ -194,6 +198,8 @@
                             <tr th:each="p, stat : ${activityForm.participants}" class="roster-row">
                                 <td class="text-center align-middle row-no"></td>
                                 <td>
+                                    <!-- Dex(P4) NG-2: 既存行は現在のDB上の安定IDをそのまま送り返す。サーバーがこのIDで本人確認を行う。 -->
+                                    <input type="hidden" th:name="|participants[${stat.index}].id|" th:value="${p.id}" />
                                     <select class="form-select role-select" th:name="|participants[${stat.index}].memberRole|" onchange="handleRoleChange(this)">
                                         <option value="選手"   th:selected="${p.memberRole == '選手'}">選手</option>
                                         <option value="指導者" th:selected="${p.memberRole == '指導者'}">指導者</option>
@@ -268,6 +274,8 @@
                             <tr th:each="e, stat : ${activityForm.expenses}" class="expense-row">
                                 <td class="text-center row-no"></td>
                                 <td class="name-col">
+                                    <!-- Dex(P4) NG-2: 既存行は現在のDB上の安定IDをそのまま送り返す。サーバーがこのIDで本人確認を行う。 -->
+                                    <input type="hidden" th:name="|expenses[${stat.index}].id|" th:value="${e.id}" />
                                     <input type="text" class="form-control name-mirror bg-light" readonly
                                            th:value="${activityForm.participants[__${stat.index}__] != null ? activityForm.participants[__${stat.index}__].memberName : ''}">
                                 </td>
@@ -297,6 +305,14 @@
                                 <td class="toll-cell" th:attr="data-idx=${stat.index}">
                                     <div class="toll-rows">
                                         <div class="toll-row d-flex gap-1 mb-1" th:each="t, tstat : ${e.tolls}">
+                                            <!-- Dex(P4) NG-6: 方向を利用者が明示的に選ぶ。削除・追加・並替えで往路/復路が
+                                                 保存順の推定に頼って入れ替わらないようにするため。 -->
+                                            <select class="form-select form-select-sm toll-direction" style="max-width:76px;"
+                                                    th:name="|expenses[${stat.index}].tolls[${tstat.index}].directionLabel|">
+                                                <option value="往路" th:selected="${t.directionLabel == '往路'}">往路</option>
+                                                <option value="復路" th:selected="${t.directionLabel == '復路'}">復路</option>
+                                                <option value="その他" th:selected="${t.directionLabel != '往路' and t.directionLabel != '復路'}">その他</option>
+                                            </select>
                                             <input type="text" class="form-control form-control-sm toll-route" placeholder="区間"
                                                    th:name="|expenses[${stat.index}].tolls[${tstat.index}].routeLabel|" th:value="${t.routeLabel}">
                                             <input type="number" class="form-control form-control-sm text-end toll-amount" placeholder="円" min="0"
@@ -427,6 +443,9 @@
         <tr class="roster-row">
             <td class="text-center align-middle row-no"></td>
             <td>
+                <!-- Dex(P4) NG-2: 新規行は安定ID未採番のため0を送る。サーバーは0以下を「新規行」として扱う。
+                     row-no td はreindexAllがtextContentごと書き換えるため、ここ(role-select側)に置く。 -->
+                <input type="hidden" name="participants[IDX].id" value="0" />
                 <select class="form-select role-select" name="participants[IDX].memberRole" onchange="handleRoleChange(this)">
                     <option value="選手">選手</option>
                     <option value="指導者">指導者</option>
@@ -446,6 +465,8 @@
         <tr class="expense-row">
             <td class="text-center row-no"></td>
             <td class="name-col">
+                <!-- Dex(P4) NG-2: 新規行は安定ID未採番のため0を送る。サーバーは0以下を「新規行」として扱う。 -->
+                <input type="hidden" name="expenses[IDX].id" value="0" />
                 <input type="text" class="form-control name-mirror bg-light" readonly>
             </td>
             <td>
@@ -826,7 +847,16 @@
             expenseBody.insertAdjacentHTML('beforeend', document.getElementById('expenseTemplate').innerHTML.replace(/IDX/g,'0'));
             reindexAll();
             const newExpenseRow=expenseBody.lastElementChild;
-            if(newExpenseRow){ syncDistanceLock(newExpenseRow); initExpenseRowDate(newExpenseRow); }
+            if(newExpenseRow){
+                syncDistanceLock(newExpenseRow);
+                initExpenseRowDate(newExpenseRow);
+                // 判断A: 新規参加者行には往路・復路の2枠を初期表示する（未入力なら保存時に除外される）。
+                const tollCell = newExpenseRow.querySelector('.toll-cell');
+                if(tollCell){
+                    addTollRow(tollCell, '往路');
+                    addTollRow(tollCell, '復路');
+                }
+            }
             const rWrap = rosterBody.closest('.table-responsive');
             if (rWrap) rWrap.scrollTop = rWrap.scrollHeight;
             const eWrap = expenseBody.closest('.table-responsive');
@@ -863,8 +893,8 @@
             const m = tc.name.match(/^expenses\[(\d+)\]/);
             return m ? m[1] : null;
         }
-        function addTollRow(btn){
-            const tollCell = btn.closest('.toll-cell');
+        function addTollRow(btn, defaultDirection){
+            const tollCell = btn.closest ? btn.closest('.toll-cell') : btn;
             const rowsWrap = tollCell.querySelector('.toll-rows');
             const idx = tollCellExpenseIndex(tollCell);
             if(idx===null) return;
@@ -873,9 +903,17 @@
                 Swal.fire({icon:'warning', title:'有料道路代は1人あたり10区間までです。'});
                 return;
             }
+            const dir = defaultDirection || 'その他';
             const div = document.createElement('div');
             div.className = 'toll-row d-flex gap-1 mb-1';
+            // Dex(P4) NG-6: 方向を利用者が明示的に選ぶ。追加時の既定値はdefaultDirectionで渡し、
+            // 自動補完ではない通常の「＋区間追加」操作では「その他」を既定とする。
             div.innerHTML =
+                '<select class="form-select form-select-sm toll-direction" style="max-width:76px;" name="expenses['+idx+'].tolls['+subIdx+'].directionLabel">'+
+                '<option value="往路"'+(dir==='往路'?' selected':'')+'>往路</option>'+
+                '<option value="復路"'+(dir==='復路'?' selected':'')+'>復路</option>'+
+                '<option value="その他"'+(dir==='その他'?' selected':'')+'>その他</option>'+
+                '</select>'+
                 '<input type="text" class="form-control form-control-sm toll-route" placeholder="区間" name="expenses['+idx+'].tolls['+subIdx+'].routeLabel">'+
                 '<input type="number" class="form-control form-control-sm text-end toll-amount" placeholder="円" min="0" name="expenses['+idx+'].tolls['+subIdx+'].amount" oninput="calculateTotals()">'+
                 '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="removeTollRow(this)">×</button>';

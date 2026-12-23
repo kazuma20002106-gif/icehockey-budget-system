@@ -69,18 +69,45 @@ class ExpenseTollCalculationTest {
     }
 
     @Test
-    void isLegacyUnconfirmedToll_false_whenCostIsZeroOrNull() {
+    void isLegacyUnconfirmedToll_true_whenCostIsZeroOrNull_butCarAndUnconfirmed() {
+        // Dex(P4) NG-1/NG-3是正: 交通費0円・NULLの旧データも「有料道路代なし」と自動推定せず、
+        // 自家用車・toll_status≠CONFIRMEDであれば安全側（未確認）として扱う。
         Expense e = new Expense();
         e.setTransportMethod("自家用車");
         e.setTransportCost(0);
         e.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
-        assertFalse(e.isLegacyUnconfirmedToll());
+        assertTrue(e.isLegacyUnconfirmedToll());
 
         Expense e2 = new Expense();
         e2.setTransportMethod("自家用車");
         e2.setTransportCost(null);
         e2.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
-        assertFalse(e2.isLegacyUnconfirmedToll());
+        assertTrue(e2.isLegacyUnconfirmedToll());
+    }
+
+    @Test
+    void isLegacyUnconfirmedToll_false_whenCarAndStatusNullButConfirmedExplicitly() {
+        // tollStatusがnull（想定外の値を含む）の場合もCONFIRMED以外として安全側に倒す。
+        Expense e = new Expense();
+        e.setTransportMethod("自家用車");
+        e.setTransportCost(0);
+        e.setTollStatus(null);
+        assertTrue(e.isLegacyUnconfirmedToll());
+    }
+
+    @Test
+    void hasUnconfirmedTollStatus_looksOnlyAtTollStatus_regardlessOfTransportMethod() {
+        // 集約後(aggregate())のExpenseはtransportMethodが先頭要素由来で全体を代表しないため、
+        // hasUnconfirmedTollStatus()はtollStatusの値だけで判定する(Dex P4 NG-3)。
+        Expense e = new Expense();
+        e.setTransportMethod("バス");
+        e.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
+        assertTrue(e.hasUnconfirmedTollStatus());
+
+        Expense e2 = new Expense();
+        e2.setTransportMethod("バス");
+        e2.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+        assertFalse(e2.hasUnconfirmedTollStatus());
     }
 
     @Test
@@ -124,5 +151,48 @@ class ExpenseTollCalculationTest {
     void aggregate_returnsNull_whenListEmpty() {
         assertNull(Expense.aggregate(List.of()));
         assertNull(Expense.aggregate(null));
+    }
+
+    @Test
+    void aggregateThenHasUnconfirmedTollStatus_detectsUnconfirmedCarBehindPublicTransportFirstElement() {
+        // Dex(P4) NG-3で発見した構造的バグの回帰テスト: 1参加者に複数Expenseがあるレガシーデータで、
+        // 先頭要素が公共交通（isLegacyUnconfirmedToll=false）、後続要素が未確認の自家用車の場合、
+        // 集約後のExpense.transportMethodは先頭要素(バス)由来になる。
+        // 集約後オブジェクトへisLegacyUnconfirmedToll()を呼び直すと「バス」判定で常にfalseになり
+        // 未確認を見逃すが、hasUnconfirmedTollStatus()はtollStatusの値だけを見るため正しく検出する。
+        Expense bus = new Expense();
+        bus.setTransportMethod("バス");
+        bus.setTransportCost(1000);
+        bus.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+
+        Expense car = new Expense();
+        car.setTransportMethod("自家用車");
+        car.setTransportCost(2000);
+        car.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
+
+        Expense agg = Expense.aggregate(List.of(bus, car));
+        assertEquals("バス", agg.getTransportMethod(), "集約後transportMethodは先頭要素由来");
+        assertFalse(agg.isLegacyUnconfirmedToll(), "transportMethod依存の判定は先頭要素に引きずられ見逃す(既知の制約)");
+        assertTrue(agg.hasUnconfirmedTollStatus(), "tollStatusのみで判定するためpreflightはこちらを使う必要がある");
+    }
+
+    @Test
+    void aggregate_clampsToIntMaxInsteadOfOverflowing() {
+        // Dex(P4) NG-6: 複数Expenseの合計がInteger範囲を超える場合、(int)キャストで負数化・誤った値に
+        // ならないよう、Integer.MAX_VALUEへ飽和させる。
+        Expense e1 = new Expense();
+        e1.setTransportCost(Integer.MAX_VALUE - 10);
+        e1.setAccommodationCost(0);
+        e1.setMiscellaneousCost(0);
+        e1.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+
+        Expense e2 = new Expense();
+        e2.setTransportCost(1000);
+        e2.setAccommodationCost(0);
+        e2.setMiscellaneousCost(0);
+        e2.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+
+        Expense agg = Expense.aggregate(List.of(e1, e2));
+        assertEquals(Integer.MAX_VALUE, agg.getTransportCost());
     }
 }
