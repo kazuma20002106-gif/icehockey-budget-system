@@ -931,7 +931,7 @@ class ExcelExportServiceCycle32Test {
                 () -> service.preflightAnnualFormCompatibility(List.of(1)));
 
         // 検査は読み取りのみで、DB更新系メソッドは一切呼ばれないこと
-        org.mockito.Mockito.verify(projectMapper, org.mockito.Mockito.never()).update(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(projectMapper, org.mockito.Mockito.never()).updateWithVersionCheck(org.mockito.ArgumentMatchers.any());
         org.mockito.Mockito.verify(summaryMapper, org.mockito.Mockito.never()).update(org.mockito.ArgumentMatchers.any());
     }
 }

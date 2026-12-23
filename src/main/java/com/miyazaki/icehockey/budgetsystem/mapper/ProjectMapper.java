@@ -11,7 +11,8 @@ public interface ProjectMapper {
     List<Project> findFiltered(@Param("fiscalYear") Integer fiscalYear, @Param("budgetTypeId") Integer budgetTypeId, @Param("month") Integer month, @Param("targetCategory") String targetCategory, @Param("projectName") String projectName, @Param("printedStatus") String printedStatus);
     List<Project> findByFiscalYearOrdered(@Param("fiscalYear") Integer fiscalYear);
     int insert(Project project);
-    int update(Project project);
+    /** Dex(P2) cycle_46_concurrency_contract: project.editVersionが現在のDB値と一致する場合のみ更新し、版を1進める。戻り値が1以外なら競合。 */
+    int updateWithVersionCheck(Project project);
     int delete(int id);
     int updatePrinted(@Param("id") int id, @Param("isPrinted") boolean isPrinted);
 }

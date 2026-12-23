@@ -153,6 +153,7 @@ class Cycle21SafetyAndTransactionTest {
         p1.setLocationAccommodation("宿泊なし");
         p1.setScheduleContent("テスト日程");
         p1.setProjectOutcome("テスト成果");
+        p1.setEditVersion(0); // Dex(P2) cycle_46_concurrency_contract: createProject()の直接insertはedit_version=0
         projectService.saveProject(p1, new ProjectSummaryExpense(), List.of(), List.of(), 18);
 
         Project afterFirstSave = projectMapper.findById(projectId);
@@ -170,6 +171,7 @@ class Cycle21SafetyAndTransactionTest {
         p2.setLocationAccommodation("宿泊なし");
         p2.setScheduleContent("");
         p2.setProjectOutcome("   "); // 空白のみの入力も同様にNULL化されるべき
+        p2.setEditVersion(1); // 1回目の保存でedit_versionが0→1に進んでいる
         projectService.saveProject(p2, new ProjectSummaryExpense(), List.of(), List.of(), 18);
 
         Project afterSecondSave = projectMapper.findById(projectId);
@@ -265,6 +267,7 @@ class Cycle21SafetyAndTransactionTest {
             try {
                 Project updated = new Project();
                 updated.setId(projectId);
+                updated.setEditVersion(0); // Dex(P2) cycle_46_concurrency_contract: 直前の直接insertはedit_version=0
                 updated.setName("CHANGED NAME - must not persist");
                 updated.setBudgetTypeId(1);
                 updated.setTargetCategory("成年男子");

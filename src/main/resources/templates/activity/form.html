@@ -50,20 +50,33 @@
 
     <form th:action="@{/activity/save}" method="post" id="activityForm">
         <input type="hidden" name="project.id" th:if="${editId != null}" th:value="${activityForm.project.id}" />
+        <!-- Dex(P2) cycle_46_concurrency_contract / P4 NG-19: 編集画面を開いた時点のDB版番号(edit_version)。
+             保存時にそのまま送り返し、サーバー側が現在のDB値と一致する場合だけ更新を許可する
+             （楽観版管理）。保存失敗後の再表示でも、その送信時点の値をそのままechoする
+             （reRenderFormWithErrorは新しい値を再取得しない。同じ版のまま再送して問題ない）。 -->
+        <input type="hidden" name="project.editVersion" th:if="${editId != null}" th:value="${activityForm.project.editVersion}" />
         <!-- Dex(P4) NG-11: このフォームを開いた時点でDBに存在した参加者IDの一覧（カンマ区切り）。
              removeRow()は<tr>ごと削除するため、名簿テーブル内のhidden idはそのまま消える。
              この値だけは行削除の影響を受けない別経路でサーバーへ送り、保存時に「この一覧にあった
              のに送信行から消えたID」を利用者による明示削除として扱い、「保存を開いてから一度も
              行かなかったのに消えているID」（途中で他操作が参加者を変えた・送信が欠落した等）と
              区別する基準にする。この値自体をJSで書き換えることはない。 -->
+        <!-- Dex(P4) NG-18是正: baselineParticipantIdsは、このGET表示を作ったControllerが一度だけ
+             確定した値(activityForm.baselineParticipantIds)をそのままechoする。以前はここで
+             `activityForm.participants.![id]`から都度再計算しており、保存失敗後の再表示
+             (reRenderFormWithError、入力保持のまま同じ画面を出す経路)でJS削除後の参加者一覧から
+             誤った新しいbaselineを計算してしまっていた。 -->
         <input type="hidden" id="baselineParticipantIds" name="baselineParticipantIds"
-               th:value="${#strings.listJoin(activityForm.participants.![id], ',')}" />
-        <!-- Dex(P4) NG-14: removeRow()が、この保存で利用者が明示的に削除した既存参加者ID(id>0)を
+               th:value="${activityForm.baselineParticipantIds}" />
+        <!-- Dex(P4) NG-14/NG-18: removeRow()が、この保存で利用者が明示的に削除した既存参加者ID(id>0)を
              カンマ区切りで追記していく。baselineParticipantIdsとは別の値として送ることで、
              サーバー側は「現在行集合＝送信された既存行＋このリストのID」の一致を検証でき、
-             このリストに載らないまま消えたIDを「不正な欠落」として区別できる。常に空文字で初期化し、
-             removeRow()以外で書き換えることはない。 -->
-        <input type="hidden" id="deletedParticipantIds" name="deletedParticipantIds" value="" />
+             このリストに載らないまま消えたIDを「不正な欠落」として区別できる。
+             値は`activityForm.deletedParticipantIds`をechoする(保存失敗後の再表示でも、利用者が
+             その送信で行った削除操作をそのまま保持する。新規GET表示ではActivityFormの既定値どおり
+             空文字)。removeRow()以外で書き換えることはない。 -->
+        <input type="hidden" id="deletedParticipantIds" name="deletedParticipantIds"
+               th:value="${activityForm.deletedParticipantIds}" />
 
         <!-- ===== 基本情報 ===== -->
         <div class="card card-section border-0 shadow-sm mb-3">

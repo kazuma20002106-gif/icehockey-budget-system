@@ -280,3 +280,20 @@ SET @add_toll_confirmed_at_sql = IF(@toll_confirmed_at_exists = 0,
 PREPARE add_toll_confirmed_at_stmt FROM @add_toll_confirmed_at_sql;
 EXECUTE add_toll_confirmed_at_stmt;
 DEALLOCATE PREPARE add_toll_confirmed_at_stmt;
+
+-- Dex(P2) cycle_46_concurrency_contract: projectsの楽観版管理。保存前にクライアントが表示時に
+-- 受け取ったeditVersionを送り、同一トランザクションで「UPDATE ... WHERE id=? AND edit_version=?」
+-- かつ版を一度だけ進める形でのみ更新を許可し、更新件数が1以外なら競合として全件停止する
+-- （ProjectMapper.updateWithVersionCheck / ProjectService参照）。既存行の初期値は0、新規insertも0、
+-- 以後の正常な書込（本体保存・印刷ステータス変更）のたびに1ずつ進める。既存の活動・金額・status・
+-- tollsの値は一切変更しない。
+SET @edit_version_exists = (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'edit_version'
+);
+SET @add_edit_version_sql = IF(@edit_version_exists = 0,
+    'ALTER TABLE projects ADD COLUMN edit_version INT NOT NULL DEFAULT 0',
+    'SELECT 1');
+PREPARE add_edit_version_stmt FROM @add_edit_version_sql;
+EXECUTE add_edit_version_stmt;
+DEALLOCATE PREPARE add_edit_version_stmt;

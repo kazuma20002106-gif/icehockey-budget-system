@@ -149,6 +149,18 @@ public class ActivityController {
 
         List<ProjectParticipant> participants = participantMapper.findByProjectId(id);
         form.setParticipants(participants);
+        // Dex(P4) NG-18是正: baselineParticipantIdsは、このGETで画面に表示する「フォームを開いた
+        // 時点のDB参加者ID一覧」をControllerが一度だけ確定して持たせる。以前はform.html側で
+        // `activityForm.participants.![id]`から都度再計算しており、保存失敗時にactivityForm
+        // （POSTされた内容そのまま）を使って同じ画面を再表示するreRenderFormWithError経由では、
+        // JSで行削除した「後」の参加者一覧から誤って新しいbaselineを再計算してしまい、実際のDB状態
+        // （ロールバック済みで削除前のまま）とズレた基準値を次の保存へ送ってしまっていた
+        // （本来は無実の保存が誤って「他操作による競合」で拒否され得た）。GETで取得した本物のDB状態
+        // をここで確定させ、以降はform.html側で`activityForm.baselineParticipantIds`をそのまま
+        // echoするだけにすることで、再表示のたびに再計算しない。
+        form.setBaselineParticipantIds(
+                participants.stream().map(pp -> String.valueOf(pp.getId()))
+                        .collect(Collectors.joining(",")));
         for (ProjectParticipant p : participants) {
             List<Expense> ex = expenseMapper.findByProjectParticipantId(p.getId());
             form.getExpenses().add(ex.isEmpty() ? new Expense() : ex.get(0));

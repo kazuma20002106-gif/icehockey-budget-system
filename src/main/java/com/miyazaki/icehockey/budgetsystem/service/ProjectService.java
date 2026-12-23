@@ -121,8 +121,25 @@ public class ProjectService {
 
         if (isNew) {
             projectMapper.insert(project);
+            project.setEditVersion(0);
         } else {
-            projectMapper.update(project);
+            // Dex(P2) cycle_46_concurrency_contract / P4 NG-19: 編集画面を開いた時点でクライアントが
+            // 受け取ったeditVersionを送り返させ、同一トランザクションで
+            // 「UPDATE ... WHERE id=? AND edit_version=?」かつ版を一度だけ進める形でのみ更新を許可する。
+            // 版が欠落・不一致なら、それ以降の参加者・経費の読取/削除/再作成へ一切進まず、ここで
+            // 全件ロールバックする（他の保存が先にこの行を進めた、または版情報を持たない旧画面・
+            // 改ざんPOST）。単にSELECTして比較するだけでは、読取と書込の間に競合が割り込める
+            // （TOCTOU）ため、このUPDATE文自体の条件一致でのみ判定する。
+            if (project.getEditVersion() == null) {
+                throw new ConcurrentEditConflictException(
+                        "この活動の保存に必要な版情報が不足しています。画面を再読み込みしてから保存し直してください。");
+            }
+            int updated = projectMapper.updateWithVersionCheck(project);
+            if (updated != 1) {
+                throw new ConcurrentEditConflictException(
+                        "この活動は他の操作によって既に更新されています。別のタブ等で最新の内容を確認し、" +
+                                "変更点を入力し直してから保存してください（今回の入力内容はいずれの項目も保存されていません）。");
+            }
         }
         int projectId = project.getId();
 
@@ -236,6 +253,45 @@ public class ProjectService {
             if (!accountedFor.equals(baselineIds)) {
                 throw new StaleParticipantDataException(
                         "この活動の参加者情報に説明のつかない変更があります。画面を再読み込みしてから保存し直してください。");
+            }
+        }
+
+        // Dex(P4) NG-18是正: 上記の参加者ID検査だけでは、既存参加者に対応するはずの経費行
+        // (expenses[i]、1参加者=1経費行、hasMultipleExpensesガードで保証)がPOSTから欠落・
+        // 差し替えられた場合を検出できない。expensesはparticipantsと同じ添字で1対1対応する前提の
+        // リストだが、以前はこの対応を検証せず、欠落時は黙って`new Expense()`(空の経費)で埋めていた
+        // ため、再作成(全削除→新規insert)で既存の交通費・宿泊費・有料道路代が消失し得た
+        // （P4 Take4 NG-18）。既存参加者については、対応するexpenses[i]が実在し、そのid(経費の
+        // 安定ID、form.htmlのhidden inputでクライアントへ渡し画面上では書き換えない値)が、削除前に
+        // 読み取ったこの参加者の現在の経費IDと一致することを要求する。新規参加者については、
+        // 対応する経費idが0(新規)以外であってはならない(他経費IDの横取りを防ぐ)。
+        // tolls(高速代明細)自体は、この経費id一致検査を通過した経費1件の中で利用者が自由に追加・
+        // 削除できる値として扱う(個別のtoll IDを検証しない)。検証済みの所有者(参加者+経費)配下の
+        // 完全な現在状態として全置換するのは、他の画面項目の編集と同じ扱いであり、参加者レベルの
+        // 「別の行を誤って消す」問題とは性質が異なるため。
+        for (int i = 0; i < participants.size(); i++) {
+            ProjectParticipant p = participants.get(i);
+            if (p.getMemberName() == null || p.getMemberName().trim().isEmpty()) continue;
+            int submittedId = p.getId();
+            Integer submittedExpenseId = (i < expenses.size()) ? expenses.get(i).getId() : null;
+            if (submittedId > 0) {
+                if (i >= expenses.size()) {
+                    throw new StaleParticipantDataException(
+                            "この参加者の経費情報が送信されていません。画面を再読み込みしてから保存し直してください。");
+                }
+                Expense oldExpense = oldExpenseByParticipantId.get(submittedId);
+                Integer expectedOldExpenseId = (oldExpense != null) ? oldExpense.getId() : null;
+                boolean mismatch = (expectedOldExpenseId == null)
+                        ? (submittedExpenseId != null && submittedExpenseId > 0)
+                        : !expectedOldExpenseId.equals(submittedExpenseId);
+                if (mismatch) {
+                    throw new StaleParticipantDataException(
+                            "この参加者の経費情報が他の操作で変更されています。画面を再読み込みしてから保存し直してください。");
+                }
+            } else if (submittedExpenseId != null && submittedExpenseId > 0) {
+                // 新規参加者のはずなのに、既存の経費IDを名乗っている(改ざん・他参加者の経費の横取り)。
+                throw new StaleParticipantDataException(
+                        "新規参加者の経費情報が不正です。画面を再読み込みしてから保存し直してください。");
             }
         }
 

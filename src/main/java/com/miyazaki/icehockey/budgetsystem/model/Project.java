@@ -13,6 +13,13 @@ public class Project {
     private Integer accommodationNights; // 宿泊日数（泊数）
     private java.time.LocalDateTime createdAt;
     private Boolean isPrinted; // 印刷ステータス（未印刷/印刷済）。手動管理のみ、Excel出力での自動変更はしない
+    /**
+     * Dex(P2) cycle_46_concurrency_contract: 楽観版管理用のバージョン番号。新規行は0から始まり、
+     * 本体の正常な保存1回ごとに1進む。編集画面を開いた時点の値をhidden inputで保持し、保存時に
+     * サーバーへ送り返すことで、DBの現在値と一致する場合だけ更新を許可する
+     * （ProjectMapper.updateWithVersionCheck参照）。
+     */
+    private Integer editVersion;
 
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
@@ -56,4 +63,7 @@ public class Project {
 
     public Boolean getIsPrinted() { return isPrinted; }
     public void setIsPrinted(Boolean isPrinted) { this.isPrinted = isPrinted; }
+
+    public Integer getEditVersion() { return editVersion; }
+    public void setEditVersion(Integer editVersion) { this.editVersion = editVersion; }
 }

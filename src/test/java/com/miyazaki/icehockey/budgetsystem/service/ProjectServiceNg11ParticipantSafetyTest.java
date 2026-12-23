@@ -1,5 +1,6 @@
 package com.miyazaki.icehockey.budgetsystem.service;
 
+import com.miyazaki.icehockey.budgetsystem.mapper.ExpenseMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectParticipantMapper;
 import com.miyazaki.icehockey.budgetsystem.model.Expense;
@@ -36,6 +37,7 @@ class ProjectServiceNg11ParticipantSafetyTest {
     @Autowired private ProjectService projectService;
     @Autowired private ProjectMapper projectMapper;
     @Autowired private ProjectParticipantMapper participantMapper;
+    @Autowired private ExpenseMapper expenseMapper;
 
     @Test
     void baselineMatchesSubmissionAndDeletedIdDeclared_removingOneOfTwo_succeeds() {
@@ -52,10 +54,12 @@ class ProjectServiceNg11ParticipantSafetyTest {
         String baseline = keepId + "," + removeId;
 
         ProjectParticipant keep = existingParticipant(projectId, keepId);
+        Expense keepExpense = newCarExpense(1000);
+        keepExpense.setId(existingExpenseId(keepId)); // Dex(P4) NG-18: 既存経費idを送り返す
         // 利用者が画面でNG11次郎の行を削除した(removeRow)ことを模す: 送信にkeepIdの1行だけ含め、
         // removeIdをdeletedParticipantIdsへ明示的に申告する。
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
-                List.of(keep), List.of(newCarExpense(1000)), 18, baseline, String.valueOf(removeId));
+                List.of(keep), List.of(keepExpense), 18, baseline, String.valueOf(removeId));
 
         // Recreate参照(saveProjectDataは毎回全削除→新IDで再作成するため、keepIdは生き残らない。
         // 「残った1名が消したつもりのない次郎ではなく太郎である」ことを氏名で確認する。
@@ -238,6 +242,11 @@ class ProjectServiceNg11ParticipantSafetyTest {
         p.setMemberRole(existing.getMemberRole());
         p.setIsAccommodated(false);
         return p;
+    }
+
+    /** Dex(P4) NG-18: 既存参加者を再送信する際、対応する既存経費のidを取得する(1参加者=1経費の前提)。 */
+    private int existingExpenseId(int participantId) {
+        return expenseMapper.findByProjectParticipantId(participantId).get(0).getId();
     }
 
     private Expense newCarExpense(int transportCost) {

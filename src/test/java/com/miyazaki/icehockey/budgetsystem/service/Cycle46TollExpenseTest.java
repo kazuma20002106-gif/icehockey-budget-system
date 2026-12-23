@@ -105,6 +105,7 @@ class Cycle46TollExpenseTest {
                     runInNewTransactionExpectingRollback(() -> {
                         ProjectParticipant participant = existingParticipant(projectId, participantId);
                         Expense expense = newCarExpense(2000);
+                        expense.setId(existingExpenseId(participantId));
                         expense.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 300))));
                         // tollConfirmedはfalseのまま(チェックなし)
                         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
@@ -136,6 +137,7 @@ class Cycle46TollExpenseTest {
 
         ProjectParticipant participant = existingParticipant(projectId, participantId);
         Expense expense = newCarExpense(1500);
+        expense.setId(existingExpenseId(participantId));
         expense.setTollConfirmed(true); // トールは追加せず、確認のみ
 
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
@@ -156,6 +158,7 @@ class Cycle46TollExpenseTest {
 
         ProjectParticipant participant = existingParticipant(projectId, participantId);
         Expense expense = newCarExpense(1500);
+        expense.setId(existingExpenseId(participantId));
         expense.setTollConfirmed(true);
         expense.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 400))));
 
@@ -177,6 +180,7 @@ class Cycle46TollExpenseTest {
 
         ProjectParticipant participant = existingParticipant(projectId, participantId);
         Expense expense = newCarExpense(1800);
+        expense.setId(existingExpenseId(participantId));
         // tollConfirmedなし、toll追加なし。他の項目(受領日)だけ変更するケースを模す
         expense.setReceiptDate(LocalDate.now());
 
@@ -262,6 +266,7 @@ class Cycle46TollExpenseTest {
         // 2回目の保存(氏名を変えず再送信、交通費と高速代を追加変更)
         ProjectParticipant participant2 = existingParticipant(projectId, firstSaved.getId());
         Expense expense2 = newCarExpense(1200);
+        expense2.setId(firstExpenseId);
         expense2.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 600), toll("復路", "B～A", 600))));
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
                 List.of(participant2), List.of(expense2), 18,
@@ -388,6 +393,11 @@ class Cycle46TollExpenseTest {
         p.setMemberRole(existing.getMemberRole());
         p.setIsAccommodated(false);
         return p;
+    }
+
+    /** Dex(P4) NG-18: 既存参加者を再送信する際、対応する既存経費のidを取得する(1参加者=1経費の前提)。 */
+    private int existingExpenseId(int participantId) {
+        return expenseMapper.findByProjectParticipantId(participantId).get(0).getId();
     }
 
     /** 自家用車・交通費指定・宿泊費/雑費0円のExpenseを作る */

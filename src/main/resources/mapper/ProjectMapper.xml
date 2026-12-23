@@ -52,11 +52,15 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO projects (name, budget_type_id, target_category, event_date, location_venue, location_accommodation, schedule_content, project_outcome, accommodation_nights)
-        VALUES (#{name}, #{budgetTypeId}, #{targetCategory}, #{eventDate}, #{locationVenue}, #{locationAccommodation}, #{scheduleContent}, #{projectOutcome}, #{accommodationNights})
+        INSERT INTO projects (name, budget_type_id, target_category, event_date, location_venue, location_accommodation, schedule_content, project_outcome, accommodation_nights, edit_version)
+        VALUES (#{name}, #{budgetTypeId}, #{targetCategory}, #{eventDate}, #{locationVenue}, #{locationAccommodation}, #{scheduleContent}, #{projectOutcome}, #{accommodationNights}, 0)
     </insert>
 
-    <update id="update">
+    <!-- Dex(P2) cycle_46_concurrency_contract: 楽観版管理での更新。クライアントが表示時に受け取った
+         edit_versionと現在のDB値が一致する行だけを更新し、同じUPDATE文の中で版を1進める。
+         更新件数が1以外(0=他の保存が先にこの行を進めた、2以上=idが重複することは主キーのため有り得ない)
+         なら、呼び出し元(ProjectService)が競合として保存全体を拒否する。 -->
+    <update id="updateWithVersionCheck">
         UPDATE projects SET
             name = #{name},
             budget_type_id = #{budgetTypeId},
@@ -66,16 +70,22 @@
             location_accommodation = #{locationAccommodation},
             schedule_content = #{scheduleContent},
             project_outcome = #{projectOutcome},
-            accommodation_nights = #{accommodationNights}
-        WHERE id = #{id}
+            accommodation_nights = #{accommodationNights},
+            edit_version = edit_version + 1
+        WHERE id = #{id} AND edit_version = #{editVersion}
     </update>
 
     <delete id="delete">
         DELETE FROM projects WHERE id = #{id}
     </delete>
 
+    <!-- 印刷ステータス変更は活動入力フォームを経由しない別経路の操作で、クライアントが版を
+         保持していないため版の一致は要求しないが、変更のたびに版を1進めて「この行は変わった」と
+         記録する。これにより、印刷ステータス変更後に古い版のまま編集フォームを保存しようとした
+         場合は（参加者・経費が無変更でも）updateWithVersionCheckの版不一致で安全に競合検出される
+         （Dex(P2) cycle_46_concurrency_contract 2項: 「活動本文…のあらゆる書込経路は同じ版…を守り」）。 -->
     <update id="updatePrinted">
-        UPDATE projects SET is_printed = #{isPrinted} WHERE id = #{id}
+        UPDATE projects SET is_printed = #{isPrinted}, edit_version = edit_version + 1 WHERE id = #{id}
     </update>
 
 </mapper>

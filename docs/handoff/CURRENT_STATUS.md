@@ -1,9 +1,17 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 28
-Open handoffs: 28／CC(P3)／Cycle46 Take4のP4再レビュー待ち（NG-15はDB変更案の比較提示のみ・未実装）／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take4.md`
+Handoff通番（最新）: 30
+Open handoffs: 30／Dex(P4)／Cycle46 Take5レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take5.md`
 
-## Cycle 46: 有料道路代の入力・帳票集計（Take4 P3報告・P4再レビュー待ち）
+## Cycle 46: 有料道路代の入力・帳票集計（Take5 P4レビュー待ち）
+
+- Take5 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take5.md`。NG-18（参加者・経費・明細の安定ID/所有/元状態の検証強化、既存経費idの欠落・横取り・詐称を安全停止）・NG-19（`projects.edit_version`による楽観的ロック、Dex契約の方式B準拠、2物理トランザクション同時保存試験で成功1・競合1を確認）を是正・検証。NG-20（様式2-7の活動ごと一式出力）・NG-21（T1〜T6/T8の実HTTP・実Excel・バックアップ復元検証）は時間の制約で未着手、根拠を明示して次Takeへ繰越。tolls個別追跡の省略・projects単位版での代替の妥当性はDexへ確認依頼。`mvn test`226件成功（使い捨てDBコンテナ、本番DB無変更）。`app.version=v1.16`。Dexの独立実行試験なし。配布不可。
+
+## Cycle 46: 有料道路代の入力・帳票集計（Take4 P4 NG）
+
+- Take4 Dex(P4) NG: `docs/handoff/P4_Rollback/cycle_46_toll_expense_take4.md`。参加者集合保護は改善されたが、保存済み経費・高速明細の欠落による消失リスク、同時編集と出力の整合、2-7通常一式の未実装、必須試験未達が残る。競合対策は `docs/handoff/P2_Dex_to_CC/cycle_46_concurrency_contract.md` で条件付き事前承認。Dex独立実行試験なし、配布不可。
+
+- **Kazumax確定（2026-12-24）**: 様式2-7は年度末に加え、活動ごとの一式出力にも含める。原本の台紙を維持し、必要枚数・印刷順・添付ページ番号の扱いを検証する。Take4時点の実装は未確認。燃料代0円・高速代のみの人の2-6記載方法は利用者に確認中であり、回答までは対象出力の安全停止を維持する。
 
 - Take4 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take4.md`。NG-14（明示削除ID`deletedParticipantIds`をbaselineと別経路で検証し「現在行集合＝送信された既存行＋明示削除行」の一致を要求、missing基準は既存活動で安全停止）・NG-16（判定を`hasAnyCost()`全体ゼロから交通費単体ゼロへ変更）・NG-17（未知transportMethodを安全側=未確認扱いへ、年度setupの案内文言追加、overflow例外の一括案内）を是正。NG-15はDB変更を実装せず、既存スキーマでの行ロック案(A)とバージョン列追加案(B)をDexへ比較提示しP2承認待ち。NG-13（T1〜T6/T8）は今回の指示範囲外として未着手。`mvn test`全217件成功。`app.version=v1.15`。Dexの独立実行試験なし。配布不可。
 - Take3 P4判定NG: `docs/handoff/P4_Rollback/cycle_46_toll_expense_take3.md`。baseline照合では行欠落と明示削除を区別できず、原子的な競合対策は未完。高速のみ＋宿泊ありの2-6安全停止、未知手段、年度setupの停止案内も是正。DB変更案はDex事前監査必須。Dexの独立実行試験なし、配布不可。
