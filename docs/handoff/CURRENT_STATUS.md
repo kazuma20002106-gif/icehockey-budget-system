@@ -1,7 +1,15 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 38
-Open handoffs: 38／Dex(P4)／Cycle46 Take9レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take9.md`
+Handoff通番（最新）: 40
+Open handoffs: 40／Dex(P4)／Cycle46 Take10レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take10.md`
+
+## Cycle 46: 有料道路代の入力・帳票集計（Take10 P4レビュー待ち）
+
+- Take10 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take10.md`。コード変更なし（検証のみ、`app.version=v1.20`のまま）。NG-35は実ブラウザ2タブ・実HTTP・実DBでB実HTTP保存→A古い版での実トグル409/実削除delete_conflict/再読込後の正常系まで実証完了（「トグル更新後・応答前の割込み」という第二の順序はService層のCAS実装により物理的に再現不可、Dexへ確認依頼）。NG-36は実デプロイのMySQL8.4.11（compose.yaml確認済み）に対し`mvn test`260件成功を実証、サポート対象を明記。NG-37はT8（過去配布版schema.sql・合成データでの旧バックアップ復元/途中中断後再起動/新版バックアップ復元いずれも実Docker/実アプリで実証）が完了。T1・T6（実Excel数式評価・印刷目視）・T2〜T5の実HTTP版確認は未着手、次Takeへ繰越。Dexの独立実行試験なし。配布不可。
+
+## Cycle 46: Take9 P4判定 受入未完
+
+- `docs/handoff/P4_Rollback/cycle_46_toll_expense_take9.md`。版付き印刷トグル・DB定義照合は前進したが、競合の両順序・画面と削除の実証、実HTTP/Excel/移行復元・出力snapshot受入が未完。CC報告の260件成功はDex未再実行。配布不可。燃料0円・高速のみは利用者確認待ち。
 
 ## Cycle 46: 有料道路代の入力・帳票集計（Take9 P4レビュー待ち）
 
