@@ -17,12 +17,15 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Dex(P4) Take6 NG-29是正: schema.sqlのedit_version列マイグレーション（NG29-EDIT-VERSION-BLOCK-START/END
- * マーカー間）が、実MySQLに対して「列がなければADD」「期待どおりの既存列ならDDLなしで成功」
- * 「非互換な既存列は値・定義を一切変更せず明示的に起動停止する」の3通りで実際に動くことを、
- * 本番・通常テストのDBとは別の使い捨てスキーマで検証する（本番/通常テストのprojectsテーブルには
- * 一切触れない）。schema.sqlの文字列をテストへ複製せず、classpathの実ファイルから対象範囲を
- * そのまま読み込んで実行するため、schema.sql側の変更と乖離しない。
+ * Dex(P4) Take6 NG-29・Take7 NG-33是正: schema.sqlのedit_version列マイグレーション
+ * （NG29-EDIT-VERSION-BLOCK-START/ENDマーカー間）が、実MySQLに対して「列がなければADD」
+ * 「期待どおりの既存列ならDDLなしで成功」「非互換な既存列は値・定義を一切変更せず明示的に
+ * 起動停止する」の3通りで実際に動くこと、および「期待どおり」の判定条件（COLUMN_TYPE='int'
+ * かつIS_NULLABLE='NO'、COLUMN_DEFAULTは対象外）が、DATA_TYPEだけでは区別できないINT UNSIGNED
+ * との違いを含めて正しく機能することを、本番・通常テストのDBとは別の使い捨てスキーマで検証する
+ * （本番/通常テストのprojectsテーブルには一切触れない）。schema.sqlの文字列をテストへ複製せず、
+ * classpathの実ファイルから対象範囲をそのまま読み込んで実行するため、schema.sql側の変更と
+ * 乖離しない。
  */
 @SpringBootTest
 class ProjectServiceNg29EditVersionMigrationSafetyTest {
@@ -79,6 +82,47 @@ class ProjectServiceNg29EditVersionMigrationSafetyTest {
             query(schema, "SELECT edit_version FROM projects WHERE id = 1", rs -> {
                 assertTrue(rs.next());
                 assertEquals("abc", rs.getString("edit_version"));
+            });
+        });
+    }
+
+    @Test
+    void existingColumnAsUnsignedInt_isTreatedAsIncompatible_stopsLoudly() throws Exception {
+        // Dex(P4) Take7 NG-33是正: DATA_TYPEだけを見るとINT UNSIGNEDも'int'と報告され、符号付き
+        // との違いを検出できない。COLUMN_TYPEは'int unsigned'のように符号まで含めた文字列を返す
+        // ため、これを使って区別できることを確認する。
+        withIsolatedSchema(schema -> {
+            execute(schema, "CREATE TABLE projects (id INT PRIMARY KEY AUTO_INCREMENT, " +
+                    "edit_version INT UNSIGNED NOT NULL DEFAULT 0)");
+            execute(schema, "INSERT INTO projects (id, edit_version) VALUES (1, 3)");
+
+            SQLException ex = assertThrows(SQLException.class, () -> runEditVersionMigrationBlock(schema),
+                    "符号なし(UNSIGNED)の既存列は、本来の符号付きINTとは異なる定義として非互換扱いし、" +
+                            "無断変換せず安全停止しなければならない");
+            assertTrue(ex.getMessage().contains("Duplicate column"), ex.getMessage());
+
+            query(schema, "SELECT edit_version FROM projects WHERE id = 1", rs -> {
+                assertTrue(rs.next());
+                assertEquals(3, rs.getInt("edit_version"));
+            });
+        });
+    }
+
+    @Test
+    void existingColumnWithNonZeroDefault_isStillCompatible_defaultClauseIsIrrelevant() throws Exception {
+        // Dex(P4) Take7 NG-33是正: COLUMN_DEFAULTが0以外でも、ProjectMapper.insertは常にeditVersionを
+        // 明示INSERTするため列のDEFAULT句に依存しない。よってDEFAULT差異は非互換とみなさない方針を
+        // 明文化し、既存値も変更されず成功することを確認する。
+        withIsolatedSchema(schema -> {
+            execute(schema, "CREATE TABLE projects (id INT PRIMARY KEY AUTO_INCREMENT, " +
+                    "edit_version INT NOT NULL DEFAULT 99)");
+            execute(schema, "INSERT INTO projects (id, edit_version) VALUES (1, 5)");
+
+            assertDoesNotThrow(() -> runEditVersionMigrationBlock(schema));
+
+            query(schema, "SELECT edit_version FROM projects WHERE id = 1", rs -> {
+                assertTrue(rs.next());
+                assertEquals(5, rs.getInt("edit_version"), "DEFAULT差異だけではDDLを実行せず既存値を変更してはならない");
             });
         });
     }

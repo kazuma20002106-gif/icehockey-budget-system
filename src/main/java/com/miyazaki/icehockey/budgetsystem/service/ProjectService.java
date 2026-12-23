@@ -708,15 +708,37 @@ public class ProjectService {
     /**
      * Dex(P4) Take6 NG-27是正: 一括削除版。1件でも版が不一致・対象不在なら、他の行も含めて
      * 全件ロールバックする（「一括なら件数と版が不一致の活動があれば他行も消さない」契約）。
-     * idToEditVersionはUIが各行の削除確認チェック時点で保持していたedit_versionを運ぶ。
+     * projectIds/editVersionsはUIが各行の削除確認チェック時点で保持していたedit_versionを
+     * 同じ並び順で運ぶ2つのリスト。
+     * Dex(P4) Take7 NG-32是正: 以前はMap<Integer,Integer>へ変換してから処理していたため、同じ
+     * projectIdが複数回届いた場合（同一IDに古い版と新しい版が混在するPOST等）、Map.putが
+     * 黙って後勝ちで上書きし、矛盾を検出できなかった。削除処理に進む前に、null・重複ID・
+     * 件数不一致をすべて検出して一切削除せず拒否するよう、変換せず生のリストのまま検証する。
      */
     @Transactional
-    public void bulkDeleteProjectsWithVersionCheck(Map<Integer, Integer> idToEditVersion) {
-        if (idToEditVersion == null || idToEditVersion.isEmpty()) {
+    public void bulkDeleteProjectsWithVersionCheck(List<Integer> projectIds, List<Integer> editVersions) {
+        if (projectIds == null || projectIds.isEmpty()) {
             throw new IllegalArgumentException("削除対象が選択されていません。");
         }
-        for (Map.Entry<Integer, Integer> entry : idToEditVersion.entrySet()) {
-            deleteProjectWithVersionCheck(entry.getKey(), entry.getValue());
+        if (editVersions == null || editVersions.size() != projectIds.size()) {
+            throw new ConcurrentEditConflictException(
+                    "この一括削除に必要な版情報の件数が一致していません。画面を再読み込みしてから削除し直してください。");
+        }
+        java.util.Set<Integer> seenIds = new java.util.HashSet<>();
+        for (int i = 0; i < projectIds.size(); i++) {
+            Integer id = projectIds.get(i);
+            Integer editVersion = editVersions.get(i);
+            if (id == null || editVersion == null) {
+                throw new ConcurrentEditConflictException(
+                        "この一括削除の送信内容が不正です（IDまたは版が欠落しています）。画面を再読み込みしてから削除し直してください。");
+            }
+            if (!seenIds.add(id)) {
+                throw new ConcurrentEditConflictException(
+                        "同一の活動が一括削除に重複して指定されています。画面を再読み込みしてから削除し直してください。");
+            }
+        }
+        for (int i = 0; i < projectIds.size(); i++) {
+            deleteProjectWithVersionCheck(projectIds.get(i), editVersions.get(i));
         }
     }
 

@@ -299,6 +299,16 @@ DEALLOCATE PREPARE add_toll_confirmed_at_stmt;
 -- 一切変更せず、同じ列名へのADD COLUMNを再実行してMySQL自身に
 -- 「Duplicate column name 'edit_version'」エラーを発生させ、初期化全体を明示的に安全停止する
 -- （MODIFYによる無断変換ではなく、既存状態に触れない形での起動停止）。
+-- Dex(P4) Take7 NG-33是正: 期待する定義を明文化する。「互換」と判定する条件は
+-- COLUMN_TYPE='int'（DATA_TYPE='int'だけでは`INT UNSIGNED`も'int'と報告されるため区別できない。
+-- COLUMN_TYPEは`int unsigned`のようにunsigned/zerofillまで含めた完全な型文字列なので、
+-- 符号なし整数への変更もここで非互換として検出できる）かつIS_NULLABLE='NO'の2条件とする。
+-- COLUMN_DEFAULTは意図的に互換条件へ含めない: ProjectMapper.insertは常にedit_version=0を明示的に
+-- INSERT文へ書き込み、列のDEFAULT句に一切依存しないため、DEFAULTが0以外（手動変更等）でも
+-- このCAS機構の正しさには影響しない。既存行の実際の値そのもの（NULL混在等、型として読めない値）は
+-- IS_NULLABLE/型チェックで検出できないため、ここでは検出対象外とし、仮にそのような値があれば
+-- 以後のUPDATE/DELETE ... WHERE edit_version=?が単に一致せず競合として扱われるだけで、
+-- データを誤って書き換えることはない（CASの性質上、想定外の値は常に「不一致」側に倒れる）。
 -- NG29-EDIT-VERSION-BLOCK-START: この範囲はProjectServiceNg29EditVersionMigrationSafetyTestが
 -- classpathから直接読み込んで隔離DBで実行する。マーカーを動かす・削除する場合はテストも合わせて直すこと。
 SET @edit_version_exists = (
@@ -308,7 +318,7 @@ SET @edit_version_exists = (
 SET @edit_version_matches_expected = (
     SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'edit_version'
-      AND DATA_TYPE = 'int' AND IS_NULLABLE = 'NO'
+      AND COLUMN_TYPE = 'int' AND IS_NULLABLE = 'NO'
 );
 SET @fix_edit_version_sql = IF(@edit_version_exists = 0,
     'ALTER TABLE projects ADD COLUMN edit_version INT NOT NULL DEFAULT 0',

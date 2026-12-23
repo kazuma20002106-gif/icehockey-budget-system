@@ -182,10 +182,13 @@
                 <tbody>
                     <tr th:each="row : ${rows}">
                         <td class="ps-3">
-                            <!-- Dex(P4) Take6 NG-27是正: 値を「id:editVersion」で持たせ、一括削除が
-                                 画面表示時点の版を送って版照合できるようにする。 -->
+                            <!-- Dex(P4) Take6 NG-27是正、Take7 NG-31是正: 版は別途data-edit-version属性で
+                                 持たせる（値自体をid:versionにすると、印刷状態トグル後にJSから更新する際
+                                 valueとdata属性の二重管理になるため、版は常にdata-edit-versionだけを
+                                 真実の情報源とする）。 -->
                             <input type="checkbox" name="projectIds" class="form-check-input row-check"
-                                   th:value="|${row.project.id}:${row.project.editVersion}|" onclick="updateSelectedCount()">
+                                   th:value="${row.project.id}" th:data-edit-version="${row.project.editVersion}"
+                                   onclick="updateSelectedCount()">
                         </td>
                         <td th:text="${#temporals.format(row.project.eventDate, 'yyyy/MM/dd')}">2026/06/06</td>
                         <td>
@@ -254,8 +257,12 @@
                                     </li>
                                 </ul>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger" title="削除"
-                                    th:onclick="|confirmDelete(${row.project.id}, ${row.project.editVersion})|">削除</button>
+                            <!-- Dex(P4) Take7 NG-31是正: th:onclickへ版をリテラル埋め込みすると、印刷状態
+                                 トグル(AJAX)で版が進んでも画面を再読込しない限り古い値のままになる。
+                                 data-edit-version属性にし、クリック時にdatasetから読む（JSで更新できる）。 -->
+                            <button type="button" class="btn btn-sm btn-outline-danger delete-row-btn" title="削除"
+                                    th:data-project-id="${row.project.id}"
+                                    th:data-edit-version="${row.project.editVersion}">削除</button>
                         </td>
                     </tr>
                     <tr th:if="${#lists.isEmpty(rows)}">
@@ -363,12 +370,17 @@
             f.submit();
         }
 
-        function getSelectedIds() {
-            return Array.from(document.querySelectorAll('input[name="projectIds"]:checked')).map(cb => cb.value);
+        // Dex(P4) Take7 NG-31是正: 値はid単独とし、版は別途data-edit-version属性から読む
+        // （真実の情報源を1つにし、印刷状態トグル後のJS更新がここにも反映されるようにする）。
+        function getSelectedRows() {
+            return Array.from(document.querySelectorAll('input[name="projectIds"]:checked')).map(cb => ({
+                id: cb.value,
+                editVersion: cb.dataset.editVersion
+            }));
         }
 
         function updateSelectedCount() {
-            document.getElementById('selectedCount').textContent = getSelectedIds().length;
+            document.getElementById('selectedCount').textContent = getSelectedRows().length;
         }
 
         function toggleAll(headerCheckbox) {
@@ -377,16 +389,18 @@
         }
 
         function bulkDeleteConfirm() {
-            // Dex(P4) Take6 NG-27是正: チェックボックスの値は「id:editVersion」で持たせており、
-            // ここでidとeditVersionを同じ並び順の2配列へ分解してサーバーへ送る。サーバー側は
-            // 1件でも版不一致・対象不在があれば他行も含めて全件ロールバックする。
-            const pairs = getSelectedIds();
-            if (pairs.length === 0) {
+            // Dex(P4) Take6 NG-27是正: idと同じ並び順のeditVersionをサーバーへ送る。サーバー側は
+            // 1件でも版不一致・対象不在・重複ID・不正値があれば他行も含めて全件ロールバックする
+            // （Take7 NG-32是正: ここでも重複IDをあらかじめ検出し、紛らわしい二重チェック状態での
+            // 送信を未然に防ぐ。一覧は行ごとに1つのチェックボックスしかないため通常は起こらないが、
+            // 改ざんPOSTに頼らずサーバー側でも必ず拒否する）。
+            const rows = getSelectedRows();
+            if (rows.length === 0) {
                 Swal.fire('選択されていません', '対象の活動を1件以上選択してください。', 'warning');
                 return;
             }
-            const ids = pairs.map(pair => pair.split(':')[0]);
-            const editVersions = pairs.map(pair => pair.split(':')[1]);
+            const ids = rows.map(r => r.id);
+            const editVersions = rows.map(r => r.editVersion);
             Swal.fire({
                 title: ids.length + '件を削除しますか？',
                 text: 'この操作は元に戻せません。',
@@ -416,6 +430,18 @@
             btn.textContent = isPrinted ? '印刷済' : '未印刷';
         }
 
+        // Dex(P4) Take7 NG-31是正: updatePrinted自体がDB上のedit_versionを1進めるため、サーバーが
+        // 返した最新版を、同じ行のチェックボックス・削除ボタンのdata-edit-version属性へ反映する。
+        // これを行わないと、印刷状態を切り替えた直後に画面を再読込せず同じ行を単独/一括削除すると、
+        // 他者との競合が無くても(自分自身の直前の操作だけで)版不一致となり削除が安全停止してしまう。
+        function applyEditVersionView(row, newEditVersion) {
+            if (newEditVersion === null || newEditVersion === undefined) return;
+            const checkbox = row.querySelector('input[name="projectIds"]');
+            if (checkbox) checkbox.dataset.editVersion = newEditVersion;
+            const deleteBtn = row.querySelector('.delete-row-btn');
+            if (deleteBtn) deleteBtn.dataset.editVersion = newEditVersion;
+        }
+
         function handlePrintStatusToggle(btn) {
             if (btn.disabled) return;
             const projectId = btn.dataset.projectId;
@@ -430,6 +456,8 @@
                 return res.json();
             }).then(function(data) {
                 applyPrintStatusView(btn, data.isPrinted === true);
+                const row = btn.closest('tr');
+                if (row) applyEditVersionView(row, data.editVersion);
                 btn.disabled = false;
             }).catch(function() {
                 btn.disabled = false;
@@ -440,6 +468,16 @@
         document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('.print-status-toggle-btn').forEach(function(btn) {
                 btn.addEventListener('click', function() { handlePrintStatusToggle(btn); });
+            });
+            // Dex(P4) Take7 NG-31是正: 版をth:onclickへ焼き込まず、クリック時にdata-edit-version属性
+            // (handlePrintStatusToggle成功後にJSで更新され得る)から読むことで、印刷状態トグル後に
+            // 画面を再読込しなくても常に最新の版を送れるようにする。
+            document.querySelectorAll('.delete-row-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const id = parseInt(btn.dataset.projectId, 10);
+                    const editVersion = parseInt(btn.dataset.editVersion, 10);
+                    confirmDelete(id, editVersion);
+                });
             });
         });
     </script>

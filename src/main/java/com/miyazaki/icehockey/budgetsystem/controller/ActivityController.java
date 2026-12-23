@@ -307,7 +307,16 @@ public class ActivityController {
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", "update_failed"));
         }
-        return ResponseEntity.ok(Map.of("projectId", projectId, "isPrinted", isPrinted));
+        // Dex(P4) Take7 NG-31是正: updatePrinted自体がedit_versionを1進めるため、画面を再読込せず
+        // この行のチェックボックス・削除ボタンが保持する版を更新できるよう、確定後の最新版を返す。
+        // これを行わないと、印刷状態を切り替えた直後に同じ行を(他者の競合なしでも)単独/一括削除
+        // しようとしただけでdelete_conflictになってしまう。
+        Project updated = projectMapper.findById(projectId);
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("projectId", projectId);
+        body.put("isPrinted", isPrinted);
+        body.put("editVersion", updated != null ? updated.getEditVersion() : null);
+        return ResponseEntity.ok(body);
     }
 
     // ===== 一括：印刷ステータス変更 =====
@@ -349,16 +358,11 @@ public class ActivityController {
         if (projectIds == null || projectIds.isEmpty()) {
             return "redirect:" + activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "no_selection");
         }
-        if (editVersions == null || editVersions.size() != projectIds.size()) {
-            return "redirect:" + activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "delete_conflict");
-        }
-        Map<Integer, Integer> idToEditVersion = new java.util.LinkedHashMap<>();
-        for (int i = 0; i < projectIds.size(); i++) {
-            Integer id = projectIds.get(i);
-            if (id != null) idToEditVersion.put(id, editVersions.get(i));
-        }
+        // Dex(P4) Take7 NG-32是正: Map<Integer,Integer>へ変換すると、同じprojectIdが複数回届いた
+        // 場合に後勝ちで上書きされ重複を検出できなくなるため、変換せず生のリストのままService層へ
+        // 渡して検証させる（1件でもnull・重複ID・件数不一致があれば他行も含めて一切削除しない）。
         try {
-            projectService.bulkDeleteProjectsWithVersionCheck(idToEditVersion);
+            projectService.bulkDeleteProjectsWithVersionCheck(projectIds, editVersions);
         } catch (com.miyazaki.icehockey.budgetsystem.service.ConcurrentEditConflictException e) {
             return "redirect:" + activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "delete_conflict");
         }

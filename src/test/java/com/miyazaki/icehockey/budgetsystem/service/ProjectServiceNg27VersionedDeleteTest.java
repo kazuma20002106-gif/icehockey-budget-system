@@ -11,8 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -83,14 +82,52 @@ class ProjectServiceNg27VersionedDeleteTest {
     void bulkDelete_allCurrentVersions_succeeds() {
         int id1 = createProject();
         int id2 = createProject();
-        Map<Integer, Integer> idToVersion = new LinkedHashMap<>();
-        idToVersion.put(id1, projectMapper.findById(id1).getEditVersion());
-        idToVersion.put(id2, projectMapper.findById(id2).getEditVersion());
 
-        projectService.bulkDeleteProjectsWithVersionCheck(idToVersion);
+        projectService.bulkDeleteProjectsWithVersionCheck(
+                List.of(id1, id2),
+                List.of(projectMapper.findById(id1).getEditVersion(), projectMapper.findById(id2).getEditVersion()));
 
         assertNull(projectMapper.findById(id1));
         assertNull(projectMapper.findById(id2));
+    }
+
+    @Test
+    void bulkDelete_duplicateProjectId_isRejected_rowSurvives() {
+        // Dex(P4) Take7 NG-32是正: 同じIDが複数回届いた場合（古い版と新しい版が混在する改ざん等）、
+        // 以前はMap.putの後勝ちで静かに潰れて削除処理へ進んでいた。今は検出して一切削除しない。
+        int id = createProject();
+        int currentVersion = projectMapper.findById(id).getEditVersion();
+
+        assertThrows(ConcurrentEditConflictException.class,
+                () -> projectService.bulkDeleteProjectsWithVersionCheck(
+                        List.of(id, id), List.of(0, currentVersion)));
+
+        assertNotNull(projectMapper.findById(id), "重複ID検出時はどの行も削除してはならない");
+    }
+
+    @Test
+    void bulkDelete_nullEditVersionEntry_isRejected() {
+        int id = createProject();
+
+        assertThrows(ConcurrentEditConflictException.class,
+                () -> projectService.bulkDeleteProjectsWithVersionCheck(
+                        java.util.Collections.singletonList(id),
+                        java.util.Collections.singletonList(null)));
+
+        assertNotNull(projectMapper.findById(id));
+    }
+
+    @Test
+    void bulkDelete_sizeMismatch_isRejected() {
+        int id1 = createProject();
+        int id2 = createProject();
+
+        assertThrows(ConcurrentEditConflictException.class,
+                () -> projectService.bulkDeleteProjectsWithVersionCheck(
+                        List.of(id1, id2), List.of(projectMapper.findById(id1).getEditVersion())));
+
+        assertNotNull(projectMapper.findById(id1));
+        assertNotNull(projectMapper.findById(id2));
     }
 
     @Test
@@ -111,13 +148,12 @@ class ProjectServiceNg27VersionedDeleteTest {
             });
 
             int currentVersion1 = runInNewTransaction(() -> projectMapper.findById(id1).getEditVersion());
-            Map<Integer, Integer> idToVersion = new LinkedHashMap<>();
-            idToVersion.put(id1, currentVersion1);
-            idToVersion.put(id2, staleVersion2); // id2は古い版のまま
+            List<Integer> ids = List.of(id1, id2);
+            List<Integer> versions = List.of(currentVersion1, staleVersion2); // id2は古い版のまま
 
             assertThrows(ConcurrentEditConflictException.class,
                     () -> runInNewTransactionExpectingRollback(
-                            () -> projectService.bulkDeleteProjectsWithVersionCheck(idToVersion)));
+                            () -> projectService.bulkDeleteProjectsWithVersionCheck(ids, versions)));
 
             // id2が競合したため、先に処理されたid1のDELETEも含めて物理的にROLLBACKされ、
             // 両方とも残っていなければならない（一括削除は1件でも競合すれば他行も消さない契約）。

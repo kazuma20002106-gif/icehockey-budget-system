@@ -1,9 +1,15 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 34
-Open handoffs: 34／Dex(P4)／Cycle46 Take7レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take7.md`
+Handoff通番（最新）: 36
+Open handoffs: 36／Dex(P4)／Cycle46 Take8レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take8.md`
 
-## Cycle 46: 有料道路代の入力・帳票集計（Take7 P4レビュー待ち）
+## Cycle 46: 有料道路代の入力・帳票集計（Take8 P4レビュー待ち）
+
+- Take8 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take8.md`。NG-31（印刷状態トグル後の版をdata-edit-version属性でJS同期、削除時の版ずれを解消）・NG-32（一括削除のMap変換廃止、重複ID/null/件数不一致を一切削除前に拒否）・NG-33（edit_version互換判定をCOLUMN_TYPE='int'へ強化しUNSIGNED検出、COLUMN_DEFAULT非対象の理由を明文化）を是正・検証。NG-34は様式2-7のセル単位の原本突合・印刷範囲・複数活動分割生成を検証したが、T1〜T6/T8の実HTTP/実Excel数式評価/DB移行ドリル全体は未実施、継続。`mvn test`250件成功（使い捨てDBコンテナ、本番DB無変更）。`app.version=v1.19`。Dexの独立実行試験なし。配布不可。
+
+## Cycle 46: 有料道路代の入力・帳票集計（Take7 P4 NG）
+
+- Take7 Dex(P4) NG: `docs/handoff/P4_Rollback/cycle_46_toll_expense_take7.md`。2-7追加と版付き削除等はコードで確認したが、印刷状態切替後の版ずれ、一括削除の重複入力、DB定義互換性の不足、実HTTP/Excel/移行復元・snapshot証拠が残る。Dex独立実行試験なし、配布不可。
 
 - Take7 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take7.md`。NG-26（toll空欄化による黙示削除・削除指定矛盾の保護）・NG-27（削除の単独/一括edit_version版照合、実テストでROLLBACK実証）・NG-29（schema.sql毎起動MODIFY COLUMN廃止、ADD/no-op/安全停止の3分岐へ是正し実DBで検証）・NG-30（様式2-7を活動ごとの一式出力にも追加・検証）を是正。NG-28はMySQL REPEATABLE READのsnapshot保証をインフラレベルで実証し、saveProjectData死に経路を削除してprivate化したが、ExcelExportService各エントリポイント内部の経路別実証は未実施。NG-30のT1〜T6/T8（実HTTP・実Excel数式評価・DB移行ドリル）は未実施、継続。`mvn test`244件成功（使い捨てDBコンテナ、本番DB無変更）。`app.version=v1.18`。Dexの独立実行試験なし。配布不可。
 
