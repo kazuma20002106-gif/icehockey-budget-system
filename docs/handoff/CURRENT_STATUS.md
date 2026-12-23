@@ -1,9 +1,12 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 24
-Open handoffs: 24／Dex(P4)／Cycle46 Take2 P4再レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take2.md`
+Handoff通番（最新）: 26
+Open handoffs: 26／Dex(P4)／Cycle46 Take3 P4再レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take3.md`
 
-## Cycle 46: 有料道路代の入力・帳票集計（Take2・P4再レビュー待ち）
+## Cycle 46: 有料道路代の入力・帳票集計（Take3・P4再レビュー待ち）
+
+- Take3 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take3.md`。NG-9〜12是正済み、NG-13は根拠表で未実施項目を明示。DBスキーマ変更が前提のNG-11残課題（バージョン列等）は未着手。`app.version=v1.14`。Dexの独立実行試験なし。配布不可。
+- Take2 P4判定NG: `docs/handoff/P4_Rollback/cycle_46_toll_expense_take2.md`。高速代のみの2-6が未確認扱いとならず黙って除外、金額飽和、部分欠落・同時競合、未確認プレビュー、2-7と試験証拠の未達を是正。Dexの独立実行試験なし。配布不可。
 
 - Dex(P4)判定NG(Take1): `docs/handoff/P4_Rollback/cycle_46_toll_expense.md`。NG-1〜8（未確認の旧金額が2-6単独で出力できる、参加者と経費明細の紐付け・状態保護、未確認0/NULL、プレビュー、空欄と0、数値overflow、方向、2-7と承認内容の不一致、検証不足・版数）を一束で是正しTake2として提出。
 - **Take2状態**: NG-1〜6・NG-8は是正済み。NG-7（様式2-7を通常一式に含めるか）は**Kazumaxの判断待ちのため未実装、推測せず停止して報告**（2-6「高速代のみ(燃料0円)」の扱いが未確定な間は、個別許可ではなく2-6の全出力経路を安全停止する形で対応）。詳細・テスト証拠は`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take2.md`参照。`app.version=v1.13`。

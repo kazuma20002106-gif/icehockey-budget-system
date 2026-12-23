@@ -72,6 +72,18 @@ public class ProjectService {
      */
     @Transactional
     public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate) {
+        return saveProject(project, summary, participants, expenses, transportRate, null);
+    }
+
+    /**
+     * Dex(P4) NG-11是正: baselineParticipantIdsCsv（フォームを開いた時点でDBに存在した参加者IDの
+     * カンマ区切り一覧。活動入力画面のhidden inputから送られ、画面上の行削除(removeRow)では
+     * 書き換わらない）を受け取る版。nullなら従来どおりの検査（1件でも実在IDがあれば通す）のまま
+     * 動く（レガシー呼び出し・直接Service呼び出しテスト向けの後方互換。新しいUI経路は必ず
+     * こちらへ非nullの値を渡す）。
+     */
+    @Transactional
+    public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate, String baselineParticipantIdsCsv) {
         boolean isNew = (project.getId() == null);
         // Cycle 38: ガソリン単価は1〜999円/kmのみ受け入れる。範囲外・未入力は保存全体を失敗させ、
         // 既存の活動・費用・既定値のいずれも変更しない（projects本体を含めて全件ロールバック）。
@@ -113,7 +125,7 @@ public class ProjectService {
         int projectId = project.getId();
 
         summary.setProjectId(projectId);
-        saveProjectData(projectId, summary, participants, expenses);
+        saveProjectData(projectId, summary, participants, expenses, baselineParticipantIdsCsv);
 
         // Cycle 38: プロジェクト本体・参加者・経費の保存が成功した場合に限り、同じトランザクションで
         // ガソリン単価の既定値を更新する（次回以降の新規入力の初期値。保存済み交通費は再計算しない）。
@@ -124,6 +136,11 @@ public class ProjectService {
 
     @Transactional
     public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses) {
+        saveProjectData(projectId, summary, participants, expenses, null);
+    }
+
+    @Transactional
+    public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv) {
         // Update summary expense
         var existingSummary = summaryExpenseMapper.findByProjectId(projectId);
         if (existingSummary != null) {
@@ -181,6 +198,33 @@ public class ProjectService {
         if (!currentParticipants.isEmpty() && !anyExistingIdSubmitted) {
             throw new StaleParticipantDataException(
                     "この活動の参加者情報が最新ではない可能性があります。画面を再読み込みしてから保存し直してください。");
+        }
+
+        // Dex(P4) NG-11是正: 「1件でも実在IDがあれば通す」だけでは、2名中1名のID送信が何らかの理由
+        // （行削除ボタンの明示操作か、送信の欠落かを問わず）で欠けていても検出できず、残りの参加者を
+        // 道連れにdeleteByProjectId()で丸ごと消してしまう。baselineParticipantIdsCsvが渡された場合
+        // （活動入力フォームの新しいhidden inputからの保存）は、フォームを開いた時点の参加者ID集合と
+        // 現在のDB参加者ID集合を突き合わせ、一致しなければ「他操作による競合」として拒否する。
+        // 一致していれば、baseline（=現在値）から今回の送信に含まれないIDだけが今回の明示削除であり、
+        // 不正な欠落と区別できる。
+        if (baselineParticipantIdsCsv != null) {
+            java.util.Set<Integer> baselineIds = new java.util.HashSet<>();
+            for (String token : baselineParticipantIdsCsv.split(",")) {
+                String t = token.trim();
+                if (t.isEmpty()) continue;
+                int parsed;
+                try {
+                    parsed = Integer.parseInt(t);
+                } catch (NumberFormatException ex) {
+                    throw new StaleParticipantDataException(
+                            "この活動の参加者情報の送信内容が不正です。画面を再読み込みしてから保存し直してください。");
+                }
+                if (parsed > 0) baselineIds.add(parsed);
+            }
+            if (!baselineIds.equals(currentParticipantIds)) {
+                throw new StaleParticipantDataException(
+                        "この活動の参加者情報が他の操作で変更されています。画面を再読み込みしてから保存し直してください。");
+            }
         }
 
         // Recreate participants and expenses for simplicity

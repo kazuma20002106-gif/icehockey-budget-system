@@ -137,21 +137,26 @@ public class Expense {
             allTolls.addAll(e.getTolls());
             if (e.isLegacyUnconfirmedToll()) aggStatus = TOLL_STATUS_LEGACY_UNCONFIRMED;
         }
-        // 表示用集約のみで、Excel出力の金額計算は(int)キャストせずlongのまま各呼出元で扱う前提。
-        // 既存のInteger型フィールドへ収める互換性を優先しつつ、Dex P4 NG-6指摘のとおりInteger桁を
-        // 超える場合に負数・誤った値へ変換されないよう、オーバーフロー時はInteger.MAX_VALUEへ
-        // 飽和させる（1人分の範囲でここに到達することは実運用上想定しないが、安全側に倒す）。
-        agg.setTransportCost(clampToInt(transport));
-        agg.setAccommodationCost(clampToInt(accommodation));
-        agg.setMiscellaneousCost(clampToInt(misc));
+        // PROJECT_RULES.md 2章・Dex(P4) NG-10是正: long集計のままInteger範囲を超えるかどうかだけを
+        // 判定し、超える場合は(int)キャストで無断丸め（Integer.MAX_VALUEへの飽和を含む）せず、
+        // 呼び出し元を直ちに停止させる。aggregate()は一覧・プレビュー・ダッシュボード・Excel出力の
+        // いずれからも、まだ何もHTTPレスポンスへ書き出していない段階（画面描画・ワークブック生成前）
+        // で呼ばれるため、ここで止めれば誤った金額が利用者に渡ることはない。
+        requireWithinIntRange(transport, "交通費");
+        requireWithinIntRange(accommodation, "宿泊費");
+        requireWithinIntRange(misc, "個人雑費");
+        agg.setTransportCost((int) transport);
+        agg.setAccommodationCost((int) accommodation);
+        agg.setMiscellaneousCost((int) misc);
         agg.setTolls(allTolls);
         agg.setTollStatus(aggStatus);
         return agg;
     }
 
-    private static int clampToInt(long v) {
-        if (v > Integer.MAX_VALUE) return Integer.MAX_VALUE;
-        if (v < Integer.MIN_VALUE) return Integer.MIN_VALUE;
-        return (int) v;
+    private static void requireWithinIntRange(long v, String label) {
+        if (v > Integer.MAX_VALUE || v < Integer.MIN_VALUE) {
+            throw new ExpenseAmountOverflowException(
+                    label + "の合計(" + v + ")がInteger範囲を超えています。金額を無断で丸めずに停止します。");
+        }
     }
 }

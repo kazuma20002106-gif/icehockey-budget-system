@@ -123,6 +123,26 @@ public class ExportController {
             return "redirect:" + exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "no_selection");
         }
 
+        // Dex(P4) NG-12: 2-5(名簿のみ・金額を含まない)以外は、未確認の旧データや高速代のみの参加者を
+        // 含む対象を、画面に警告を出すだけで確定値として表示してきた（値自体は生成済みだった）。
+        // 生成前にここで安全停止し、警告ではなく中止へ変える（ダウンロードと同じ基準・同じエラーコード）。
+        boolean isForm25 = "2-5".equals(exportType);
+        boolean isForm26 = "2-6".equals(exportType);
+        boolean isAllForms = !("2-2".equals(exportType) || "2-4".equals(exportType) || isForm25 || isForm26);
+        boolean need26 = isForm26 || isAllForms;
+        if (!isForm25) {
+            try {
+                excelExportService.preflightTollConfirmation(projectIds);
+                if (need26) {
+                    excelExportService.preflightTollOnlyParticipants(projectIds);
+                }
+            } catch (ExcelExportService.UnconfirmedTollDataException e) {
+                return "redirect:" + exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "toll_unconfirmed");
+            } catch (ExcelExportService.TollOnlyParticipantException e) {
+                return "redirect:" + exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "toll_only_participant");
+            }
+        }
+
         model.addAttribute("exportType", exportType);
         model.addAttribute("projectIds", projectIds);
         model.addAttribute("activeUser", userSettingService.getActiveUser());
@@ -137,10 +157,6 @@ public class ExportController {
         if ("2-2".equals(exportType)) {
             long totalRental = 0, totalSupplies = 0, totalParking = 0, totalCompensation = 0, totalService = 0;
             long totalTransport = 0, totalAccommodation = 0, totalTravelMisc = 0;
-            // Dex(P4) NG-4: 未確認の旧データ(高速代内訳不明)が1件でも含まれていれば、プレビュー画面で
-            // 利用者に案内する（ダウンロードは既にpreflightTollConfirmationで安全停止済みだが、
-            // プレビューは出力より先に見えるため、ここでも未確認の存在を知らせる）。
-            boolean hasUnconfirmedToll = false;
 
             for (int id : projectIds) {
                 ProjectSummaryExpense sum = summaryMapper.findByProjectId(id);
@@ -162,12 +178,10 @@ public class ExportController {
                         // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
                         totalTransport += nz(aggregated.getTransportCost()) + aggregated.getTollTotal();
                         totalAccommodation += nz(aggregated.getAccommodationCost());
-                        if (aggregated.hasUnconfirmedTollStatus()) hasUnconfirmedToll = true;
                     }
                 }
             }
 
-            model.addAttribute("hasUnconfirmedToll", hasUnconfirmedToll);
             model.addAttribute("totalRental", totalRental);
             model.addAttribute("totalSupplies", totalSupplies);
             model.addAttribute("totalParking", totalParking);
@@ -295,6 +309,21 @@ public class ExportController {
                 excelExportService.preflightCapacity(projectIds, need25, need26);
             } catch (ExcelExportService.ExcelCapacityExceededException e) {
                 response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, e.getCode()));
+                return;
+            }
+        }
+        // Dex(P4) NG-9: exportType=2-6単独はneed24に含まれないため、preflightTollConfirmation/
+        // preflightTollOnlyParticipantsがここまで一度も呼ばれていなかった。response.setContentType/
+        // getOutputStream()より前に、ここで検査し、例外をヘッダー設定後に漏らさない。
+        if (need26) {
+            try {
+                excelExportService.preflightTollConfirmation(projectIds);
+                excelExportService.preflightTollOnlyParticipants(projectIds);
+            } catch (ExcelExportService.UnconfirmedTollDataException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "toll_unconfirmed"));
+                return;
+            } catch (ExcelExportService.TollOnlyParticipantException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "toll_only_participant"));
                 return;
             }
         }
@@ -467,10 +496,16 @@ public class ExportController {
         // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、プレビュー生成前に安全停止する。
         try {
             excelExportService.preflightTollConfirmation(ids);
+            // Dex(P4) NG-9: 年度末プレビューも様式2-6を含むため、高速代のみの参加者がいれば同様に停止する。
+            excelExportService.preflightTollOnlyParticipants(ids);
         } catch (ExcelExportService.UnconfirmedTollDataException e) {
             return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     "toll_unconfirmed");
+        } catch (ExcelExportService.TollOnlyParticipantException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "toll_only_participant");
         }
 
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
@@ -569,10 +604,17 @@ public class ExportController {
         // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、ダウンロード生成前に安全停止する。
         try {
             excelExportService.preflightTollConfirmation(ids);
+            // Dex(P4) NG-9: 年度末ダウンロードも様式2-6を含むため、高速代のみの参加者がいれば同様に停止する。
+            excelExportService.preflightTollOnlyParticipants(ids);
         } catch (ExcelExportService.UnconfirmedTollDataException e) {
             response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     "toll_unconfirmed"));
+            return;
+        } catch (ExcelExportService.TollOnlyParticipantException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "toll_only_participant"));
             return;
         }
 

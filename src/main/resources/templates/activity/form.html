@@ -50,6 +50,14 @@
 
     <form th:action="@{/activity/save}" method="post" id="activityForm">
         <input type="hidden" name="project.id" th:if="${editId != null}" th:value="${activityForm.project.id}" />
+        <!-- Dex(P4) NG-11: このフォームを開いた時点でDBに存在した参加者IDの一覧（カンマ区切り）。
+             removeRow()は<tr>ごと削除するため、名簿テーブル内のhidden idはそのまま消える。
+             この値だけは行削除の影響を受けない別経路でサーバーへ送り、保存時に「この一覧にあった
+             のに送信行から消えたID」を利用者による明示削除として扱い、「保存を開いてから一度も
+             行かなかったのに消えているID」（途中で他操作が参加者を変えた・送信が欠落した等）と
+             区別する基準にする。この値自体をJSで書き換えることはない。 -->
+        <input type="hidden" id="baselineParticipantIds" name="baselineParticipantIds"
+               th:value="${#strings.listJoin(activityForm.participants.![id], ',')}" />
 
         <!-- ===== 基本情報 ===== -->
         <div class="card card-section border-0 shadow-sm mb-3">

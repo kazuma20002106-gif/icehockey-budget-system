@@ -14,6 +14,12 @@ public class ActivityForm {
     private List<Expense> expenses = new ArrayList<>();
     /** 自家用車ガソリン単価（円/km）。次回以降の新規入力の既定値として保存する（Cycle 38）。保存済み交通費の再計算には使わない。 */
     private Integer transportRate;
+    /**
+     * Dex(P4) NG-11: フォームを開いた時点でDBに存在した参加者IDのカンマ区切り一覧（hidden input由来）。
+     * 画面の行削除(removeRow)の影響を受けない別経路の値で、保存時に「明示削除」と「不正な欠落
+     * （他操作による競合・送信の欠落）」を区別するために使う。新規活動フォームでは空文字のまま届く。
+     */
+    private String baselineParticipantIds = "";
 
     public Project getProject() { return project; }
     public void setProject(Project project) { this.project = project; }
@@ -29,4 +35,7 @@ public class ActivityForm {
 
     public Integer getTransportRate() { return transportRate; }
     public void setTransportRate(Integer transportRate) { this.transportRate = transportRate; }
+
+    public String getBaselineParticipantIds() { return baselineParticipantIds; }
+    public void setBaselineParticipantIds(String baselineParticipantIds) { this.baselineParticipantIds = baselineParticipantIds; }
 }

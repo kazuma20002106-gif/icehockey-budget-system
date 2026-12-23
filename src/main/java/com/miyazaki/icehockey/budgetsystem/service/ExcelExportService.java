@@ -613,6 +613,9 @@ public class ExcelExportService {
         // Dex(P4) NG-1: 高速代のみ(燃料0円)の参加者を様式2-6にどう記載するかが未確定なため、
         // 未確定の間は様式2-6単独出力も安全停止する（様式2-4等と同じpreflightTollConfirmationを適用）。
         preflightTollConfirmation(projectIds);
+        // Dex(P4) NG-9: さらに、CONFIRMED済みでも「高速代のみ(燃料・宿泊・雑費すべて0円)」の参加者が
+        // いれば、hasAnyCost()基準で黙って対象から除外されてしまうため、ここでも安全停止する。
+        preflightTollOnlyParticipants(projectIds);
         exportMultiSheet("2-6", SHEET_26, projectIds, outputStream, PrintForm.FORM_26,
                 (sheet, project, summary, participants) -> populate26(sheet, project, participants));
     }
@@ -1028,6 +1031,50 @@ public class ExcelExportService {
     }
 
     /**
+     * Dex(P4) NG-9: 様式2-6は`hasAnyCost()`（交通費＋宿泊費＋個人雑費の合計）が1円以上の参加者だけを
+     * 対象にする。この基準は有料道路代を一切含まないため、「燃料代0円・宿泊費0円・個人雑費0円だが
+     * 有料道路代は1円以上ありCONFIRMED」という参加者（高速代のみ利用者）が、2-6の対象選定から
+     * 本人に何の案内もなく黙って除外される（領収書台紙に記載されない）。
+     * 「0円で記載するか、記載自体をしないか」は利用者（Kazumax）の判断待ちで未確定のため、
+     * どちらか一方を推測で実装せず、該当者が1人でもいれば様式2-6を含む全出力を生成前に安全停止する。
+     * 呼び出し元は、様式2-6（SHEET_26）を実際に書き出す経路（exportForm26・buildCombinedWorkbook・
+     * buildAnnualClosingWorkbook）に限定する。2-6を含まない2-4/2-2/2-2-1/2-3は、交通費内訳へ
+     * 燃料代＋有料道路代を1回だけ合算して書き込むため、この欠落は発生せず対象外（過剰停止しない）。
+     * DB更新・テンプレート更新は一切行わない読み取り専用の検査。
+     */
+    public void preflightTollOnlyParticipants(List<Integer> projectIds) {
+        if (projectIds == null) return;
+        List<Integer> affected = new ArrayList<>();
+        for (int id : projectIds) {
+            for (ProjectParticipant part : getLoadedParticipants(id)) {
+                Expense e = part.getExpense();
+                if (e == null) continue;
+                if (!hasAnyCost(part) && e.getTollTotal() > 0) {
+                    affected.add(id);
+                    break;
+                }
+            }
+        }
+        if (!affected.isEmpty()) {
+            throw new TollOnlyParticipantException(affected);
+        }
+    }
+
+    /**
+     * Dex(P4) NG-9で安全停止する例外。交通費・宿泊費・個人雑費がいずれも0円だが有料道路代だけが
+     * 1円以上ある参加者（CONFIRMED・未確認いずれも含む）が様式2-6を含む出力に含まれる場合に投げる。
+     * 「0円で記載」「記載しない」のどちらかを無断で決めず、利用者の判断が出るまで出力自体を止める。
+     */
+    public static class TollOnlyParticipantException extends RuntimeException {
+        private final List<Integer> projectIds;
+        public TollOnlyParticipantException(List<Integer> projectIds) {
+            super("toll_only_participant");
+            this.projectIds = projectIds;
+        }
+        public List<Integer> getProjectIds() { return projectIds; }
+    }
+
+    /**
      * 様式2-5(全参加者28名以下)・様式2-6(交通費・宿泊費・個人雑費の合計が1円以上ある参加者10名以下、
      * かつCycle 38 Stage2以降は個人雑費が1円もないこと)の人数上限・費目適合性を、実際の出力ストリームへ
      * 書き込む前に検査する。DB更新・テンプレート更新は行わない。
@@ -1293,6 +1340,9 @@ public class ExcelExportService {
         preflightAnnualFormCompatibility(projectIds);
         // Cycle 46判断C: 様式2-4・2-2(含む場合)を含むため、未確認の旧データがあれば停止する。
         preflightTollConfirmation(projectIds);
+        // Dex(P4) NG-9: この組合せ出力は様式2-6(SHEET_26)を含むため、高速代のみの参加者がいれば
+        // 黙って2-6から除外されないよう、ここでも安全停止する。
+        preflightTollOnlyParticipants(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -1449,6 +1499,9 @@ public class ExcelExportService {
         preflightAnnualFormCompatibility(projectIds);
         // Cycle 46判断C: 年度末2-2-1/2-2/2-3も燃料代＋有料道路代を合算するため同様に停止する。
         preflightTollConfirmation(projectIds);
+        // Dex(P4) NG-9: 年度末ブックも様式2-6(SHEET_26)を含むため、高速代のみの参加者がいれば
+        // 黙って2-6から除外されないよう、ここでも安全停止する。
+        preflightTollOnlyParticipants(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         Workbook workbook;
         try (InputStream is = resource.getInputStream()) {

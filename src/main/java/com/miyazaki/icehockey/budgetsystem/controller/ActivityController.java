@@ -209,7 +209,9 @@ public class ActivityController {
         // projectMapper.insert/updateを先に（別トランザクションで）呼ばない
         // （Cycle 21 P4差戻し P1-1対応: 後段の失敗でprojects本体だけが部分保存される事故を防ぐ）
         try {
-            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate());
+            // Dex(P4) NG-11是正: 画面を開いた時点の参加者ID一覧(baselineParticipantIds)も渡し、
+            // 行削除の明示操作と送信の不正な欠落をサーバー側で区別できるようにする。
+            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate(), form.getBaselineParticipantIds());
         } catch (com.miyazaki.icehockey.budgetsystem.service.MultiExpenseGuardException e) {
             return reRenderFormWithError(model, form, editIdForReRender, "この活動は1参加者に複数の経費行が存在するため、この画面からは保存できません。管理者へ連絡してください。");
         } catch (com.miyazaki.icehockey.budgetsystem.service.InvalidTransportRateException e) {
@@ -402,6 +404,21 @@ public class ActivityController {
                 return;
             }
         }
+        // Dex(P4) NG-9: form=2-5/2-6単独は上のneed24ブロックを通らないため、preflightTollConfirmation/
+        // preflightTollOnlyParticipantsがここまで一度も呼ばれていなかった。response.setContentType/
+        // getOutputStream()より前に、2-6を含む場合はここで検査し、例外をヘッダー設定後に漏らさない。
+        if (need26) {
+            try {
+                excelExportService.preflightTollConfirmation(ids);
+                excelExportService.preflightTollOnlyParticipants(ids);
+            } catch (ExcelExportService.UnconfirmedTollDataException e) {
+                response.sendRedirect("/activity?error=toll_unconfirmed");
+                return;
+            } catch (ExcelExportService.TollOnlyParticipantException e) {
+                response.sendRedirect("/activity?error=toll_only_participant");
+                return;
+            }
+        }
 
         String fname = "activity_" + id + "_" + form + ".xlsx";
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -467,8 +484,13 @@ public class ActivityController {
         // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、様式2-4生成前に安全停止する。
         try {
             excelExportService.preflightTollConfirmation(ids);
+            // Dex(P4) NG-9: 年度まとめも様式2-6を含むため、高速代のみの参加者がいれば同様に停止する。
+            excelExportService.preflightTollOnlyParticipants(ids);
         } catch (ExcelExportService.UnconfirmedTollDataException e) {
             response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "toll_unconfirmed"));
+            return;
+        } catch (ExcelExportService.TollOnlyParticipantException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "toll_only_participant"));
             return;
         }
 
@@ -534,8 +556,13 @@ public class ActivityController {
         // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、年度末決算書類の生成前に安全停止する。
         try {
             excelExportService.preflightTollConfirmation(ids);
+            // Dex(P4) NG-9: 年度末決算書類も様式2-6を含むため、高速代のみの参加者がいれば同様に停止する。
+            excelExportService.preflightTollOnlyParticipants(ids);
         } catch (ExcelExportService.UnconfirmedTollDataException e) {
             response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "toll_unconfirmed"));
+            return;
+        } catch (ExcelExportService.TollOnlyParticipantException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "toll_only_participant"));
             return;
         }
 

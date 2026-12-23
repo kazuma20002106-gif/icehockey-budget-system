@@ -177,11 +177,30 @@ class ExpenseTollCalculationTest {
     }
 
     @Test
-    void aggregate_clampsToIntMaxInsteadOfOverflowing() {
-        // Dex(P4) NG-6: 複数Expenseの合計がInteger範囲を超える場合、(int)キャストで負数化・誤った値に
-        // ならないよう、Integer.MAX_VALUEへ飽和させる。
+    void aggregate_throwsOnOverflow_insteadOfSilentlyRoundingOrClamping() {
+        // Dex(P4) NG-10是正: 複数Expenseの合計がInteger範囲を超える場合、(int)キャストや
+        // Integer.MAX_VALUEへの飽和のような無断丸めをせず、例外で呼び出し元を停止させる
+        // （PROJECT_RULES.md「全体の数値に関する部分は絶対に間違いがあってはならない」）。
         Expense e1 = new Expense();
         e1.setTransportCost(Integer.MAX_VALUE - 10);
+        e1.setAccommodationCost(0);
+        e1.setMiscellaneousCost(0);
+        e1.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+
+        Expense e2 = new Expense();
+        e2.setTransportCost(1000);
+        e2.setAccommodationCost(0);
+        e2.setMiscellaneousCost(0);
+        e2.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+
+        assertThrows(ExpenseAmountOverflowException.class, () -> Expense.aggregate(List.of(e1, e2)));
+    }
+
+    @Test
+    void aggregate_exactlyAtIntMax_doesNotThrow() {
+        // 境界値: Integer.MAX_VALUEちょうどは超過ではないため、例外を投げずそのまま返す。
+        Expense e1 = new Expense();
+        e1.setTransportCost(Integer.MAX_VALUE - 1000);
         e1.setAccommodationCost(0);
         e1.setMiscellaneousCost(0);
         e1.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
