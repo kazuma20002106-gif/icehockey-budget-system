@@ -72,6 +72,19 @@ CREATE TABLE IF NOT EXISTS expenses (
     UNIQUE KEY uq_expenses_project_participant (project_participant_id)
 );
 
+-- Cycle 46: 有料道路代（高速代）の明細。参加者1人の1活動（expenses 1件）に0件以上紐づく。
+-- expensesがproject_participantのON DELETE CASCADEで消える際、本テーブルも同一トランザクション内で
+-- 自動連動削除される。様式2-6には含めない（別途集計）。
+CREATE TABLE IF NOT EXISTS expense_tolls (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    expense_id INT NOT NULL,
+    sort_order INT NOT NULL DEFAULT 1,      -- 1=往路, 2=復路, 3以降=追加区間
+    direction_label VARCHAR(20) NOT NULL,   -- '往路' / '復路' / 'その他'
+    route_label VARCHAR(200),               -- 利用区間（例: 宮崎IC～えびのIC）
+    amount INT NOT NULL DEFAULT 0,          -- 金額（円、0以上の整数）
+    FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE
+);
+
 -- 経費情報（事業全体）
 CREATE TABLE IF NOT EXISTS project_summary_expenses (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -242,3 +255,28 @@ CREATE TABLE IF NOT EXISTS yearly_budget_income (
     UNIQUE KEY uq_yearly_budget_income_year_type (fiscal_year, budget_type_id),
     FOREIGN KEY (budget_type_id) REFERENCES budget_types(id)
 );
+
+-- Cycle 46: 有料道路代対応。既存expensesの高速代混入有無は判別できないため、
+-- 初回適用時の既定値はLEGACY_UNCONFIRMED（既存のtransport_cost等は1円も変更しない）。
+-- 新規登録・利用者が確認して保存したデータはProjectServiceがCONFIRMEDを設定する。
+SET @toll_status_exists = (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'expenses' AND COLUMN_NAME = 'toll_status'
+);
+SET @add_toll_status_sql = IF(@toll_status_exists = 0,
+    'ALTER TABLE expenses ADD COLUMN toll_status VARCHAR(20) NOT NULL DEFAULT ''LEGACY_UNCONFIRMED''',
+    'SELECT 1');
+PREPARE add_toll_status_stmt FROM @add_toll_status_sql;
+EXECUTE add_toll_status_stmt;
+DEALLOCATE PREPARE add_toll_status_stmt;
+
+SET @toll_confirmed_at_exists = (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'expenses' AND COLUMN_NAME = 'toll_confirmed_at'
+);
+SET @add_toll_confirmed_at_sql = IF(@toll_confirmed_at_exists = 0,
+    'ALTER TABLE expenses ADD COLUMN toll_confirmed_at TIMESTAMP NULL DEFAULT NULL',
+    'SELECT 1');
+PREPARE add_toll_confirmed_at_stmt FROM @add_toll_confirmed_at_sql;
+EXECUTE add_toll_confirmed_at_stmt;
+DEALLOCATE PREPARE add_toll_confirmed_at_stmt;

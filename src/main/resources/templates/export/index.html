@@ -44,6 +44,9 @@
         <div th:if="${error == 'annual_form_incompatible'}" class="alert alert-danger">
             様式に書き込む欄がない費目が入力されている活動があるため、出力を中止しました。金額は変更されていません。活動を編集し、提出先の扱いを確認してから再度出力してください。
         </div>
+        <div th:if="${error == 'toll_unconfirmed'}" class="alert alert-danger">
+            高速代の内訳が未確認の旧データを含む活動があるため、出力を中止しました。金額は変更されていません。対象の活動を編集し、交通費に有料道路代が含まれていないか確認してから再度出力してください。
+        </div>
 
         <!-- 年度末公式決算ファイル一括出力（最重要・最上部） -->
         <div class="card border-success shadow-sm mb-3">

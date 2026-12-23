@@ -60,6 +60,12 @@
     <div th:if="${error == 'invalid_transport_rate'}" class="alert alert-danger">
         ガソリン単価は1〜999円/kmの範囲で入力してください。保存は中止されました（変更は反映されていません）。
     </div>
+    <div th:if="${error == 'toll_unconfirmed'}" class="alert alert-danger">
+        高速代の内訳が未確認の旧データを含む活動があるため、出力を中止しました（金額は変更されていません）。対象の活動を編集し、交通費に有料道路代が含まれていないか確認してから再度出力してください。
+    </div>
+    <div th:if="${error == 'toll_validation'}" class="alert alert-danger">
+        有料道路代の入力内容に誤りがあるため、保存を中止しました（変更は反映されていません）。区間・金額・交通手段を確認してください。
+    </div>
 
     <!-- 絞り込み -->
     <form method="get" action="/activity" class="card border-0 shadow-sm p-2 mb-3">

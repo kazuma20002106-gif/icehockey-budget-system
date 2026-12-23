@@ -1,11 +1,13 @@
 package com.miyazaki.icehockey.budgetsystem.service;
 
 import com.miyazaki.icehockey.budgetsystem.mapper.ExpenseMapper;
+import com.miyazaki.icehockey.budgetsystem.mapper.ExpenseTollMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.MemberMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectParticipantMapper;
 import com.miyazaki.icehockey.budgetsystem.mapper.ProjectSummaryExpenseMapper;
 import com.miyazaki.icehockey.budgetsystem.model.Expense;
+import com.miyazaki.icehockey.budgetsystem.model.ExpenseToll;
 import com.miyazaki.icehockey.budgetsystem.model.Member;
 import com.miyazaki.icehockey.budgetsystem.model.Project;
 import com.miyazaki.icehockey.budgetsystem.model.ProjectParticipant;
@@ -14,7 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ProjectService {
@@ -27,6 +33,9 @@ public class ProjectService {
 
     @Autowired
     private ExpenseMapper expenseMapper;
+
+    @Autowired
+    private ExpenseTollMapper expenseTollMapper;
 
     @Autowired
     private ProjectSummaryExpenseMapper summaryExpenseMapper;
@@ -132,10 +141,23 @@ public class ProjectService {
             summaryExpenseMapper.insert(summary);
         }
 
+        // Cycle 46: 参加者・経費は毎回全削除→新IDで作り直すため、expense_tollsもCASCADEで消える。
+        // 「どの新しい参加者行が、消える直前のどのexpenseに対応するか」を、削除前にDBの現在値
+        // （クライアント送信値ではなく）を基準に対応付けておく。キーはmember_id（1活動内で同一
+        // メンバーが複数回登場する稀なケースは、先に出現した行を優先し以後はヒットさせない＝
+        // 新規行扱いとして安全側＝CONFIRMEDにする。Dex P2 1-1/1-4対応）。
+        Map<Integer, Expense> oldExpenseByMemberId = new HashMap<>();
+        for (ProjectParticipant old : participantMapper.findByProjectId(projectId)) {
+            List<Expense> oldExList = expenseMapper.findByProjectParticipantId(old.getId());
+            if (!oldExList.isEmpty()) {
+                oldExpenseByMemberId.putIfAbsent(old.getMemberId(), oldExList.get(0));
+            }
+        }
+
         // Recreate participants and expenses for simplicity
         // 経費(expenses)は participant の ON DELETE CASCADE によって自動削除されるため個別の削除は不要
         participantMapper.deleteByProjectId(projectId);
-        
+
         for (int i = 0; i < participants.size(); i++) {
             ProjectParticipant p = participants.get(i);
             p.setProjectId(projectId);
@@ -147,6 +169,7 @@ public class ProjectService {
             if (mName == null || mName.trim().isEmpty()) {
                 continue;
             }
+            Expense oldExpenseForThisMember = null;
             if (mName != null && !mName.trim().isEmpty()) {
                 String departure = extractDeparture(e);
                 Member existing = memberMapper.findByName(mName);
@@ -169,6 +192,7 @@ public class ProjectService {
                     if (dirty) memberMapper.update(existing);
                 }
                 p.setMemberId(existing.getId());
+                oldExpenseForThisMember = oldExpenseByMemberId.remove(existing.getId());
             }
 
             participantMapper.insert(p);
@@ -177,8 +201,96 @@ public class ProjectService {
             if (!"自家用車".equals(e.getTransportMethod())) {
                 e.setTransportDistanceKm(null);
             }
+            // Cycle 46: 有料道路代の検証・toll_status確定（金額・DB保存より前に必ず行う）
+            resolveTollStatusAndValidateTolls(e, oldExpenseForThisMember);
+
             e.setProjectParticipantId(p.getId());
             expenseMapper.insert(e);
+
+            for (ExpenseToll t : e.getTolls()) {
+                t.setExpenseId(e.getId());
+                expenseTollMapper.insert(t);
+            }
+        }
+    }
+
+    /**
+     * Cycle 46: 有料道路代明細の検証と、保存するExpenseのtoll_status/toll_confirmed_atの確定。
+     * - 区間・金額とも空欄（または0）の行は「未使用」として除外する（Air P1 4.2.1）。
+     * - 金額>0なのに区間が空欄はバリデーションエラー（領収書との突合漏れ防止）。
+     * - 自家用車以外の交通手段で有料道路代（1件以上）が送信された場合はバリデーションエラー。
+     * - 金額は0〜999,999の整数、区間は200文字以内でなければバリデーションエラー。
+     * - oldExpenseForThisMember（DBから読んだ現在値。クライアント送信値は信用しない）が
+     *   未確認(isLegacyUnconfirmedToll)のままなら、利用者がこの行で明示確認（tollConfirmed）した
+     *   ときだけCONFIRMEDへ遷移させる。確認せずに有料道路代（1件以上）を新規追加しようとした場合は
+     *   二重計上防止のため保存を拒否する（Dex P2 1-4「二重計上防止ガード」）。
+     *   未確認のまま有料道路代を追加しない保存（他の項目だけの編集）は、ステータスをLEGACY_UNCONFIRMEDの
+     *   まま維持して通す（Air P1 5.1.3「確認チェックを入れずに無変更保存…誤って確定扱いになるのを防ぐ」）。
+     */
+    private void resolveTollStatusAndValidateTolls(Expense e, Expense oldExpenseForThisMember) {
+        boolean isCar = "自家用車".equals(e.getTransportMethod());
+
+        List<ExpenseToll> cleaned = new ArrayList<>();
+        for (ExpenseToll t : e.getTolls()) {
+            if (t == null) continue;
+            String route = (t.getRouteLabel() != null) ? t.getRouteLabel().trim() : null;
+            Integer amount = t.getAmount();
+            boolean routeBlank = (route == null || route.isEmpty());
+            boolean amountBlank = (amount == null);
+
+            if (routeBlank && (amountBlank || amount == 0)) {
+                continue; // 未使用行は除外
+            }
+            if (!isCar) {
+                throw new TollValidationException(
+                        "自家用車以外の交通手段では有料道路代を入力できません。交通手段を自家用車にするか、有料道路代を削除してください。");
+            }
+            int amt = amountBlank ? 0 : amount;
+            if (amt > 0 && routeBlank) {
+                throw new TollValidationException("有料道路代の金額が入力されていますが、区間が未入力です。領収書の区間を入力してください。");
+            }
+            if (amt < 0 || amt > 999999) {
+                throw new TollValidationException("有料道路代の金額は0〜999,999円の範囲で入力してください。");
+            }
+            if (route != null && route.length() > 200) {
+                throw new TollValidationException("有料道路代の区間は200文字以内で入力してください。");
+            }
+            t.setRouteLabel(route);
+            t.setAmount(amt);
+            cleaned.add(t);
+        }
+        if (cleaned.size() > 10) {
+            throw new TollValidationException("有料道路代は1人あたり10区間までです。");
+        }
+        for (int i = 0; i < cleaned.size(); i++) {
+            ExpenseToll t = cleaned.get(i);
+            t.setSortOrder(i + 1);
+            if (t.getDirectionLabel() == null || t.getDirectionLabel().isBlank()) {
+                t.setDirectionLabel(i == 0 ? "往路" : (i == 1 ? "復路" : "その他"));
+            }
+        }
+        e.setTolls(cleaned);
+
+        boolean oldWasLegacyUnconfirmed = oldExpenseForThisMember != null && oldExpenseForThisMember.isLegacyUnconfirmedToll();
+        if (!oldWasLegacyUnconfirmed) {
+            // 新規参加者、または旧データが既に確認済み/対象外(0円・非自家用車等)。常にCONFIRMEDとして保存する。
+            e.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+            e.setTollConfirmedAt(oldExpenseForThisMember != null ? oldExpenseForThisMember.getTollConfirmedAt() : null);
+            return;
+        }
+        // ここに来るのは「旧データが自家用車・交通費1円以上・未確認」のケースのみ。
+        if (e.isTollConfirmed()) {
+            e.setTollStatus(Expense.TOLL_STATUS_CONFIRMED);
+            e.setTollConfirmedAt(LocalDateTime.now());
+        } else {
+            if (!cleaned.isEmpty()) {
+                // 未確認のまま有料道路代を新規追加すると、既存の交通費に含まれているかもしれない
+                // 高速代と二重計上になり得るため、明示確認なしでは保存させない。
+                throw new TollValidationException(
+                        "対象行は旧版で登録されたデータです。元の交通費に有料道路代が含まれていないか確認してから、有料道路代を追加してください。");
+            }
+            e.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
+            e.setTollConfirmedAt(null);
         }
     }
 

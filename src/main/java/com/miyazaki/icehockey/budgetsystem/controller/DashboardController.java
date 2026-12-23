@@ -58,8 +58,9 @@ public class DashboardController {
             long expenseTotal = 0;
             for (ProjectParticipant part : parts) {
                 for (Expense e : expenseMapper.findByProjectParticipantId(part.getId())) {
-                    // 決算書計上額（様式2-2系）には個人雑費miscellaneousCostを含めない
-                    expenseTotal += nz(e.getTransportCost()) + nz(e.getAccommodationCost());
+                    // 決算書計上額（様式2-2系）には個人雑費miscellaneousCostを含めない。
+                    // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
+                    expenseTotal += nz(e.getTransportCost()) + e.getTollTotal() + nz(e.getAccommodationCost());
                 }
             }
             ProjectSummaryExpense sum = summaryMapper.findByProjectId(p.getId());

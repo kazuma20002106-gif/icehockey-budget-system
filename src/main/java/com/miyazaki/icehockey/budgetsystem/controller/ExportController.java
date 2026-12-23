@@ -154,7 +154,8 @@ public class ExportController {
                 for (ProjectParticipant p : parts) {
                     List<Expense> exList = expenseMapper.findByProjectParticipantId(p.getId());
                     for (Expense ex : exList) {
-                        totalTransport += nz(ex.getTransportCost());
+                        // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
+                        totalTransport += nz(ex.getTransportCost()) + ex.getTollTotal();
                         totalAccommodation += nz(ex.getAccommodationCost());
                     }
                 }
@@ -188,7 +189,8 @@ public class ExportController {
                         Expense aggregated = Expense.aggregate(exList);
                         part.setExpense(aggregated);
                         if (aggregated != null) {
-                            transportSum += nz(aggregated.getTransportCost());
+                            // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
+                            transportSum += nz(aggregated.getTransportCost()) + aggregated.getTollTotal();
                             accommodationSum += nz(aggregated.getAccommodationCost());
                         }
                     }
@@ -268,6 +270,13 @@ public class ExportController {
                 response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, e.getCode()));
                 return;
             }
+            // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、様式2-4生成前に安全停止する。
+            try {
+                excelExportService.preflightTollConfirmation(projectIds);
+            } catch (ExcelExportService.UnconfirmedTollDataException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "toll_unconfirmed"));
+                return;
+            }
         }
 
         if (need25 || need26) {
@@ -285,6 +294,13 @@ public class ExportController {
                 excelExportService.preflightAnnualFormCompatibility(projectIds);
             } catch (ExcelExportService.AnnualFormCompatibilityException e) {
                 response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "annual_form_incompatible"));
+                return;
+            }
+            // Cycle 46判断C: 様式2-2(legacy単独出力)も燃料代＋有料道路代を合算するため同様に停止する。
+            try {
+                excelExportService.preflightTollConfirmation(projectIds);
+            } catch (ExcelExportService.UnconfirmedTollDataException e) {
+                response.sendRedirect(exportRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "toll_unconfirmed"));
                 return;
             }
         }
@@ -437,6 +453,15 @@ public class ExportController {
                     "annual_form_incompatible");
         }
 
+        // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、プレビュー生成前に安全停止する。
+        try {
+            excelExportService.preflightTollConfirmation(ids);
+        } catch (ExcelExportService.UnconfirmedTollDataException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "toll_unconfirmed");
+        }
+
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
                 submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
         ExcelExportService.AnnualPreviewData preview = excelExportService.buildAnnualPreview(year, ids, info);
@@ -527,6 +552,16 @@ public class ExportController {
             response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     "annual_form_incompatible"));
+            return;
+        }
+
+        // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、ダウンロード生成前に安全停止する。
+        try {
+            excelExportService.preflightTollConfirmation(ids);
+        } catch (ExcelExportService.UnconfirmedTollDataException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "toll_unconfirmed"));
             return;
         }
 

@@ -227,6 +227,8 @@ public class ExcelExportService {
         // 一度も呼ばれず、個人雑費(miscellaneous_cost)がある活動でも様式2-4単体出力が黙って通っていた。
         // 様式2-6の有無に関わらず、様式2-4を書き出す全経路で個人雑費の黙殺を防ぐ。
         preflightMiscCostSupported(projectIds);
+        // Cycle 46判断C: 様式2-4は燃料代＋有料道路代を合算するため、未確認の旧データがあれば停止する。
+        preflightTollConfirmation(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -332,12 +334,13 @@ public class ExcelExportService {
         writeSafeNumeric(sheet, 25, 3 + colOffset, serviceCost);      // 役務費
         writeSafeNumeric(sheet, 26, 3 + colOffset, 0);                // その他: DB項目なしのため常に0
 
-        int transportSum = 0;
+        long transportSum = 0;
         int accommodationSum = 0;
         int coachCount = 0;
         int playerCount = 0;
         int accommodatedCount = 0;
 
+        long tollSum = 0;
         for (ProjectParticipant p : participants) {
             if ("指導者".equals(p.getMemberRole())) coachCount++;
             else playerCount++;
@@ -345,8 +348,10 @@ public class ExcelExportService {
             if (p.getIsAccommodated()) accommodatedCount++;
 
             if (p.getExpense() != null) {
-                transportSum += nz(p.getExpense().getTransportCost());
+                // Cycle 46: 2-4は燃料代＋有料道路代を1回だけ合算する（2-6は燃料代のみのため別経路）。
+                transportSum += totalTransportCost(p.getExpense());
                 accommodationSum += nz(p.getExpense().getAccommodationCost());
+                tollSum += p.getExpense().getTollTotal();
             }
         }
 
@@ -355,6 +360,10 @@ public class ExcelExportService {
 
         writeSafeNumeric(sheet, 20, 3 + colOffset, transportSum);
         writeSafeNumeric(sheet, 21, 3 + colOffset, accommodationSum);
+
+        // Cycle 46 判断B: 有料道路代(1円以上)がある活動だけ、交通費内訳欄に「領収書添付」の文字のみ
+        // 自動印字する。ページ番号は発番ルール未確定のため自動出力せず、出力後に利用者が追記する。
+        writeSafe(sheet, 20, 7 + colOffset, tollSum > 0 ? "領収書添付" : "");
 
         if (colOffset == 0) {
             writeSafeNumeric(sheet, 17, 6, coachCount);
@@ -396,7 +405,7 @@ public class ExcelExportService {
         }
 
         // 合計金額の強制上書き。新原本は費目が1行減った分、計の行が旧33→32へ詰まっている。
-        int total = transportSum + accommodationSum
+        long total = transportSum + accommodationSum
                 + rentalCost + suppliesCost + serviceCost + compensationCost;
         writeSafeNumeric(sheet, 32, 3 + colOffset, total);
 
@@ -446,14 +455,15 @@ public class ExcelExportService {
 
         int coachCount = 0, playerCount = 0;
         int accommodatedCount = 0;
-        int transportSum = 0;
+        long transportSum = 0;
         int accommodationSum = 0;
         for (ProjectParticipant p : participants) {
             if ("指導者".equals(p.getMemberRole())) coachCount++;
             else playerCount++;
             if (p.getIsAccommodated()) accommodatedCount++;
             if (p.getExpense() != null) {
-                transportSum += nz(p.getExpense().getTransportCost());
+                // Cycle 46: 2-4ふるさとも燃料代＋有料道路代を1回だけ合算する。
+                transportSum += totalTransportCost(p.getExpense());
                 accommodationSum += nz(p.getExpense().getAccommodationCost());
             }
         }
@@ -492,7 +502,7 @@ public class ExcelExportService {
             clearCell(sheet, 15, daysCol);
         }
 
-        int total = transportSum + accommodationSum + suppliesCost + serviceCost;
+        long total = transportSum + accommodationSum + suppliesCost + serviceCost;
         writeSafeNumeric(sheet, 22, 3 + colOffset, total);
 
         writeSafeOverwritingStaleTemplate(sheet, 23, 3 + colOffset, project.getScheduleContent());
@@ -707,6 +717,8 @@ public class ExcelExportService {
         // Cycle 38 Stage2: この経路はExportControllerのneed24判定に含まれず個別ガードされていないため、
         // ここで最終防御する（新原本は旅行雑費・駐車料の欄がないため）。
         preflightAnnualFormCompatibility(projectIds);
+        // Cycle 46判断C: 様式2-2(legacy単独出力)も燃料代＋有料道路代を合算するため同様に停止する。
+        preflightTollConfirmation(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -770,7 +782,8 @@ public class ExcelExportService {
             long pTrans = 0, pAccom = 0;
             for (ProjectParticipant part : parts) {
                 if (part.getExpense() != null) {
-                    pTrans += nz(part.getExpense().getTransportCost());
+                    // Cycle 46: 様式2-2（legacy単独出力）も燃料代＋有料道路代を1回だけ合算する。
+                    pTrans += totalTransportCost(part.getExpense());
                     pAccom += nz(part.getExpense().getAccommodationCost());
                 }
             }
@@ -967,6 +980,43 @@ public class ExcelExportService {
             this.code = code;
         }
         public String getCode() { return code; }
+    }
+
+    /**
+     * Cycle 46: 高速代混入が未確認(LEGACY_UNCONFIRMED)のまま、燃料代＋有料道路代を合算する帳票
+     * （様式2-4・2-2-1・2-2・2-3）を出力しようとした場合に安全停止する例外。対象の活動IDのみ保持し、
+     * 活動名・参加者名は含めない（Controller側で/activity編集画面へ誘導し、該当活動の編集画面で
+     * 個別行ごとの確認を行わせる）。
+     */
+    public static class UnconfirmedTollDataException extends RuntimeException {
+        private final List<Integer> projectIds;
+        public UnconfirmedTollDataException(List<Integer> projectIds) {
+            super("toll_unconfirmed");
+            this.projectIds = projectIds;
+        }
+        public List<Integer> getProjectIds() { return projectIds; }
+    }
+
+    /**
+     * Cycle 46判断C: 旧データで高速代内訳が不明（自家用車・交通費1円以上・toll_status=LEGACY_UNCONFIRMED）な
+     * 参加者が1件でも含まれる活動があれば、対象帳票（燃料代＋有料道路代を合算する様式2-4・2-2-1・2-2・2-3）の
+     * 生成前に直ちに安全停止する。様式2-5（名簿単独出力）・様式2-6（燃料代のみで高速代を含まない）は対象外。
+     * DB更新・テンプレート更新は一切行わない読み取り専用の検査。
+     */
+    public void preflightTollConfirmation(List<Integer> projectIds) {
+        if (projectIds == null) return;
+        List<Integer> unconfirmed = new ArrayList<>();
+        for (int id : projectIds) {
+            for (ProjectParticipant part : getLoadedParticipants(id)) {
+                if (part.getExpense() != null && part.getExpense().isLegacyUnconfirmedToll()) {
+                    unconfirmed.add(id);
+                    break;
+                }
+            }
+        }
+        if (!unconfirmed.isEmpty()) {
+            throw new UnconfirmedTollDataException(unconfirmed);
+        }
     }
 
     /**
@@ -1233,6 +1283,8 @@ public class ExcelExportService {
         preflightOfficialProjectNames(projectIds);
         // Cycle 38 Stage2: 通常出力（組合せ）にも旅行雑費・駐車料の適合性検査を適用する。
         preflightAnnualFormCompatibility(projectIds);
+        // Cycle 46判断C: 様式2-4・2-2(含む場合)を含むため、未確認の旧データがあれば停止する。
+        preflightTollConfirmation(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         try (InputStream is = resource.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
@@ -1387,6 +1439,8 @@ public class ExcelExportService {
         // Controller側のpreflightAnnualFormCompatibility()より後に必ず通るため、legacy経路や
         // 直接Service呼び出し時でも広いIllegalStateExceptionではなく専用例外で安全停止する。
         preflightAnnualFormCompatibility(projectIds);
+        // Cycle 46判断C: 年度末2-2-1/2-2/2-3も燃料代＋有料道路代を合算するため同様に停止する。
+        preflightTollConfirmation(projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         Workbook workbook;
         try (InputStream is = resource.getInputStream()) {
@@ -1720,6 +1774,22 @@ public class ExcelExportService {
     }
 
     /**
+     * Cycle 46: 様式2-6「旅費」専用。燃料代（自家用車）または公共交通実費のみ。
+     * 有料道路代は絶対に含めない（hasAnyCost()の判定にもこの値だけを使う）。
+     */
+    private long form26TransportCost(Expense e) {
+        return (e == null) ? 0L : nz(e.getTransportCost());
+    }
+
+    /**
+     * Cycle 46: 様式2-4・2-2-1・2-2・2-3・画面集計（活動一覧／ダッシュボード／年度プレビュー）専用。
+     * 燃料代（または公共交通実費）＋有料道路代を1回だけ合算する。long集計。
+     */
+    private long totalTransportCost(Expense e) {
+        return (e == null) ? 0L : (long) nz(e.getTransportCost()) + e.getTollTotal();
+    }
+
+    /**
      * P4差し戻し(Take2) NG-2対応: 3区分のうち1つでも非NULL（明示0を含む）があれば合計値(nullを0扱いで加算)、
      * 全区分がNULLならnullを返す（呼び出し元でclearCellされ、様式2-2総括セルも空欄になる）。
      */
@@ -1759,7 +1829,8 @@ public class ExcelExportService {
             long transport = 0, accommodation = 0;
             for (ProjectParticipant part : participants) {
                 if (part.getExpense() != null) {
-                    transport += nz(part.getExpense().getTransportCost());
+                    // Cycle 46: 年度末2-2-1/2-2/2-3も燃料代＋有料道路代を1回だけ合算する。
+                    transport += totalTransportCost(part.getExpense());
                     accommodation += nz(part.getExpense().getAccommodationCost());
                 }
             }

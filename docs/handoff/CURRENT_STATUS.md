@@ -1,7 +1,17 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 18
-Open handoffs: 18 / Dex(P4) / Cycle 45 v1.12配布ZIP Take2レビュー待ち / `docs/handoff/P3_CC_to_Dex/cycle_45_v1_12_distribution_zip_take2.md`
+Handoff通番（最新）: 22
+Open handoffs: 22／Dex(P4)／レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense.md`
+
+## Cycle 46: 有料道路代の入力・帳票集計（P3報告・Dex(P4)レビュー待ち）
+
+- Dex(P2)監査: `docs/handoff/P2_Dex_to_CC/cycle_46_toll_expense.md`。Kazumaxが判断A〜Eを「全部おすすめでOK」（Air推奨案を全採用）と回答し、フル実装プロセスが解禁された。
+- Air(P1)設計書: `docs/handoff/P1_Air_Blueprint/cycle_46_toll_expense.md`。
+- **状態**: 新規子テーブル`expense_tolls`＋`expenses.toll_status`/`toll_confirmed_at`を実装。様式2-6は燃料代のみ、様式2-4/2-2-1/2-2/2-3・画面集計（活動一覧／ダッシュボード／出力プレビュー、実装中に自力発見した漏れを含む）は燃料代＋有料道路代を1回だけ合算。旧データ（LEGACY_UNCONFIRMED）への未確認追加はサーバー側で拒否・ロールバック、対象帳票は生成前に安全停止。参加者全削除・再作成時もDBの現在値（member_idキー）で旧明細を対応付け直す設計。実機検証（ブラウザ、実xlsxのセル値解析）、自動テスト2ファイル計20ケース（使い捨てDBコンテナ、本番相当DBは無変更）、バックアップ/復元スクリプトの整合性検証（隔離環境、`expense_tolls`のFK・CASCADEを含め完全一致を確認）を実施。`mvn test`全件成功。配布ZIP作成・再配布（T9）は契約どおりP4完了後の別工程として対象外。詳細は下記P3報告参照。
+- **P1設計書**: `docs/handoff/P1_Air_Blueprint/cycle_46_toll_expense.md`
+- **P2指示書**: `docs/handoff/P2_Dex_to_CC/cycle_46_toll_expense.md`
+- **P3報告**: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense.md`
+- **次担当**: Dex(P4)。P3報告のDexへの質問2件（ふるさと2-4の領収書添付印字、2-6の高速代のみ対象者の扱い）の判断も依頼。
 
 > **共通マニュアル大掃除（2026-08-31）完了**
 > `manuals/WORKFLOW_RULES.md` と `docs/handoff/WORKFLOW_RULES.md` を廃止。必要な共通要点は軽量化した `AGENTS.md` / `manuals/STARTUP_CHECKLIST.md` へ、当プロジェクトの引き継ぎ・復旧・Git安全ルールは `docs/PROJECT_RULES.md` へ統合した。共通テンプレートと同期スクリプトを更新し、3プロジェクトへの同期も確認済み。実行記録: `docs/handoff/manual_consolidation_execution_20260831.md`。
@@ -154,11 +164,12 @@ Open handoffs: 18 / Dex(P4) / Cycle 45 v1.12配布ZIP Take2レビュー待ち / 
 - **P4 ZIP判定**: 保留。更新BAT本体の最後までの実行完了が未確認。`docs/handoff/P4_Rollback/cycle_45_v1_12_distribution_zip.md` の隔離検証が必要。
 - **P3報告(ZIP Take2)**: `docs/handoff/P3_CC_to_Dex/cycle_45_v1_12_distribution_zip_take2.md`
 - **状態**: Dex指示どおり、実際のマウス操作（`mcp__computer-use__*`）で配布ZIP実物をExplorerの実展開エンジンで展開し、「データを引き継いで更新.bat」を実際にダブルクリックして最後まで実行する隔離検証を行った。最初の実行で、Take1までは未発見だった実在の不具合（robocopy後のバックアップ引継ぎ判定で`%NEW_BACKUP_LATEST%`がcmd.exeの括弧ブロック解析時に空値へ凍結され、実際にはコピー成功していても`COPY_OK`が常に解除される）を実機再現で発見し、該当1行のみ遅延展開(`!VAR!`)へ修正（`git diff --stat`で1行変更のみを確認）。修正を反映して配布ZIPを再構築（95ファイル・353,574 bytes、SHA256 `7067e78a...` 、禁止物・秘密情報0件、必須ファイル全項目、`app.version=v1.12`、Explorer実展開エンジンで文字化けなし）し、このZIP実物を専用隔離環境へ展開して再度実際にダブルクリックで最初から最後まで実行、新版起動・識別用テストデータ（「Take2識別用検証活動99887766」）の引継ぎ表示・新版の停止/再起動後の表示保持を確認した。候補0件・候補2件以上の安全停止（Docker・ファイルに一切触れない）も実機で新規検証済み。バックアップ失敗・新版起動失敗の安全経路はCycle44 Take2で検証済みかつ本修正の影響を受けないコードのため未実施。隔離環境は完全削除し、実環境（`budget-system-app-1`/`budget-system-db-1`）は検証全体を通じ無停止・無変更。
-- **次担当**: Dex(P4)。本Take2報告のレビューを行う。P4 OKまで利用者への配布ZIP案内は行わない。
+- **P4 ZIP Take2判定**: ZIP・更新BAT差分レビューOK。CCによる実クリック通し試験の報告に基づく（DexはE2E再実行せず）。確認用データでのKazumax受入、および利用者PCの起動障害・既存データ確認が必要。`docs/handoff/P4_Dex_Review/cycle_45_v1_12_distribution_zip_take2.md`
+- **次担当**: Kazumax。利用者側は旧版停止後の起動結果・データ表示を確認し、v1.12適用はその後に判断する。
 
 ## Current Cycle
 
-- Cycle 45 (Route Distance Recall) - 機能差分P4 OK。v1.12配布ZIP Take2完了、Dex(P4)レビュー待ち
+- Cycle 45 (Route Distance Recall) - 機能・ZIP差分P4 OK。確認用環境での受入と利用者側起動障害の確認待ち
 - Cycle 44 (One-Click Update) - Take4 P4 OK、v1.11配布ZIPを送付可能
 - Release v1.10 Preflight - Dex横断監査OK。Kazumax最終実機確認とCCのクリーンZIP展開試験待ち
 - Cycle 43 (Form2-6 Print Scale Test Alignment) - Take2 P4 OK。テスト全件成功、v1.10
@@ -172,7 +183,7 @@ Open handoffs: 18 / Dex(P4) / Cycle 45 v1.12配布ZIP Take2レビュー待ち / 
 
 ## 次の担当
 
-- **Dex**: Cycle45 v1.12配布ZIP Take2報告をレビューする（`docs/handoff/P3_CC_to_Dex/cycle_45_v1_12_distribution_zip_take2.md`）。
+- **Kazumax**: Cycle45 v1.12の確認用環境での受入と、利用者PCの起動障害・既存データ表示を確認する。
 - **Kazumax**: `データを引き継いで更新.bat`の実機ダブルクリック実行（最終確認）。
 - **Kazumax**: Cycle44 v1.11の配布を行う。更新利用者には、新版の「作業開始.bat」ではなく「データを引き継いで更新.bat」を最初に押すよう案内する。
 - **Kazumax**: Cycle42の軽いExcel目視確認（5項目）後、ZIP作成・配布の最終判断を行う。

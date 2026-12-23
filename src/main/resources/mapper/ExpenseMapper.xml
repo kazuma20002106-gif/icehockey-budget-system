@@ -3,14 +3,46 @@
 <mapper namespace="com.miyazaki.icehockey.budgetsystem.mapper.ExpenseMapper">
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO expenses (project_participant_id, expense_date, transport_method, transport_route, transport_distance_km, transport_cost, accommodation_cost, miscellaneous_cost, receipt_date)
-        VALUES (#{projectParticipantId}, #{expenseDate}, #{transportMethod}, #{transportRoute}, #{transportDistanceKm}, #{transportCost}, #{accommodationCost}, #{miscellaneousCost}, #{receiptDate})
+        INSERT INTO expenses (project_participant_id, expense_date, transport_method, transport_route, transport_distance_km, transport_cost, accommodation_cost, miscellaneous_cost, receipt_date, toll_status, toll_confirmed_at)
+        VALUES (#{projectParticipantId}, #{expenseDate}, #{transportMethod}, #{transportRoute}, #{transportDistanceKm}, #{transportCost}, #{accommodationCost}, #{miscellaneousCost}, #{receiptDate}, #{tollStatus}, #{tollConfirmedAt})
     </insert>
 
-    <select id="findByProjectParticipantId" resultType="com.miyazaki.icehockey.budgetsystem.model.Expense">
-        SELECT * FROM expenses WHERE project_participant_id = #{projectParticipantId}
+    <!-- Cycle 46: expense_tollsをLEFT JOINし、1回のクエリでExpenseごとに明細を入れ子で読み込む。
+         既存の全7呼出箇所（画面一覧・ダッシュボード・出力各種・保存ガード）が自動的に
+         有料道路代の明細・toll_statusを取得できるようにし、特定経路の対応漏れを防ぐ。 -->
+    <resultMap id="expenseWithTolls" type="com.miyazaki.icehockey.budgetsystem.model.Expense">
+        <id property="id" column="id"/>
+        <result property="projectParticipantId" column="project_participant_id"/>
+        <result property="expenseDate" column="expense_date"/>
+        <result property="transportMethod" column="transport_method"/>
+        <result property="transportRoute" column="transport_route"/>
+        <result property="transportDistanceKm" column="transport_distance_km"/>
+        <result property="transportCost" column="transport_cost"/>
+        <result property="accommodationCost" column="accommodation_cost"/>
+        <result property="miscellaneousCost" column="miscellaneous_cost"/>
+        <result property="receiptDate" column="receipt_date"/>
+        <result property="tollStatus" column="toll_status"/>
+        <result property="tollConfirmedAt" column="toll_confirmed_at"/>
+        <collection property="tolls" ofType="com.miyazaki.icehockey.budgetsystem.model.ExpenseToll">
+            <id property="id" column="toll_id"/>
+            <result property="expenseId" column="toll_expense_id"/>
+            <result property="sortOrder" column="toll_sort_order"/>
+            <result property="directionLabel" column="toll_direction_label"/>
+            <result property="routeLabel" column="toll_route_label"/>
+            <result property="amount" column="toll_amount"/>
+        </collection>
+    </resultMap>
+
+    <select id="findByProjectParticipantId" resultMap="expenseWithTolls">
+        SELECT e.*,
+               t.id AS toll_id, t.expense_id AS toll_expense_id, t.sort_order AS toll_sort_order,
+               t.direction_label AS toll_direction_label, t.route_label AS toll_route_label, t.amount AS toll_amount
+        FROM expenses e
+        LEFT JOIN expense_tolls t ON t.expense_id = e.id
+        WHERE e.project_participant_id = #{projectParticipantId}
+        ORDER BY t.sort_order
     </select>
-    
+
     <delete id="deleteByProjectParticipantId">
         DELETE FROM expenses WHERE project_participant_id = #{projectParticipantId}
     </delete>

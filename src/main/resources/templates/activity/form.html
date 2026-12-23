@@ -256,6 +256,11 @@
                                 <th style="width:16%;">交通区間</th>
                                 <th style="width:7%;">距離(km)</th>
                                 <th>交通費(円)</th>
+                                <th style="width:17%;">有料道路代(円)
+                                    <button type="button" class="help-tip-btn" tabindex="0" aria-label="ヘルプ: 有料道路代"
+                                            data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+                                            title="自家用車で有料道路を利用した場合のみ、往路・復路などの区間と金額を入力してください。領収書は保管し、出力後の様式2-4内訳欄「領収書添付」の表示に合わせて添付してください。">&#9432;</button>
+                                </th>
                                 <th>宿泊費(円)</th>
                             </tr>
                         </thead>
@@ -289,6 +294,22 @@
                                 </td>
                                 <td><input type="number" class="form-control text-end distance-input" th:name="|expenses[${stat.index}].transportDistanceKm|" th:value="${e.transportDistanceKm}" min="0" placeholder="手入力してください" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
                                 <td><input type="number" class="form-control text-end cost-input" th:name="|expenses[${stat.index}].transportCost|" th:value="${e.transportCost}" min="0" oninput="onTransportCostManualInput(this)" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
+                                <td class="toll-cell" th:attr="data-idx=${stat.index}">
+                                    <div class="toll-rows">
+                                        <div class="toll-row d-flex gap-1 mb-1" th:each="t, tstat : ${e.tolls}">
+                                            <input type="text" class="form-control form-control-sm toll-route" placeholder="区間"
+                                                   th:name="|expenses[${stat.index}].tolls[${tstat.index}].routeLabel|" th:value="${t.routeLabel}">
+                                            <input type="number" class="form-control form-control-sm text-end toll-amount" placeholder="円" min="0"
+                                                   th:name="|expenses[${stat.index}].tolls[${tstat.index}].amount|" th:value="${t.amount}" oninput="calculateTotals()">
+                                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="removeTollRow(this)">×</button>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary toll-add-btn py-0" onclick="addTollRow(this)">＋区間追加</button>
+                                    <div class="form-check small text-danger toll-confirm-box mt-1" th:if="${e.legacyUnconfirmedToll}">
+                                        <input class="form-check-input" type="checkbox" th:name="|expenses[${stat.index}].tollConfirmed|" value="true">
+                                        <label class="form-check-label">⚠旧データ：交通費に有料道路代が含まれていないか確認してから追加する場合はチェック</label>
+                                    </div>
+                                </td>
                                 <td>
                                     <input type="number" class="form-control text-end cost-input bg-light" th:name="|expenses[${stat.index}].accommodationCost|" th:value="${e.accommodationCost}" min="0" oninput="calculateTotals()" readonly>
                                     <input type="hidden" th:name="|expenses[${stat.index}].miscellaneousCost|" th:value="${e.miscellaneousCost}">
@@ -301,10 +322,11 @@
                                 <td colspan="5" class="text-center text-muted small">旅費合計</td>
                                 <td></td>
                                 <td id="totalTransport">0</td>
+                                <td id="totalToll">0</td>
                                 <td id="totalAccommodation">0</td>
                             </tr>
                             <tr>
-                                <td colspan="7" class="text-center fs-5 fw-bold text-primary">総合計</td>
+                                <td colspan="8" class="text-center fs-5 fw-bold text-primary">総合計</td>
                                 <td class="text-center fs-5 fw-bold text-primary"><span id="grandTotal">0</span> 円</td>
                             </tr>
                         </tfoot>
@@ -449,6 +471,10 @@
             </td>
             <td><input type="number" class="form-control text-end distance-input" name="expenses[IDX].transportDistanceKm" min="0" placeholder="手入力してください" onclick="openDistanceSpinner(this)" onfocus="openDistanceSpinner(this)"></td>
             <td><input type="number" class="form-control text-end cost-input" name="expenses[IDX].transportCost" value="0" min="0" oninput="onTransportCostManualInput(this)" onclick="openDigitSpinner(this)" onfocus="openDigitSpinner(this)"></td>
+            <td class="toll-cell" data-idx="IDX">
+                <div class="toll-rows"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary toll-add-btn py-0" onclick="addTollRow(this)">＋区間追加</button>
+            </td>
             <td>
                 <input type="number" class="form-control text-end cost-input bg-light" name="expenses[IDX].accommodationCost" value="0" min="0" oninput="calculateTotals()" readonly>
                 <input type="hidden" name="expenses[IDX].miscellaneousCost" value="0">
@@ -826,6 +852,51 @@
             });
         }
 
+        // ===== Cycle 46: 有料道路代（高速代）区間の追加・削除 =====
+        // 兄弟<tr>を増やさず、同じexpense行の<td>内で完結させる（DOM索引の位置依存箇所を壊さないため）。
+        // 行番号はsetRowNames/reindexAllが更新するtransportCost欄のname属性から都度読み取り、
+        // data-idx属性のような独自の採番には依存しない（reindex漏れによるズレを防ぐ）。
+        function tollCellExpenseIndex(tollCell){
+            const row = tollCell.closest('.expense-row');
+            const tc = row && row.querySelector('input[name*=".transportCost"]');
+            if(!tc) return null;
+            const m = tc.name.match(/^expenses\[(\d+)\]/);
+            return m ? m[1] : null;
+        }
+        function addTollRow(btn){
+            const tollCell = btn.closest('.toll-cell');
+            const rowsWrap = tollCell.querySelector('.toll-rows');
+            const idx = tollCellExpenseIndex(tollCell);
+            if(idx===null) return;
+            const subIdx = rowsWrap.querySelectorAll('.toll-row').length;
+            if(subIdx >= 10){
+                Swal.fire({icon:'warning', title:'有料道路代は1人あたり10区間までです。'});
+                return;
+            }
+            const div = document.createElement('div');
+            div.className = 'toll-row d-flex gap-1 mb-1';
+            div.innerHTML =
+                '<input type="text" class="form-control form-control-sm toll-route" placeholder="区間" name="expenses['+idx+'].tolls['+subIdx+'].routeLabel">'+
+                '<input type="number" class="form-control form-control-sm text-end toll-amount" placeholder="円" min="0" name="expenses['+idx+'].tolls['+subIdx+'].amount" oninput="calculateTotals()">'+
+                '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="removeTollRow(this)">×</button>';
+            rowsWrap.appendChild(div);
+        }
+        function removeTollRow(btn){
+            const tollCell = btn.closest('.toll-cell');
+            btn.closest('.toll-row').remove();
+            reindexTollRows(tollCell);
+            calculateTotals();
+        }
+        function reindexTollRows(tollCell){
+            const idx = tollCellExpenseIndex(tollCell);
+            if(idx===null) return;
+            tollCell.querySelectorAll('.toll-row').forEach((rowDiv, subIdx)=>{
+                rowDiv.querySelectorAll('[name]').forEach(inp=>{
+                    inp.name = inp.name.replace(/^expenses\[\d+\]\.tolls\[\d+\]/, 'expenses['+idx+'].tolls['+subIdx+']');
+                });
+            });
+        }
+
         // ===== 人数カウント =====
         function updateCounts(){
             let coach=0, player=0;
@@ -841,16 +912,20 @@
 
         // ===== 合計 =====
         function calculateTotals(){
-            let t=0,a=0;
+            let t=0,a=0,toll=0;
             expenseBody.querySelectorAll('.expense-row').forEach(row=>{
                 const tc=row.querySelector('input[name*=".transportCost"]');
                 const ac=row.querySelector('input[name*=".accommodationCost"]');
                 if(tc&&!tc.disabled&&tc.value){const v=parseInt(tc.value,10); if(!isNaN(v))t+=v;}
                 if(ac&&!ac.disabled&&ac.value){const v=parseInt(ac.value,10); if(!isNaN(v))a+=v;}
+                row.querySelectorAll('.toll-amount').forEach(ti=>{
+                    if(!ti.disabled && ti.value){const v=parseInt(ti.value,10); if(!isNaN(v))toll+=v;}
+                });
             });
             document.getElementById('totalTransport').textContent=t.toLocaleString();
+            document.getElementById('totalToll').textContent=toll.toLocaleString();
             document.getElementById('totalAccommodation').textContent=a.toLocaleString();
-            document.getElementById('grandTotal').textContent=(t+a).toLocaleString();
+            document.getElementById('grandTotal').textContent=(t+toll+a).toLocaleString();
         }
 
         // ===== 交通手段ロック =====
@@ -865,9 +940,22 @@
         function syncDistanceLock(row, recalc){
             // 交通手段の変更は、この行に対する未完了の距離自動補完要求を無効化する。
             bumpDistanceToken(row);
-            const method=getTransportMethod(row);
+            let method=getTransportMethod(row);
             const distInput=row.querySelector('.distance-input');
             if(!distInput) return;
+            // Cycle 46判断E: 有料道路代の入力済み明細がある状態で自家用車以外へ変更しようとした場合、
+            // 無断で消去・黙って非表示にはせず、選択を自家用車へ戻して保存を止める（明示的な解決が必要）。
+            if(method && method!=='自家用車' && recalc!==false){
+                const tollCell=row.querySelector('.toll-cell');
+                const hasTollInput = tollCell && Array.from(tollCell.querySelectorAll('.toll-route, .toll-amount')).some(el=>el.value && el.value.trim()!=='');
+                if(hasTollInput){
+                    const sel=row.querySelector('select[name*=".transportMethod"]');
+                    if(sel) sel.value='自家用車';
+                    method='自家用車';
+                    Swal.fire({icon:'warning', title:'有料道路代の入力があるため交通手段を変更できません。',
+                        text:'先に該当行の有料道路代をすべて削除してから、交通手段を変更してください。'});
+                }
+            }
             if(method && method!=='自家用車'){
                 distInput.value='';
                 distInput.disabled=true;
@@ -875,6 +963,13 @@
                 closeDistanceSpinner();
             } else {
                 distInput.disabled=false;
+            }
+            const tollCell=row.querySelector('.toll-cell');
+            if(tollCell){
+                const lock = !!(method && method!=='自家用車');
+                tollCell.querySelectorAll('.toll-route, .toll-amount').forEach(el=>{ el.disabled=lock; });
+                const addBtn=tollCell.querySelector('.toll-add-btn');
+                if(addBtn) addBtn.style.display = lock ? 'none' : '';
             }
             if(recalc!==false) calculateTransportCostForRow(row);
             calculateTotals();

@@ -63,8 +63,9 @@ public class ActivityController {
             for (ProjectParticipant part : parts) {
                 List<Expense> exList = expenseMapper.findByProjectParticipantId(part.getId());
                 for (Expense e : exList) {
-                    // 決算書計上額（様式2-2系）には個人雑費miscellaneousCostを含めない
-                    expenseTotal += nz(e.getTransportCost()) + nz(e.getAccommodationCost());
+                    // 決算書計上額（様式2-2系）には個人雑費miscellaneousCostを含めない。
+                    // Cycle 46: 画面集計も燃料代＋有料道路代を1回だけ合算する。
+                    expenseTotal += nz(e.getTransportCost()) + e.getTollTotal() + nz(e.getAccommodationCost());
                 }
             }
             ProjectSummaryExpense sum = summaryMapper.findByProjectId(p.getId());
@@ -193,6 +194,10 @@ public class ActivityController {
             // Cycle 38: ガソリン単価が範囲外・未入力。@Transactionalによりprojects本体を含めて
             // すべてロールバック済み。既存の活動・費用・既定値はいずれも変わらない。
             return "redirect:/activity?error=invalid_transport_rate";
+        } catch (com.miyazaki.icehockey.budgetsystem.service.TollValidationException e) {
+            // Cycle 46: 有料道路代の検証失敗、または未確認の旧データへ明示確認なしで追加しようとした場合。
+            // @Transactionalによりprojects本体を含めてすべてロールバック済み。
+            return "redirect:/activity?error=toll_validation";
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // expenses.project_participant_id の一意制約違反等。@Transactionalによりここまでの変更は
             // projects本体を含めてすべてロールバック済み。成功扱い・部分保存・自動リトライはしない
@@ -343,6 +348,13 @@ public class ActivityController {
                 response.sendRedirect("/activity?error=annual_form_incompatible");
                 return;
             }
+            // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、様式2-4生成前に安全停止する。
+            try {
+                excelExportService.preflightTollConfirmation(ids);
+            } catch (ExcelExportService.UnconfirmedTollDataException e) {
+                response.sendRedirect("/activity?error=toll_unconfirmed");
+                return;
+            }
             // Cycle 39 CCクルー観点B指摘: form=2-4単体は様式2-6を含まないためneed26=falseとなり、
             // 従来preflightCapacity(checkForm26)経由でしか行われなかった個人雑費検査が素通りしていた。
             try {
@@ -422,6 +434,14 @@ public class ActivityController {
             return;
         }
 
+        // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、様式2-4生成前に安全停止する。
+        try {
+            excelExportService.preflightTollConfirmation(ids);
+        } catch (ExcelExportService.UnconfirmedTollDataException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "toll_unconfirmed"));
+            return;
+        }
+
         String fname = year + "年度_まとめ.xlsx";
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition",
@@ -478,6 +498,14 @@ public class ActivityController {
             excelExportService.preflightAnnualFormCompatibility(ids);
         } catch (ExcelExportService.AnnualFormCompatibilityException e) {
             response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "annual_form_incompatible"));
+            return;
+        }
+
+        // Cycle 46判断C: 高速代混入が未確認の旧データを含む活動があれば、年度末決算書類の生成前に安全停止する。
+        try {
+            excelExportService.preflightTollConfirmation(ids);
+        } catch (ExcelExportService.UnconfirmedTollDataException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "toll_unconfirmed"));
             return;
         }
 
