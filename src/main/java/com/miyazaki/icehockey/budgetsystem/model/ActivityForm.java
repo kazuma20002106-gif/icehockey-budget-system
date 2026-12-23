@@ -27,6 +27,15 @@ public class ActivityForm {
      * このリストのIDという等式を保存時に検証する基準として使う。
      */
     private String deletedParticipantIds = "";
+    /**
+     * Dex(P4) Take5 NG-22是正: この保存で利用者が画面上で明示的に削除した有料道路代明細ID（id>0）の
+     * カンマ区切り一覧（hidden input由来、removeTollRow()が追記する）。経費ID一致検査（NG-18）だけでは
+     * 「経費IDが同じなら子tollsは全置換してよい」という誤った前提で、送信から単に欠落した既存toll行
+     * （利用者の明示操作ではない、送信漏れ・JSバグ等）も「削除された」と区別なく扱ってしまい、
+     * 画面値・DB・印刷結果が確認なしに減り得た（Take5 P4 NG-22）。各既存expenseの現在のtoll ID集合＝
+     * 「送信された既存toll行」∪「このリストのID」と一致することを保存時に要求する。
+     */
+    private String deletedTollIds = "";
 
     public Project getProject() { return project; }
     public void setProject(Project project) { this.project = project; }
@@ -48,4 +57,7 @@ public class ActivityForm {
 
     public String getDeletedParticipantIds() { return deletedParticipantIds; }
     public void setDeletedParticipantIds(String deletedParticipantIds) { this.deletedParticipantIds = deletedParticipantIds; }
+
+    public String getDeletedTollIds() { return deletedTollIds; }
+    public void setDeletedTollIds(String deletedTollIds) { this.deletedTollIds = deletedTollIds; }
 }

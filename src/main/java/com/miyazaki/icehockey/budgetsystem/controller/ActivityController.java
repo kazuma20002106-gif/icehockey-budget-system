@@ -224,7 +224,7 @@ public class ActivityController {
             // Dex(P4) NG-14是正: 画面を開いた時点の参加者ID一覧(baselineParticipantIds)と、
             // この保存で明示的に削除した参加者ID一覧(deletedParticipantIds)の両方を渡し、
             // サーバー側で「明示削除」と「送信の不正な欠落」を区別できるようにする。
-            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate(), form.getBaselineParticipantIds(), form.getDeletedParticipantIds());
+            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate(), form.getBaselineParticipantIds(), form.getDeletedParticipantIds(), form.getDeletedTollIds());
         } catch (com.miyazaki.icehockey.budgetsystem.service.MultiExpenseGuardException e) {
             return reRenderFormWithError(model, form, editIdForReRender, "この活動は1参加者に複数の経費行が存在するため、この画面からは保存できません。管理者へ連絡してください。");
         } catch (com.miyazaki.icehockey.budgetsystem.service.InvalidTransportRateException e) {
@@ -234,6 +234,15 @@ public class ActivityController {
         } catch (com.miyazaki.icehockey.budgetsystem.service.TollValidationException e) {
             // Cycle 46: 有料道路代の検証失敗、または未確認の旧データへ明示確認なしで追加しようとした場合。
             // @Transactionalによりprojects本体を含めてすべてロールバック済み。
+            return reRenderFormWithError(model, form, editIdForReRender, e.getMessage());
+        } catch (com.miyazaki.icehockey.budgetsystem.service.ConcurrentEditConflictException e) {
+            // Dex(P2) cycle_46_concurrency_contract / P4 Take5 NG-23是正: ConcurrentEditConflictExceptionは
+            // StaleParticipantDataExceptionのサブクラスだが、意味が異なる（活動本体のedit_version競合、
+            // 参加者IDの改ざん・欠落ではない）。契約は「わかりやすい日本語で競合・再読込方法を案内し、
+            // 編集中の内容は比較・再入力できる形で保持する（古い値を無条件再送しない）」ことを求めており、
+            // 下のStaleParticipantDataException向けの「入力破棄して最新DBへ強制リダイレクト」は、
+            // 今回入力した内容を利用者が見比べられないまま消してしまい契約の要件を満たさない。
+            // このcatchはサブクラスのため、より広いStaleParticipantDataExceptionのcatchより先に置く。
             return reRenderFormWithError(model, form, editIdForReRender, e.getMessage());
         } catch (com.miyazaki.icehockey.budgetsystem.service.StaleParticipantDataException e) {
             // Dex(P4) NG-2: 送信された参加者/経費の行IDが現在のDB状態と整合しない（競合・古い画面・改ざん）。
@@ -339,20 +348,17 @@ public class ActivityController {
     // ===== 複製（入力ひな形目的。金額項目はコピーしない） =====
     @PostMapping("/{id}/duplicate")
     public String duplicate(@PathVariable("id") int id) {
-        Project source = projectMapper.findById(id);
-        if (source == null) return "redirect:/activity";
-
-        List<ProjectParticipant> participants = participantMapper.findByProjectId(id);
-        for (ProjectParticipant p : participants) {
-            List<Expense> exList = expenseMapper.findByProjectParticipantId(p.getId());
-            if (exList.size() > 1) {
-                // 1参加者に複数Expenseがある活動は、編集画面が1参加者1Expense前提のため安全のため複製不可とする
-                return "redirect:/activity?error=duplicate_multi_expense";
-            }
+        // Dex(P4) Take5 NG-23是正: 存在確認・複数Expenseチェック・複製の読み取り/書き込みをすべて
+        // ProjectService.duplicateProject()内の単一トランザクション（1つのDBスナップショット）で
+        // 行う。Controller側で別トランザクションの事前読み取りを行わない。
+        try {
+            int newId = projectService.duplicateProject(id);
+            return "redirect:/activity/" + newId + "/edit?duplicated=1";
+        } catch (com.miyazaki.icehockey.budgetsystem.service.MultiExpenseGuardException e) {
+            return "redirect:/activity?error=duplicate_multi_expense";
+        } catch (IllegalArgumentException e) {
+            return "redirect:/activity";
         }
-
-        int newId = projectService.duplicateProject(source, participants);
-        return "redirect:/activity/" + newId + "/edit?duplicated=1";
     }
 
     // ===== 単一活動のExcel出力 =====

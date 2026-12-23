@@ -77,6 +77,13 @@
              空文字)。removeRow()以外で書き換えることはない。 -->
         <input type="hidden" id="deletedParticipantIds" name="deletedParticipantIds"
                th:value="${activityForm.deletedParticipantIds}" />
+        <!-- Dex(P4) Take5 NG-22是正: removeTollRow()が、利用者が明示的に削除した既存の有料道路代明細
+             ID(id>0)をカンマ区切りで追記していく。サーバー側は各expenseの現在のtoll ID集合＝
+             「送信された既存toll行」∪「このリスト中でそのexpenseに属するID」の一致を検証し、
+             どちらにも現れないtoll IDを「説明のつかない欠落」として拒否する。値は
+             `activityForm.deletedTollIds`をecho（保存失敗後の再表示でもその送信時点の削除操作を保持）。 -->
+        <input type="hidden" id="deletedTollIds" name="deletedTollIds"
+               th:value="${activityForm.deletedTollIds}" />
 
         <!-- ===== 基本情報 ===== -->
         <div class="card card-section border-0 shadow-sm mb-3">
@@ -332,6 +339,10 @@
                                 <td class="toll-cell" th:attr="data-idx=${stat.index}">
                                     <div class="toll-rows">
                                         <div class="toll-row d-flex gap-1 mb-1" th:each="t, tstat : ${e.tolls}">
+                                            <!-- Dex(P4) Take5 NG-22是正: 既存のtoll明細の安定ID。removeTollRow()がこの行を
+                                                 削除する際、この値を読んでdeletedTollIdsへ追記する。利用者は書き換えない。 -->
+                                            <input type="hidden" class="toll-id"
+                                                   th:name="|expenses[${stat.index}].tolls[${tstat.index}].id|" th:value="${t.id}">
                                             <!-- Dex(P4) NG-6: 方向を利用者が明示的に選ぶ。削除・追加・並替えで往路/復路が
                                                  保存順の推定に頼って入れ替わらないようにするため。 -->
                                             <select class="form-select form-select-sm toll-direction" style="max-width:76px;"
@@ -960,8 +971,21 @@
             rowsWrap.appendChild(div);
         }
         function removeTollRow(btn){
+            const tollRow = btn.closest('.toll-row');
             const tollCell = btn.closest('.toll-cell');
-            btn.closest('.toll-row').remove();
+            // Dex(P4) Take5 NG-22是正: この行が既存のtoll明細(id>0)なら、DOMから消す前に
+            // 「利用者が画面でこの明細を明示的に削除した」証拠としてdeletedTollIdsへ記録する。
+            // サーバー側は、各expenseの現在のtoll ID集合＝送信された既存toll行∪この削除リストの
+            // 一致を検証するため、記録を忘れると「説明のつかない欠落」として保存全体が安全停止される。
+            const idInput = tollRow.querySelector('.toll-id');
+            const tid = idInput ? parseInt(idInput.value, 10) : 0;
+            if (tid > 0) {
+                const field = document.getElementById('deletedTollIds');
+                const cur = field.value ? field.value.split(',').filter(Boolean) : [];
+                cur.push(String(tid));
+                field.value = cur.join(',');
+            }
+            tollRow.remove();
             reindexTollRows(tollCell);
             calculateTotals();
         }

@@ -25,6 +25,7 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -210,12 +211,22 @@ public class ExcelExportService {
         }
     }
 
+    // Dex(P4) Take5 NG-23是正: preflight(安全停止の読み取り検査)と実際の帳票生成の読み取りが
+    // 別トランザクション・別時点のクエリになると、両者の間に別の保存・削除が割り込んでも検出できず、
+    // 「preflightを通過したはずの値」と異なる値がExcelへ書き込まれ得る（出力preflightと実際の
+    // 帳票データが同一DBスナップショットであることを保証できない、P4 Take5 NG-23）。公開エントリ
+    // ポイントに読み取り専用トランザクションを付与し、内部のpreflight群と実際のセル書き込み用の
+    // 読み取りが同じDBコネクション・同じスナップショット（MySQLの既定分離レベルREPEATABLE READ）を
+    // 共有するようにする。書き込みは一切行わないためreadOnly=true。
+    @Transactional(readOnly = true)
     public void exportProjectForms(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, OutputStream outputStream) throws Exception {
         List<Integer> ids = new ArrayList<>();
         ids.add(project.getId());
         exportForm24(ids, outputStream);
     }
 
+    /** Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。 */
+    @Transactional(readOnly = true)
     public void exportForm24(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         // F-5: legacy呼び出し元(ActivityController等)がController側で個別検査していなくても、
         // 様式2-4を含む生成は必ずこのメソッドを通るため、ここで最終防御する。
@@ -522,6 +533,8 @@ public class ExcelExportService {
         }
     }
 
+    /** Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。 */
+    @Transactional(readOnly = true)
     public void exportForm25(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         preflightCapacity(projectIds, true, false);
         exportMultiSheet("2-5", SHEET_25, projectIds, outputStream, PrintForm.FORM_25,
@@ -608,6 +621,8 @@ public class ExcelExportService {
         }
     }
 
+    /** Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。 */
+    @Transactional(readOnly = true)
     public void exportForm26(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         preflightCapacity(projectIds, false, true);
         // Dex(P4) NG-1: 高速代のみ(燃料0円)の参加者を様式2-6にどう記載するかが未確定なため、
@@ -719,6 +734,8 @@ public class ExcelExportService {
         }
     }
 
+    /** Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。 */
+    @Transactional(readOnly = true)
     public void exportForm22Summary(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         // Cycle 38 Stage2: この経路はExportControllerのneed24判定に含まれず個別ガードされていないため、
         // ここで最終防御する（新原本は旅行雑費・駐車料の欄がないため）。
@@ -1329,10 +1346,14 @@ public class ExcelExportService {
     private static final String IDENTITY_ORG_NAME_SHORT = "アイスホッケー連盟";
     private static final String IDENTITY_ORG_NAME_FULL = "宮崎県アイスホッケー連盟";
 
+    /** Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。 */
+    @Transactional(readOnly = true)
     public void exportAllFormsForProjects(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         buildCombinedWorkbook(projectIds, false, outputStream);
     }
 
+    /** Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。 */
+    @Transactional(readOnly = true)
     public void exportYearlySummary(List<Integer> projectIds, OutputStream outputStream) throws Exception {
         buildCombinedWorkbook(projectIds, true, outputStream);
     }
@@ -1460,6 +1481,8 @@ public class ExcelExportService {
      * 様式2-3（内示額・決算額）と、既存の2-4/2-5/2-6一括出力を1ブックにまとめて出力する。
      * 大容量プレビューはCycle 12C対象のため今回は含めない。
      */
+    /** Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。 */
+    @Transactional(readOnly = true)
     public void exportAnnualClosingBook(int year, List<Integer> projectIds, OutputStream outputStream) throws Exception {
         exportAnnualClosingBook(year, projectIds, null, outputStream);
     }
@@ -1467,7 +1490,9 @@ public class ExcelExportService {
     /**
      * Cycle 12C: 提出情報（提出日・団体名・代表者）を画面から指定して出力する版。
      * submissionInfoがnullの場合は従来通り（実行時点の日付、団体名/代表者はテンプレート値のまま）。
+     * Dex(P4) Take5 NG-23是正: preflightと実際の帳票データの同一スナップショット保証。
      */
+    @Transactional(readOnly = true)
     public void exportAnnualClosingBook(int year, List<Integer> projectIds, AnnualSubmissionInfo submissionInfo, OutputStream outputStream) throws Exception {
         AnnualBuildResult result = buildAnnualClosingWorkbook(year, projectIds, submissionInfo);
         try (Workbook workbook = result.workbook) {

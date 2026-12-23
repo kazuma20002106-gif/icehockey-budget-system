@@ -262,15 +262,18 @@ class Cycle46TollExpenseTest {
         ProjectParticipant firstSaved = participantMapper.findByProjectId(projectId).get(0);
         Expense firstExpense = expenseMapper.findByProjectParticipantId(firstSaved.getId()).get(0);
         int firstExpenseId = firstExpense.getId();
+        int firstTollId = firstExpense.getTolls().get(0).getId();
 
-        // 2回目の保存(氏名を変えず再送信、交通費と高速代を追加変更)
+        // 2回目の保存(氏名を変えず再送信、交通費と高速代を追加変更)。
+        // Dex(P4) Take5 NG-22是正: 旧tollを2件の新しいtollへ丸ごと差し替えるため、旧tollのIDを
+        // deletedTollIdsへ明示的に申告する(申告しないと「説明のつかない欠落」として安全停止する)。
         ProjectParticipant participant2 = existingParticipant(projectId, firstSaved.getId());
         Expense expense2 = newCarExpense(1200);
         expense2.setId(firstExpenseId);
         expense2.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 600), toll("復路", "B～A", 600))));
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
                 List.of(participant2), List.of(expense2), 18,
-                String.valueOf(firstSaved.getId()), null);
+                String.valueOf(firstSaved.getId()), null, String.valueOf(firstTollId));
 
         ProjectParticipant secondSaved = participantMapper.findByProjectId(projectId).get(0);
         Expense secondExpense = expenseMapper.findByProjectParticipantId(secondSaved.getId()).get(0);

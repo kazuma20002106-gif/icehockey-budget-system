@@ -287,13 +287,20 @@ DEALLOCATE PREPARE add_toll_confirmed_at_stmt;
 -- （ProjectMapper.updateWithVersionCheck / ProjectService参照）。既存行の初期値は0、新規insertも0、
 -- 以後の正常な書込（本体保存・印刷ステータス変更）のたびに1ずつ進める。既存の活動・金額・status・
 -- tollsの値は一切変更しない。
+-- Dex(P4) Take5 NG-24是正: 「列が存在するか」だけを見ると、既存の列が想定外の型・NULL許可・
+-- デフォルト値だった場合（手動変更・他ツールでの追加等）でも`SELECT 1`で素通りし、楽観ロックの
+-- 前提（NOT NULL・INT・整合した初期値）が壊れたまま起動し得た。列が既に存在する場合も
+-- MODIFY COLUMNで同じ定義(INT NOT NULL DEFAULT 0)を強制し、既存行にNULLが混在している等
+-- 変換できない状態ならMySQL自身がこの文でエラーを返し、spring.sql.init.mode=alwaysの初期化が
+-- 失敗して起動を安全停止する（誤った前提のまま起動を続けない）。列が存在しない場合はADD COLUMNで
+-- 新設する（初期値0）。既存の活動・金額・status・tollsの値は一切変更しない。
 SET @edit_version_exists = (
     SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'edit_version'
 );
-SET @add_edit_version_sql = IF(@edit_version_exists = 0,
+SET @fix_edit_version_sql = IF(@edit_version_exists = 0,
     'ALTER TABLE projects ADD COLUMN edit_version INT NOT NULL DEFAULT 0',
-    'SELECT 1');
-PREPARE add_edit_version_stmt FROM @add_edit_version_sql;
-EXECUTE add_edit_version_stmt;
-DEALLOCATE PREPARE add_edit_version_stmt;
+    'ALTER TABLE projects MODIFY COLUMN edit_version INT NOT NULL DEFAULT 0');
+PREPARE fix_edit_version_stmt FROM @fix_edit_version_sql;
+EXECUTE fix_edit_version_stmt;
+DEALLOCATE PREPARE fix_edit_version_stmt;

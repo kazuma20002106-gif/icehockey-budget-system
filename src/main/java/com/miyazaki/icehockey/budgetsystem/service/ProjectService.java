@@ -72,7 +72,7 @@ public class ProjectService {
      */
     @Transactional
     public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate) {
-        return saveProject(project, summary, participants, expenses, transportRate, null, null);
+        return saveProject(project, summary, participants, expenses, transportRate, null, null, null);
     }
 
     /**
@@ -83,9 +83,19 @@ public class ProjectService {
      * かつ現在の行集合が「送信された既存行」∪「明示削除リスト」に過不足なく一致することまで
      * 検証する。baselineが渡されない（null）場合、既存活動では安全停止する（後方互換の弱い検査へは
      * 戻さない。新規活動にはそもそも保護対象がないため、この強い検査自体を行わない）。
+     * 旧シグネチャはtoll削除リストなし(null)で委譲する。
      */
     @Transactional
     public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv) {
+        return saveProject(project, summary, participants, expenses, transportRate, baselineParticipantIdsCsv, deletedParticipantIdsCsv, null);
+    }
+
+    /**
+     * Dex(P4) Take5 NG-22是正: deletedTollIdsCsv（この保存で利用者が画面上で明示的に削除した
+     * 有料道路代明細IDのカンマ区切り一覧。removeTollRow()が追記）を追加で受け取る版。
+     */
+    @Transactional
+    public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv, String deletedTollIdsCsv) {
         boolean isNew = (project.getId() == null);
         // Cycle 38: ガソリン単価は1〜999円/kmのみ受け入れる。範囲外・未入力は保存全体を失敗させ、
         // 既存の活動・費用・既定値のいずれも変更しない（projects本体を含めて全件ロールバック）。
@@ -144,7 +154,7 @@ public class ProjectService {
         int projectId = project.getId();
 
         summary.setProjectId(projectId);
-        saveProjectData(projectId, summary, participants, expenses, baselineParticipantIdsCsv, deletedParticipantIdsCsv);
+        saveProjectData(projectId, summary, participants, expenses, baselineParticipantIdsCsv, deletedParticipantIdsCsv, deletedTollIdsCsv);
 
         // Cycle 38: プロジェクト本体・参加者・経費の保存が成功した場合に限り、同じトランザクションで
         // ガソリン単価の既定値を更新する（次回以降の新規入力の初期値。保存済み交通費は再計算しない）。
@@ -155,11 +165,17 @@ public class ProjectService {
 
     @Transactional
     public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses) {
-        saveProjectData(projectId, summary, participants, expenses, null, null);
+        saveProjectData(projectId, summary, participants, expenses, null, null, null);
     }
 
     @Transactional
     public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv) {
+        saveProjectData(projectId, summary, participants, expenses, baselineParticipantIdsCsv, deletedParticipantIdsCsv, null);
+    }
+
+    /** Dex(P4) Take5 NG-22是正: deletedTollIdsCsvを追加で受け取る版。 */
+    @Transactional
+    public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv, String deletedTollIdsCsv) {
         // Update summary expense
         var existingSummary = summaryExpenseMapper.findByProjectId(projectId);
         if (existingSummary != null) {
@@ -265,10 +281,18 @@ public class ProjectService {
         // 安定ID、form.htmlのhidden inputでクライアントへ渡し画面上では書き換えない値)が、削除前に
         // 読み取ったこの参加者の現在の経費IDと一致することを要求する。新規参加者については、
         // 対応する経費idが0(新規)以外であってはならない(他経費IDの横取りを防ぐ)。
-        // tolls(高速代明細)自体は、この経費id一致検査を通過した経費1件の中で利用者が自由に追加・
-        // 削除できる値として扱う(個別のtoll IDを検証しない)。検証済みの所有者(参加者+経費)配下の
-        // 完全な現在状態として全置換するのは、他の画面項目の編集と同じ扱いであり、参加者レベルの
-        // 「別の行を誤って消す」問題とは性質が異なるため。
+        //
+        // Dex(P4) Take5 NG-22是正: 経費ID一致検査だけでは、既存expenseに紐づくtoll明細のうち一部が
+        // 送信から単に欠落した場合（利用者の明示操作ではない、送信漏れ・JSバグ・改ざん等）も、
+        // 経費IDさえ一致すれば子tollsを無条件に全置換してしまい、画面値・DB・印刷結果が確認なしに
+        // 減り得た（P4 Take5 NG-22、CCの「tolls全置換で検出できる不正は増えない」という判断は
+        // Dexにより不採用）。各既存expenseについて、削除前DBのtoll ID集合＝「送信された既存toll行」
+        // ∪「この参加者のexpenseに属する明示削除ID(deletedTollIds)」に過不足なく一致することを
+        // 要求する。新規toll行(id未設定または0)は自由に追加できる。他expense・他参加者のtoll IDを
+        // 名乗ることは、1件のtoll IDを複数expenseにまたがって二重に使えないことも含め拒否する。
+        java.util.Set<Integer> deletedTollIds = parseIdCsv(
+                deletedTollIdsCsv != null ? deletedTollIdsCsv : "", "有料道路代削除指定");
+        java.util.Set<Integer> claimedTollIdsAcrossRequest = new java.util.HashSet<>();
         for (int i = 0; i < participants.size(); i++) {
             ProjectParticipant p = participants.get(i);
             if (p.getMemberName() == null || p.getMemberName().trim().isEmpty()) continue;
@@ -288,10 +312,15 @@ public class ProjectService {
                     throw new StaleParticipantDataException(
                             "この参加者の経費情報が他の操作で変更されています。画面を再読み込みしてから保存し直してください。");
                 }
+                // Dex(P4) Take5 NG-22: 経費IDが一致した場合のみ、その配下のtoll明細を検証する。
+                validateTollIdentity(expenses.get(i), oldExpense, deletedTollIds, claimedTollIdsAcrossRequest);
             } else if (submittedExpenseId != null && submittedExpenseId > 0) {
                 // 新規参加者のはずなのに、既存の経費IDを名乗っている(改ざん・他参加者の経費の横取り)。
                 throw new StaleParticipantDataException(
                         "新規参加者の経費情報が不正です。画面を再読み込みしてから保存し直してください。");
+            } else if (i < expenses.size()) {
+                // 新規参加者の新規経費。tollに既存IDを名乗る行があれば改ざんとして拒否する。
+                validateTollIdentity(expenses.get(i), null, deletedTollIds, claimedTollIdsAcrossRequest);
             }
         }
 
@@ -355,6 +384,53 @@ public class ProjectService {
                 t.setExpenseId(e.getId());
                 expenseTollMapper.insert(t);
             }
+        }
+    }
+
+    /**
+     * Dex(P4) Take5 NG-22是正: 1件のexpenseについて、送信されたtoll明細のID集合が、削除前DBの
+     * oldExpense（既存expense。新規expenseならnull）が持っていたtoll ID集合に対して過不足なく
+     * 一致することを検証する。oldExpenseのtoll ID集合＝「送信された既存toll行のID」∪
+     * 「deletedTollIdsのうちoldExpenseに属するID」でなければ、削除・差し替えの説明がつかない
+     * 欠落として拒否する。新規toll行(id未設定または0)は自由に追加でき、他expenseのtoll IDを
+     * 名乗ること・同一toll IDを複数expenseで重複使用することは改ざんとして拒否する。
+     */
+    private void validateTollIdentity(Expense submittedExpense, Expense oldExpense,
+                                       java.util.Set<Integer> deletedTollIds,
+                                       java.util.Set<Integer> claimedTollIdsAcrossRequest) {
+        java.util.Set<Integer> oldTollIds = new java.util.HashSet<>();
+        if (oldExpense != null && oldExpense.getTolls() != null) {
+            for (ExpenseToll t : oldExpense.getTolls()) {
+                if (t.getId() != null) oldTollIds.add(t.getId());
+            }
+        }
+        java.util.Set<Integer> submittedTollIds = new java.util.HashSet<>();
+        List<ExpenseToll> submittedTolls = submittedExpense.getTolls();
+        if (submittedTolls != null) {
+            for (ExpenseToll t : submittedTolls) {
+                if (t == null || t.getId() == null || t.getId() <= 0) continue;
+                int tid = t.getId();
+                if (!oldTollIds.contains(tid)) {
+                    throw new StaleParticipantDataException(
+                            "有料道路代明細の情報が他の操作で変更されています。画面を再読み込みしてから保存し直してください。");
+                }
+                if (!claimedTollIdsAcrossRequest.add(tid)) {
+                    throw new StaleParticipantDataException(
+                            "同一の有料道路代明細が重複して送信されました。画面を再読み込みしてから保存し直してください。");
+                }
+                submittedTollIds.add(tid);
+            }
+        }
+        if (oldTollIds.isEmpty()) {
+            return; // 保護対象の既存明細がないため、これ以上の突合は不要
+        }
+        java.util.Set<Integer> accountedFor = new java.util.HashSet<>(submittedTollIds);
+        for (int delId : deletedTollIds) {
+            if (oldTollIds.contains(delId)) accountedFor.add(delId);
+        }
+        if (!accountedFor.equals(oldTollIds)) {
+            throw new StaleParticipantDataException(
+                    "有料道路代明細に説明のつかない変更があります。画面を再読み込みしてから保存し直してください。");
         }
     }
 
@@ -467,10 +543,29 @@ public class ProjectService {
      * 活動の複製（入力ひな形目的）。
      * Project基本情報・参加者はコピーするが、決算書計上額に影響する金額項目（交通費・宿泊費・個人雑費・
      * 事業サマリ経費・旅行雑費単価/日数）は0にリセットし、二重計上を防ぐ。受領日は誤提出防止のためコピーしない。
-     * 呼び出し元で「1参加者に複数Expense」を検出済みであることが前提（このメソッドは各参加者の先頭Expenseのみ扱う）。
+     *
+     * Dex(P4) Take5 NG-23是正: 以前はController側が複製元の読み取り（存在確認・1参加者複数Expense
+     * チェック・参加者一覧の取得）を行い、このメソッドへ読み取り済みのJavaオブジェクトを渡していた。
+     * Controller側の読み取りは@Transactional外（複数の別コネクション・別トランザクション）であり、
+     * その読み取りとこのメソッドの書き込みの間に複製元へ別の保存・削除が割り込んでも検出できず、
+     * 「複製元のreadを一貫したsnapshotに置く」という契約条件を満たせなかった（P4 Take5 NG-23）。
+     * 複製元のID(sourceProjectId)だけを受け取り、存在確認・複数Expenseチェック・参加者取得を含めて
+     * このメソッド1つの@Transactional内（1つのDBスナップショット）で行う。
      */
     @Transactional
-    public int duplicateProject(Project source, List<ProjectParticipant> sourceParticipants) {
+    public int duplicateProject(int sourceProjectId) {
+        Project source = projectMapper.findById(sourceProjectId);
+        if (source == null) {
+            throw new IllegalArgumentException("複製元の活動が見つかりません。画面を再読み込みしてください。");
+        }
+        List<ProjectParticipant> sourceParticipants = participantMapper.findByProjectId(sourceProjectId);
+        for (ProjectParticipant sp : sourceParticipants) {
+            if (expenseMapper.findByProjectParticipantId(sp.getId()).size() > 1) {
+                // 1参加者に複数Expenseがある活動は、編集画面が1参加者1Expense前提のため安全のため複製不可とする
+                throw new MultiExpenseGuardException(
+                        "この活動は1参加者に複数の経費行が存在するため、複製できません。");
+            }
+        }
         Project copy = new Project();
         copy.setName("[コピー] " + source.getName());
         copy.setBudgetTypeId(source.getBudgetTypeId());
