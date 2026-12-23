@@ -278,9 +278,16 @@ public class ActivityController {
     }
 
     // ===== 削除 =====
+    // Dex(P4) Take6 NG-27是正: 利用者が確認を表示した時点のedit_versionを送らせ、版照合つきで
+    // 削除する（版が欠落・不一致なら競合として安全停止し、更新後のデータを消さない）。
     @PostMapping("/{id}/delete")
-    public String delete(@PathVariable("id") int id) {
-        projectMapper.delete(id); // participants/expenses/summary は ON DELETE CASCADE
+    public String delete(@PathVariable("id") int id,
+                          @RequestParam(value = "editVersion", required = false) Integer editVersion) {
+        try {
+            projectService.deleteProjectWithVersionCheck(id, editVersion);
+        } catch (com.miyazaki.icehockey.budgetsystem.service.ConcurrentEditConflictException e) {
+            return "redirect:/activity?error=delete_conflict";
+        }
         return "redirect:/activity";
     }
 
@@ -327,8 +334,12 @@ public class ActivityController {
     }
 
     // ===== 一括：削除 =====
+    // Dex(P4) Take6 NG-27是正: projectIdsと同じ並び順のeditVersionsを受け取り、版照合つきで
+    // 一括削除する。1件でも版不一致・対象不在があれば他行も含めて全件ロールバックする
+    // （版照合なしの直接projectMapper.delete連打は不採用）。
     @PostMapping("/bulk/delete")
     public String bulkDelete(@RequestParam(value = "projectIds", required = false) List<Integer> projectIds,
+                             @RequestParam(value = "editVersions", required = false) List<Integer> editVersions,
                              @RequestParam(value = "year", required = false) Integer year,
                              @RequestParam(value = "budgetTypeId", required = false) Integer budgetTypeId,
                              @RequestParam(value = "month", required = false) Integer month,
@@ -338,9 +349,18 @@ public class ActivityController {
         if (projectIds == null || projectIds.isEmpty()) {
             return "redirect:" + activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "no_selection");
         }
-        // 存在しないIDが混ざっていても projectMapper.delete は対象0件で正常終了するため500にならない
-        for (Integer id : projectIds) {
-            if (id != null) projectMapper.delete(id);
+        if (editVersions == null || editVersions.size() != projectIds.size()) {
+            return "redirect:" + activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "delete_conflict");
+        }
+        Map<Integer, Integer> idToEditVersion = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < projectIds.size(); i++) {
+            Integer id = projectIds.get(i);
+            if (id != null) idToEditVersion.put(id, editVersions.get(i));
+        }
+        try {
+            projectService.bulkDeleteProjectsWithVersionCheck(idToEditVersion);
+        } catch (com.miyazaki.icehockey.budgetsystem.service.ConcurrentEditConflictException e) {
+            return "redirect:" + activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, "delete_conflict");
         }
         return "redirect:" + activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, printedStatus, null);
     }

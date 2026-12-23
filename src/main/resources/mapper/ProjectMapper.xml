@@ -79,6 +79,13 @@
         DELETE FROM projects WHERE id = #{id}
     </delete>
 
+    <!-- Dex(P4) Take6 NG-27是正: 画面で確認した時点のedit_versionと一致する行だけをCASCADE削除する。
+         削除確認を表示した後に他の保存がこの活動を更新していれば、戻り値0で呼び出し元
+         (ProjectService)が競合として全体をロールバックし、更新後のデータを守る。 -->
+    <delete id="deleteWithVersionCheck">
+        DELETE FROM projects WHERE id = #{id} AND edit_version = #{editVersion}
+    </delete>
+
     <!-- 印刷ステータス変更は活動入力フォームを経由しない別経路の操作で、クライアントが版を
          保持していないため版の一致は要求しないが、変更のたびに版を1進めて「この行は変わった」と
          記録する。これにより、印刷ステータス変更後に古い版のまま編集フォームを保存しようとした

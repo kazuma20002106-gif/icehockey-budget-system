@@ -24,6 +24,9 @@
     <div th:if="${error == 'duplicate_multi_expense'}" class="alert alert-warning">
         この活動は1参加者に複数の支出データが登録されているため、安全のため複製できません。
     </div>
+    <div th:if="${error == 'delete_conflict'}" class="alert alert-warning">
+        削除しようとした活動は、確認を表示した後に他の操作で更新・削除されていたため、安全のため削除を中止しました（何も削除されていません）。最新の一覧を確認してから、もう一度削除し直してください。
+    </div>
     <div th:if="${error == 'multi_expense_guard'}" class="alert alert-danger">
         この活動は1人の参加者に対する支出データ（レシート）が複数登録されているため、安全のため編集・保存できません。データを確認してください。
     </div>
@@ -179,8 +182,10 @@
                 <tbody>
                     <tr th:each="row : ${rows}">
                         <td class="ps-3">
+                            <!-- Dex(P4) Take6 NG-27是正: 値を「id:editVersion」で持たせ、一括削除が
+                                 画面表示時点の版を送って版照合できるようにする。 -->
                             <input type="checkbox" name="projectIds" class="form-check-input row-check"
-                                   th:value="${row.project.id}" onclick="updateSelectedCount()">
+                                   th:value="|${row.project.id}:${row.project.editVersion}|" onclick="updateSelectedCount()">
                         </td>
                         <td th:text="${#temporals.format(row.project.eventDate, 'yyyy/MM/dd')}">2026/06/06</td>
                         <td>
@@ -250,7 +255,7 @@
                                 </ul>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-danger" title="削除"
-                                    th:onclick="|confirmDelete(${row.project.id})|">削除</button>
+                                    th:onclick="|confirmDelete(${row.project.id}, ${row.project.editVersion})|">削除</button>
                         </td>
                     </tr>
                     <tr th:if="${#lists.isEmpty(rows)}">
@@ -323,7 +328,7 @@
             form.submit();
         }
 
-        function confirmDelete(id) {
+        function confirmDelete(id, editVersion) {
             Swal.fire({
                 title: '本当に削除しますか？',
                 text: 'この操作は元に戻せません。',
@@ -336,8 +341,17 @@
                 reverseButtons: true
             }).then((result) => {
                 if (result.isConfirmed) {
+                    // Dex(P4) Take6 NG-27是正: 画面表示時点のedit_versionを送り、サーバー側で
+                    // 版照合する（この確認を表示した後に他の保存で更新されていれば安全停止する）。
                     const f = document.getElementById('deleteForm');
                     f.action = '/activity/' + id + '/delete';
+                    const existing = f.querySelector('input[name="editVersion"]');
+                    if (existing) existing.remove();
+                    const verInput = document.createElement('input');
+                    verInput.type = 'hidden';
+                    verInput.name = 'editVersion';
+                    verInput.value = editVersion;
+                    f.appendChild(verInput);
                     f.submit();
                 }
             });
@@ -363,11 +377,16 @@
         }
 
         function bulkDeleteConfirm() {
-            const ids = getSelectedIds();
-            if (ids.length === 0) {
+            // Dex(P4) Take6 NG-27是正: チェックボックスの値は「id:editVersion」で持たせており、
+            // ここでidとeditVersionを同じ並び順の2配列へ分解してサーバーへ送る。サーバー側は
+            // 1件でも版不一致・対象不在があれば他行も含めて全件ロールバックする。
+            const pairs = getSelectedIds();
+            if (pairs.length === 0) {
                 Swal.fire('選択されていません', '対象の活動を1件以上選択してください。', 'warning');
                 return;
             }
+            const ids = pairs.map(pair => pair.split(':')[0]);
+            const editVersions = pairs.map(pair => pair.split(':')[1]);
             Swal.fire({
                 title: ids.length + '件を削除しますか？',
                 text: 'この操作は元に戻せません。',
@@ -380,7 +399,7 @@
                 reverseButtons: true
             }).then((result) => {
                 if (result.isConfirmed) {
-                    const fields = Object.assign({ projectIds: ids }, CURRENT_FILTERS);
+                    const fields = Object.assign({ projectIds: ids, editVersions: editVersions }, CURRENT_FILTERS);
                     submitDynamicForm('/activity/bulk/delete', 'post', fields);
                 }
             });

@@ -163,19 +163,17 @@ public class ProjectService {
         return projectId;
     }
 
+    /**
+     * Dex(P4) Take6 NG-28是正: このメソッドはprojects.edit_versionの楽観ロック(CAS)を一切通らずに
+     * 参加者・経費・toll明細を書き換えられる。以前は4引数・6引数の委譲オーバーロードも含めて
+     * publicだったため、将来productionコードが版チェックを素通りして直接呼び得る経路として残って
+     * いた（Dex指摘: 「テストが使うから公開のまま安全検証なし」は不採用）。grep調査の結果、
+     * 4引数・6引数の委譲版はテスト・本番ともに呼び出し元が一切なく(完全な死に経路)削除し、
+     * 唯一の実体であるこの7引数版は、同一クラス内のsaveProject()（必ず先にprojects本体の
+     * edit_version CASを通過させる）からしか呼べないようprivateへ変更する。
+     */
     @Transactional
-    public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses) {
-        saveProjectData(projectId, summary, participants, expenses, null, null, null);
-    }
-
-    @Transactional
-    public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv) {
-        saveProjectData(projectId, summary, participants, expenses, baselineParticipantIdsCsv, deletedParticipantIdsCsv, null);
-    }
-
-    /** Dex(P4) Take5 NG-22是正: deletedTollIdsCsvを追加で受け取る版。 */
-    @Transactional
-    public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv, String deletedTollIdsCsv) {
+    private void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv, String deletedTollIdsCsv) {
         // Update summary expense
         var existingSummary = summaryExpenseMapper.findByProjectId(projectId);
         if (existingSummary != null) {
@@ -292,6 +290,21 @@ public class ProjectService {
         // 名乗ることは、1件のtoll IDを複数expenseにまたがって二重に使えないことも含め拒否する。
         java.util.Set<Integer> deletedTollIds = parseIdCsv(
                 deletedTollIdsCsv != null ? deletedTollIdsCsv : "", "有料道路代削除指定");
+        // Dex(P4) Take6 NG-26是正: 削除指定IDは必ずこの活動の既存toll（削除予定の参加者分も含めた
+        // 全体）に属していなければならない。不明・他活動のIDを無言で無視せず拒否する。
+        java.util.Set<Integer> allOldTollIdsInProject = new java.util.HashSet<>();
+        for (Expense oldEx : oldExpenseByParticipantId.values()) {
+            if (oldEx.getTolls() == null) continue;
+            for (ExpenseToll t : oldEx.getTolls()) {
+                if (t.getId() != null) allOldTollIdsInProject.add(t.getId());
+            }
+        }
+        for (int delId : deletedTollIds) {
+            if (!allOldTollIdsInProject.contains(delId)) {
+                throw new StaleParticipantDataException(
+                        "削除指定された有料道路代明細がこの活動に存在しません。画面を再読み込みしてから保存し直してください。");
+            }
+        }
         java.util.Set<Integer> claimedTollIdsAcrossRequest = new java.util.HashSet<>();
         for (int i = 0; i < participants.size(); i++) {
             ProjectParticipant p = participants.get(i);
@@ -418,7 +431,25 @@ public class ProjectService {
                     throw new StaleParticipantDataException(
                             "同一の有料道路代明細が重複して送信されました。画面を再読み込みしてから保存し直してください。");
                 }
-                submittedTollIds.add(tid);
+                if (deletedTollIds.contains(tid)) {
+                    // Dex(P4) Take6 NG-26是正: 同一IDが送信行にも明示削除指定にも現れるのは矛盾
+                    // （空欄化で黙示的に落としつつ辻褄合わせでdeletedTollIdsにも入れる改ざん等）。
+                    throw new StaleParticipantDataException(
+                            "有料道路代明細の削除指定と送信内容が矛盾しています。画面を再読み込みしてから保存し直してください。");
+                }
+                // Dex(P4) Take6 NG-26是正: resolveTollStatusAndValidateTolls()が「未使用行」として
+                // 除外する基準（区間・金額とも空欄または0）と同じ基準で、既存ID付きの行が空欄になって
+                // いる場合は「送信された」とみなさない。明示削除の意思とは別物であり、ここで
+                // submittedTollIdsへ加えなければ、下のaccountedFor検証がdeletedTollIdsでの説明を
+                // 要求するため、無言の空欄化による欠落を拒否できる。
+                String route = (t.getRouteLabel() != null) ? t.getRouteLabel().trim() : null;
+                Integer amount = t.getAmount();
+                boolean routeBlank = (route == null || route.isEmpty());
+                boolean amountBlank = (amount == null);
+                boolean blank = routeBlank && (amountBlank || amount == 0);
+                if (!blank) {
+                    submittedTollIds.add(tid);
+                }
             }
         }
         if (oldTollIds.isEmpty()) {
@@ -651,6 +682,41 @@ public class ProjectService {
                 throw new IllegalStateException(
                         "活動(ID=" + id + ")の印刷状態更新が想定件数(1件)と一致しませんでした。更新を中止しました。");
             }
+        }
+    }
+
+    /**
+     * Dex(P4) Take6 NG-27是正: 利用者が削除確認を表示した時点のedit_versionと一致する行だけを
+     * CASCADE削除する。一覧画面Aで確認を表示した後、別画面Bが金額・明細を更新しcommitした場合、
+     * Aが古い確認のまま送信しても版不一致でここが競合として拒否し、更新後のデータを守る
+     * （版照合なしの直接delete(id)は、更新後の活動を無条件に削除できてしまうため採用しない）。
+     * editVersionがnullの場合は、版情報を持たない旧画面・改ざんPOSTとして安全停止する。
+     */
+    @Transactional
+    public void deleteProjectWithVersionCheck(int id, Integer editVersion) {
+        if (editVersion == null) {
+            throw new ConcurrentEditConflictException(
+                    "この活動の削除に必要な版情報が不足しています。画面を再読み込みしてから削除し直してください。");
+        }
+        int deleted = projectMapper.deleteWithVersionCheck(id, editVersion);
+        if (deleted != 1) {
+            throw new ConcurrentEditConflictException(
+                    "この活動は他の操作によって既に更新または削除されています。画面を再読み込みして最新の内容を確認してから削除し直してください。");
+        }
+    }
+
+    /**
+     * Dex(P4) Take6 NG-27是正: 一括削除版。1件でも版が不一致・対象不在なら、他の行も含めて
+     * 全件ロールバックする（「一括なら件数と版が不一致の活動があれば他行も消さない」契約）。
+     * idToEditVersionはUIが各行の削除確認チェック時点で保持していたedit_versionを運ぶ。
+     */
+    @Transactional
+    public void bulkDeleteProjectsWithVersionCheck(Map<Integer, Integer> idToEditVersion) {
+        if (idToEditVersion == null || idToEditVersion.isEmpty()) {
+            throw new IllegalArgumentException("削除対象が選択されていません。");
+        }
+        for (Map.Entry<Integer, Integer> entry : idToEditVersion.entrySet()) {
+            deleteProjectWithVersionCheck(entry.getKey(), entry.getValue());
         }
     }
 

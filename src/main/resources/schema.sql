@@ -289,18 +289,33 @@ DEALLOCATE PREPARE add_toll_confirmed_at_stmt;
 -- tollsの値は一切変更しない。
 -- Dex(P4) Take5 NG-24是正: 「列が存在するか」だけを見ると、既存の列が想定外の型・NULL許可・
 -- デフォルト値だった場合（手動変更・他ツールでの追加等）でも`SELECT 1`で素通りし、楽観ロックの
--- 前提（NOT NULL・INT・整合した初期値）が壊れたまま起動し得た。列が既に存在する場合も
--- MODIFY COLUMNで同じ定義(INT NOT NULL DEFAULT 0)を強制し、既存行にNULLが混在している等
--- 変換できない状態ならMySQL自身がこの文でエラーを返し、spring.sql.init.mode=alwaysの初期化が
--- 失敗して起動を安全停止する（誤った前提のまま起動を続けない）。列が存在しない場合はADD COLUMNで
--- 新設する（初期値0）。既存の活動・金額・status・tollsの値は一切変更しない。
+-- 前提（NOT NULL・INT・整合した初期値）が壊れたまま起動し得た。
+-- Dex(P4) Take6 NG-29是正: Take5のMODIFY COLUMN常時実行は、型を「検出して停止する」のではなく
+-- 「毎起動、既存値・定義を変換してしまう」方式であり、P2の『不正な型を検出して安全停止する』
+-- 『既存値を変更しない』に反すると指摘された（データ・SQL mode・既存versionにより変換や失敗の
+-- 影響が異なり、定義が既に正しい場合もDDLを毎回試みてしまう）。是正として、列が無い場合のみ
+-- ADD COLUMNで新設し(初期値0)、既存列がある場合はDATA_TYPE=int かつ IS_NULLABLE=NOの
+-- 期待どおりの定義ならDDLを一切実行せず成功させる。期待と異なる(非互換)場合は、既存の値・定義を
+-- 一切変更せず、同じ列名へのADD COLUMNを再実行してMySQL自身に
+-- 「Duplicate column name 'edit_version'」エラーを発生させ、初期化全体を明示的に安全停止する
+-- （MODIFYによる無断変換ではなく、既存状態に触れない形での起動停止）。
+-- NG29-EDIT-VERSION-BLOCK-START: この範囲はProjectServiceNg29EditVersionMigrationSafetyTestが
+-- classpathから直接読み込んで隔離DBで実行する。マーカーを動かす・削除する場合はテストも合わせて直すこと。
 SET @edit_version_exists = (
     SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'edit_version'
 );
+SET @edit_version_matches_expected = (
+    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'edit_version'
+      AND DATA_TYPE = 'int' AND IS_NULLABLE = 'NO'
+);
 SET @fix_edit_version_sql = IF(@edit_version_exists = 0,
     'ALTER TABLE projects ADD COLUMN edit_version INT NOT NULL DEFAULT 0',
-    'ALTER TABLE projects MODIFY COLUMN edit_version INT NOT NULL DEFAULT 0');
+    IF(@edit_version_matches_expected > 0,
+        'SELECT 1',
+        'ALTER TABLE projects ADD COLUMN edit_version INT NOT NULL DEFAULT 0'));
 PREPARE fix_edit_version_stmt FROM @fix_edit_version_sql;
 EXECUTE fix_edit_version_stmt;
 DEALLOCATE PREPARE fix_edit_version_stmt;
+-- NG29-EDIT-VERSION-BLOCK-END

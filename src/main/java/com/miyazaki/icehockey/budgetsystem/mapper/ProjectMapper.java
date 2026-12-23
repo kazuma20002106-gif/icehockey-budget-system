@@ -14,5 +14,7 @@ public interface ProjectMapper {
     /** Dex(P2) cycle_46_concurrency_contract: project.editVersionが現在のDB値と一致する場合のみ更新し、版を1進める。戻り値が1以外なら競合。 */
     int updateWithVersionCheck(Project project);
     int delete(int id);
+    /** Dex(P4) Take6 NG-27是正: editVersionが現在のDB値と一致する行だけをCASCADE削除する。戻り値が0なら競合。 */
+    int deleteWithVersionCheck(@Param("id") int id, @Param("editVersion") int editVersion);
     int updatePrinted(@Param("id") int id, @Param("isPrinted") boolean isPrinted);
 }

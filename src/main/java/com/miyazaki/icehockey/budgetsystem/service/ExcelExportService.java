@@ -1378,6 +1378,9 @@ public class ExcelExportService {
             int idx24Furusato = workbook.getSheetIndex(SHEET_24_FURUSATO);
             int idx25 = workbook.getSheetIndex(SHEET_25);
             int idx26 = workbook.getSheetIndex(SHEET_26);
+            // Dex(P4) Take6 NG-30是正: Kazumax決定「様式2-7は年度末だけでなく活動ごとの一式にも含める」。
+            // 年度末出力(generateActivityFormSheets)と同じく、値は書き込まず空欄のまま複製するだけ。
+            int idx27 = workbook.getSheetIndex(SHEET_27);
 
             // 全プロジェクトをロードして仕様通りにソート
             // 順: 補助金区分ID昇順 → 種別順(成年男子→女子→少年男子→女子) → 活動日昇順 → ID昇順
@@ -1456,10 +1459,29 @@ public class ExcelExportService {
                 }
             }
 
+            // Dex(P4) Take6 NG-30是正: 様式2-7（事業別領収書２）を活動ごとの一式出力にも含める。
+            // 年度末出力と同じく、活動1件につき1枚、値は書き込まず空欄のまま複製する。
+            if (idx27 != -1) {
+                Map<String, Integer> counter27 = new LinkedHashMap<>();
+                for (Project project : allProjects) {
+                    String key = (project.getBudgetTypeId() == null ? "0" : project.getBudgetTypeId())
+                            + "_" + (project.getTargetCategory() == null ? "" : project.getTargetCategory());
+                    int num = counter27.merge(key, 1, Integer::sum);
+                    String btLabel = budgetTypeLabel(project.getBudgetTypeId());
+                    String cat = project.getTargetCategory() == null ? "" : project.getTargetCategory();
+                    Sheet s = workbook.cloneSheet(idx27);
+                    applyPrintSettings(s, PrintForm.FORM_27);
+                    String nm = sanitizeSheetName("2-7_" + btLabel + "_" + cat + "_" + circledNumber(num));
+                    workbook.setSheetName(workbook.getSheetIndex(s), uniqueName(workbook, nm));
+                    // 意図的に populate 呼び出しなし: 空欄のまま複製するだけ。
+                }
+            }
+
             // テンプレート原本を削除
             for (int i = workbook.getNumberOfSheets() - 1; i >= 0; i--) {
                 String name = workbook.getSheetName(i);
-                boolean generated = name.startsWith("2-4_") || name.startsWith("2-5_") || name.startsWith("2-6_");
+                boolean generated = name.startsWith("2-4_") || name.startsWith("2-5_") || name.startsWith("2-6_")
+                        || name.startsWith("2-7_");
                 boolean keepSummary = includeSummary22 && name.equals(SHEET_22);
                 if (!generated && !keepSummary) {
                     workbook.removeSheetAt(i);
