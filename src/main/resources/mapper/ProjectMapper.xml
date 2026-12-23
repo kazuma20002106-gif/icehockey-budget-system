@@ -86,13 +86,24 @@
         DELETE FROM projects WHERE id = #{id} AND edit_version = #{editVersion}
     </delete>
 
-    <!-- 印刷ステータス変更は活動入力フォームを経由しない別経路の操作で、クライアントが版を
-         保持していないため版の一致は要求しないが、変更のたびに版を1進めて「この行は変わった」と
-         記録する。これにより、印刷ステータス変更後に古い版のまま編集フォームを保存しようとした
-         場合は（参加者・経費が無変更でも）updateWithVersionCheckの版不一致で安全に競合検出される
-         （Dex(P2) cycle_46_concurrency_contract 2項: 「活動本文…のあらゆる書込経路は同じ版…を守り」）。 -->
+    <!-- 一括印刷ステータス変更(/activity/bulk/status, /export/bulk/status)は画面遷移を伴う通常の
+         フォーム送信で、送信のたびに一覧へリダイレクトして最新の版を読み直すため、クライアントが
+         版を保持し続ける必要がない。版の一致は要求せず、変更のたびに版を1進めて「この行は変わった」
+         と記録するだけに留める。これにより、印刷ステータス変更後に古い版のまま編集フォームを
+         保存しようとした場合は（参加者・経費が無変更でも）updateWithVersionCheckの版不一致で
+         安全に競合検出される（Dex(P2) cycle_46_concurrency_contract 2項:
+         「活動本文…のあらゆる書込経路は同じ版…を守り」）。 -->
     <update id="updatePrinted">
         UPDATE projects SET is_printed = #{isPrinted}, edit_version = edit_version + 1 WHERE id = #{id}
+    </update>
+
+    <!-- Dex(P4) Take9 NG-35是正: 一覧画面の1件AJAXトグル(/activity/print-status)は画面を再読込せず
+         同じ行を保持し続けるため、クライアントが保持している版と一致する場合のみ更新する。
+         画面Aが古い版を表示したまま(他画面Bの先行更新を見ずに)トグルしても、ここで不一致検出して
+         安全停止し、Bの更新を上書き・無条件追認しない。 -->
+    <update id="updatePrintedWithVersionCheck">
+        UPDATE projects SET is_printed = #{isPrinted}, edit_version = edit_version + 1
+        WHERE id = #{id} AND edit_version = #{editVersion}
     </update>
 
 </mapper>

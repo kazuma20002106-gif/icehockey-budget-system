@@ -303,12 +303,16 @@ DEALLOCATE PREPARE add_toll_confirmed_at_stmt;
 -- COLUMN_TYPE='int'（DATA_TYPE='int'だけでは`INT UNSIGNED`も'int'と報告されるため区別できない。
 -- COLUMN_TYPEは`int unsigned`のようにunsigned/zerofillまで含めた完全な型文字列なので、
 -- 符号なし整数への変更もここで非互換として検出できる）かつIS_NULLABLE='NO'の2条件とする。
--- COLUMN_DEFAULTは意図的に互換条件へ含めない: ProjectMapper.insertは常にedit_version=0を明示的に
--- INSERT文へ書き込み、列のDEFAULT句に一切依存しないため、DEFAULTが0以外（手動変更等）でも
--- このCAS機構の正しさには影響しない。既存行の実際の値そのもの（NULL混在等、型として読めない値）は
--- IS_NULLABLE/型チェックで検出できないため、ここでは検出対象外とし、仮にそのような値があれば
--- 以後のUPDATE/DELETE ... WHERE edit_version=?が単に一致せず競合として扱われるだけで、
--- データを誤って書き換えることはない（CASの性質上、想定外の値は常に「不一致」側に倒れる）。
+-- Dex(P4) Take9 NG-36是正: Take7のNG-33是正は「ProjectMapper.insertが常に0を明示するので
+-- COLUMN_DEFAULTは互換性に無関係」という通常書込経路だけの根拠で判断したが、現契約
+-- （Dex(P2) cycle_46_concurrency_contract）は「既存列のCOLUMN_DEFAULT=0、既存値が非負」までを
+-- 含めた安全確認であり、バックアップ・復元等の通常insertを経由しない経路の整合性まで保証する
+-- ものではないとDexに指摘された。契約どおり、COLUMN_DEFAULT='0'も互換条件へ含め、さらに
+-- 「定義は期待どおりでも既存行の値に負数が混在している」場合も非互換として扱う
+-- （定義一致だけでは実際の値の健全性を保証しないため）。いずれの不一致も、既存の値・定義を
+-- 一切変更せず、同じ列名へのADD COLUMNを再実行してMySQL自身に
+-- 「Duplicate column name 'edit_version'」エラーを発生させ、初期化全体を明示的に安全停止する
+-- （MODIFYによる無断変換ではなく、既存状態に触れない形での起動停止）。
 -- NG29-EDIT-VERSION-BLOCK-START: この範囲はProjectServiceNg29EditVersionMigrationSafetyTestが
 -- classpathから直接読み込んで隔離DBで実行する。マーカーを動かす・削除する場合はテストも合わせて直すこと。
 SET @edit_version_exists = (
@@ -318,11 +322,20 @@ SET @edit_version_exists = (
 SET @edit_version_matches_expected = (
     SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'projects' AND COLUMN_NAME = 'edit_version'
-      AND COLUMN_TYPE = 'int' AND IS_NULLABLE = 'NO'
+      AND COLUMN_TYPE = 'int' AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT = '0'
 );
+-- 列が存在しない場合(初回起動)は、SELECT COUNT(*) ... WHERE edit_version < 0 を直接書くと
+-- MySQLが列解決の段階でエラーにしてしまう(IF()はSQLの分岐であって、存在しない列名の解決自体は
+-- 回避できない)。動的SQLで、列が存在する場合のみ実際にedit_versionを参照するSELECTを組み立てる。
+SET @check_negative_edit_version_sql = IF(@edit_version_exists = 0,
+    'SET @edit_version_has_negative_value = 0',
+    'SELECT COUNT(*) INTO @edit_version_has_negative_value FROM projects WHERE edit_version < 0');
+PREPARE check_negative_edit_version_stmt FROM @check_negative_edit_version_sql;
+EXECUTE check_negative_edit_version_stmt;
+DEALLOCATE PREPARE check_negative_edit_version_stmt;
 SET @fix_edit_version_sql = IF(@edit_version_exists = 0,
     'ALTER TABLE projects ADD COLUMN edit_version INT NOT NULL DEFAULT 0',
-    IF(@edit_version_matches_expected > 0,
+    IF(@edit_version_matches_expected > 0 AND @edit_version_has_negative_value = 0,
         'SELECT 1',
         'ALTER TABLE projects ADD COLUMN edit_version INT NOT NULL DEFAULT 0'));
 PREPARE fix_edit_version_stmt FROM @fix_edit_version_sql;

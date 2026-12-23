@@ -211,6 +211,7 @@
                                     th:text="${row.project.isPrinted == true} ? '印刷済' : '未印刷'"
                                     th:data-project-id="${row.project.id}"
                                     th:data-is-printed="${row.project.isPrinted == true}"
+                                    th:data-edit-version="${row.project.editVersion}"
                                     th:aria-pressed="${row.project.isPrinted == true}"
                                     aria-label="クリックで印刷状態を切り替える"
                                     title="クリックで印刷状態を切り替える。実際の印刷・確認後に変更してください。">未印刷</button>
@@ -440,18 +441,30 @@
             if (checkbox) checkbox.dataset.editVersion = newEditVersion;
             const deleteBtn = row.querySelector('.delete-row-btn');
             if (deleteBtn) deleteBtn.dataset.editVersion = newEditVersion;
+            const toggleBtn = row.querySelector('.print-status-toggle-btn');
+            if (toggleBtn) toggleBtn.dataset.editVersion = newEditVersion;
         }
 
+        // Dex(P4) Take9 NG-35是正: このボタンが保持しているdata-edit-versionをサーバーへ送り、
+        // サーバー側で版照合させる。別画面Bの先行更新で版が進んでいれば409(print_status_conflict)が
+        // 返り、ここでは表示・保持版を一切変更せず再読込を案内する（Bの変更を無確認で追認しない）。
         function handlePrintStatusToggle(btn) {
             if (btn.disabled) return;
             const projectId = btn.dataset.projectId;
             const nextIsPrinted = btn.dataset.isPrinted !== 'true';
+            const editVersion = btn.dataset.editVersion;
             btn.disabled = true;
             fetch('/activity/print-status', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: 'projectId=' + encodeURIComponent(projectId) + '&isPrinted=' + encodeURIComponent(nextIsPrinted)
+                body: 'projectId=' + encodeURIComponent(projectId) + '&isPrinted=' + encodeURIComponent(nextIsPrinted) +
+                      '&editVersion=' + encodeURIComponent(editVersion)
             }).then(function(res) {
+                if (res.status === 409) {
+                    return res.json().then(function() {
+                        throw new Error('conflict');
+                    });
+                }
                 if (!res.ok) throw new Error('failed');
                 return res.json();
             }).then(function(data) {
@@ -459,9 +472,13 @@
                 const row = btn.closest('tr');
                 if (row) applyEditVersionView(row, data.editVersion);
                 btn.disabled = false;
-            }).catch(function() {
+            }).catch(function(err) {
                 btn.disabled = false;
-                Swal.fire('更新できませんでした', '通信に失敗したか、対象データが見つかりませんでした。表示は変更していません。', 'error');
+                if (err && err.message === 'conflict') {
+                    Swal.fire('更新できませんでした', 'この活動は他の操作によって既に更新されています。画面を再読み込みしてから変更し直してください。表示は変更していません。', 'warning');
+                } else {
+                    Swal.fire('更新できませんでした', '通信に失敗したか、対象データが見つかりませんでした。表示は変更していません。', 'error');
+                }
             });
         }
 

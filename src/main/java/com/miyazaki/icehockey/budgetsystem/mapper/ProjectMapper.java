@@ -17,4 +17,6 @@ public interface ProjectMapper {
     /** Dex(P4) Take6 NG-27是正: editVersionが現在のDB値と一致する行だけをCASCADE削除する。戻り値が0なら競合。 */
     int deleteWithVersionCheck(@Param("id") int id, @Param("editVersion") int editVersion);
     int updatePrinted(@Param("id") int id, @Param("isPrinted") boolean isPrinted);
+    int updatePrintedWithVersionCheck(@Param("id") int id, @Param("isPrinted") boolean isPrinted,
+                                       @Param("editVersion") int editVersion);
 }

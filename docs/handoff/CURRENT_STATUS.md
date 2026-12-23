@@ -1,7 +1,15 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 36
-Open handoffs: 36／Dex(P4)／Cycle46 Take8レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take8.md`
+Handoff通番（最新）: 38
+Open handoffs: 38／Dex(P4)／Cycle46 Take9レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take9.md`
+
+## Cycle 46: 有料道路代の入力・帳票集計（Take9 P4レビュー待ち）
+
+- Take9 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take9.md`。NG-35（印刷状態1件AJAXトグルに版照合付きupdatePrintedStatusWithVersionCheckを新設、別画面の未確認更新を無条件採用しないことを2物理トランザクションの順序制御試験＋実HTTP統合テストで実証）・NG-36（edit_version互換判定にCOLUMN_DEFAULT='0'と既存値非負チェックを追加、DEFAULT99/なし/NULL許容/UNSIGNED/負値混在を実DBで安全停止確認）を是正・検証。NG-37はTestRestTemplateによる実HTTP統合テスト基盤を初導入したが、Dex指示の(2)実HTTP各出力・実Excel数式評価、(3)DB移行ドリル、(4)snapshot試験は未着手、継続。`mvn test`260件成功（使い捨てDBコンテナ、本番DB無変更）。`app.version=v1.20`。Dexの独立実行試験なし。配布不可。
+
+## Cycle 46: Take8 P4判定 NG
+
+- `docs/handoff/P4_Rollback/cycle_46_toll_expense_take8.md`。印刷状態トグルで別画面の未確認更新版を削除用に採用し得る問題（NG-35）、DB既定値・既存値の契約照合（NG-36）、出力snapshot・T1〜T6/T8・移行復元の未完了（NG-37）をCCが是正・検証する。CC報告の250件成功は未独立再実行。配布不可。燃料0円・高速のみは利用者確認待ち。
 
 ## Cycle 46: 有料道路代の入力・帳票集計（Take8 P4レビュー待ち）
 

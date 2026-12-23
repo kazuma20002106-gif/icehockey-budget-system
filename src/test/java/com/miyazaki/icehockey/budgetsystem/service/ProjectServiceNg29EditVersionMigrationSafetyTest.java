@@ -17,15 +17,19 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Dex(P4) Take6 NG-29・Take7 NG-33是正: schema.sqlのedit_version列マイグレーション
+ * Dex(P4) Take6 NG-29・Take7 NG-33・Take9 NG-36是正: schema.sqlのedit_version列マイグレーション
  * （NG29-EDIT-VERSION-BLOCK-START/ENDマーカー間）が、実MySQLに対して「列がなければADD」
  * 「期待どおりの既存列ならDDLなしで成功」「非互換な既存列は値・定義を一切変更せず明示的に
  * 起動停止する」の3通りで実際に動くこと、および「期待どおり」の判定条件（COLUMN_TYPE='int'
- * かつIS_NULLABLE='NO'、COLUMN_DEFAULTは対象外）が、DATA_TYPEだけでは区別できないINT UNSIGNED
- * との違いを含めて正しく機能することを、本番・通常テストのDBとは別の使い捨てスキーマで検証する
+ * かつIS_NULLABLE='NO'かつCOLUMN_DEFAULT='0'、さらに既存値に負数が混在していない）が、
+ * DATA_TYPEだけでは区別できないINT UNSIGNEDとの違いや、定義は一致していても既存値が非負でない
+ * ケースを含めて正しく機能することを、本番・通常テストのDBとは別の使い捨てスキーマで検証する
  * （本番/通常テストのprojectsテーブルには一切触れない）。schema.sqlの文字列をテストへ複製せず、
  * classpathの実ファイルから対象範囲をそのまま読み込んで実行するため、schema.sql側の変更と
  * 乖離しない。
+ * Dex(P4) Take9 NG-36指摘: Take7時点のCOLUMN_DEFAULT非対象という判断は、ProjectMapper.insertが
+ * 常に明示INSERTする通常経路だけを根拠にしており、現契約（Dex(P2) cycle_46_concurrency_contract）
+ * が求める「DEFAULT 0・既存値非負」までの安全確認の代わりにはならないと是正された。
  */
 @SpringBootTest
 class ProjectServiceNg29EditVersionMigrationSafetyTest {
@@ -109,20 +113,79 @@ class ProjectServiceNg29EditVersionMigrationSafetyTest {
     }
 
     @Test
-    void existingColumnWithNonZeroDefault_isStillCompatible_defaultClauseIsIrrelevant() throws Exception {
-        // Dex(P4) Take7 NG-33是正: COLUMN_DEFAULTが0以外でも、ProjectMapper.insertは常にeditVersionを
-        // 明示INSERTするため列のDEFAULT句に依存しない。よってDEFAULT差異は非互換とみなさない方針を
-        // 明文化し、既存値も変更されず成功することを確認する。
+    void existingColumnWithNonZeroDefault_isTreatedAsIncompatible_stopsLoudly() throws Exception {
+        // Dex(P4) Take9 NG-36是正: Take7時点では「DEFAULT差異は非互換ではない」としていたが、
+        // 現契約(DEFAULT 0)はバックアップ・復元等の通常insertを経由しない経路の整合性まで含むため、
+        // Dexの是正によりCOLUMN_DEFAULT='0'も互換条件へ含めるようになった。既存値は変更せず
+        // 安全停止することを確認する。
         withIsolatedSchema(schema -> {
             execute(schema, "CREATE TABLE projects (id INT PRIMARY KEY AUTO_INCREMENT, " +
                     "edit_version INT NOT NULL DEFAULT 99)");
             execute(schema, "INSERT INTO projects (id, edit_version) VALUES (1, 5)");
 
-            assertDoesNotThrow(() -> runEditVersionMigrationBlock(schema));
+            SQLException ex = assertThrows(SQLException.class, () -> runEditVersionMigrationBlock(schema));
+            assertTrue(ex.getMessage().contains("Duplicate column"), ex.getMessage());
 
             query(schema, "SELECT edit_version FROM projects WHERE id = 1", rs -> {
                 assertTrue(rs.next());
-                assertEquals(5, rs.getInt("edit_version"), "DEFAULT差異だけではDDLを実行せず既存値を変更してはならない");
+                assertEquals(5, rs.getInt("edit_version"), "非互換検出時は既存値を変更してはならない");
+            });
+        });
+    }
+
+    @Test
+    void existingColumnWithoutDefaultClause_isTreatedAsIncompatible_stopsLoudly() throws Exception {
+        // Dex(P4) Take9 NG-36是正で要求された「DEFAULTなし」ケース。COLUMN_DEFAULTはNULLになり、
+        // 文字列'0'と一致しないため非互換として検出される。
+        withIsolatedSchema(schema -> {
+            execute(schema, "CREATE TABLE projects (id INT PRIMARY KEY AUTO_INCREMENT, " +
+                    "edit_version INT NOT NULL)");
+            execute(schema, "INSERT INTO projects (id, edit_version) VALUES (1, 4)");
+
+            SQLException ex = assertThrows(SQLException.class, () -> runEditVersionMigrationBlock(schema));
+            assertTrue(ex.getMessage().contains("Duplicate column"), ex.getMessage());
+
+            query(schema, "SELECT edit_version FROM projects WHERE id = 1", rs -> {
+                assertTrue(rs.next());
+                assertEquals(4, rs.getInt("edit_version"));
+            });
+        });
+    }
+
+    @Test
+    void existingColumnAllowingNull_isTreatedAsIncompatible_stopsLoudly() throws Exception {
+        // Dex(P4) Take9 NG-36是正で要求された「NULL許容」ケース。
+        withIsolatedSchema(schema -> {
+            execute(schema, "CREATE TABLE projects (id INT PRIMARY KEY AUTO_INCREMENT, " +
+                    "edit_version INT NULL DEFAULT 0)");
+            execute(schema, "INSERT INTO projects (id, edit_version) VALUES (1, 2)");
+
+            SQLException ex = assertThrows(SQLException.class, () -> runEditVersionMigrationBlock(schema));
+            assertTrue(ex.getMessage().contains("Duplicate column"), ex.getMessage());
+
+            query(schema, "SELECT edit_version FROM projects WHERE id = 1", rs -> {
+                assertTrue(rs.next());
+                assertEquals(2, rs.getInt("edit_version"));
+            });
+        });
+    }
+
+    @Test
+    void definitionMatchesButExistingValueIsNegative_isTreatedAsIncompatible_stopsLoudly() throws Exception {
+        // Dex(P4) Take9 NG-36是正: 定義(型/NULL許可/DEFAULT)が期待どおりでも、既存行の値に負数が
+        // 混在していれば「定義一致だけでは値の健全性を保証しない」として非互換扱いし、安全停止する。
+        withIsolatedSchema(schema -> {
+            execute(schema, "CREATE TABLE projects (id INT PRIMARY KEY AUTO_INCREMENT, " +
+                    "edit_version INT NOT NULL DEFAULT 0)");
+            execute(schema, "INSERT INTO projects (id, edit_version) VALUES (1, 3)");
+            execute(schema, "INSERT INTO projects (id, edit_version) VALUES (2, -1)");
+
+            SQLException ex = assertThrows(SQLException.class, () -> runEditVersionMigrationBlock(schema));
+            assertTrue(ex.getMessage().contains("Duplicate column"), ex.getMessage());
+
+            query(schema, "SELECT edit_version FROM projects WHERE id = 2", rs -> {
+                assertTrue(rs.next());
+                assertEquals(-1, rs.getInt("edit_version"), "非互換検出時は既存値(負数含む)を変更してはならない");
             });
         });
     }

@@ -76,6 +76,19 @@
 			<version>4.0.1</version>
 			<scope>test</scope>
 		</dependency>
+		<!-- Dex(P4) Take9 NG-35/NG-37是正: 実HTTPクライアント(TestRestTemplate)経由で
+		     組み込みサーバーの実コントローラー・実Service・実DBを検証するために追加。
+		     Boot 4でTestRestTemplateはこのモジュールへ分離された。TestRestTemplateTestAutoConfiguration
+		     がRestTemplateBuilderを要求するため、spring-boot-restclient(非test)も合わせて追加する。 -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-restclient</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-resttestclient</artifactId>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>

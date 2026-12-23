@@ -686,6 +686,33 @@ public class ProjectService {
     }
 
     /**
+     * Dex(P4) Take9 NG-35是正: 一覧画面の1件AJAX印刷状態トグル(/activity/print-status)は、画面を
+     * 再読込せず同じ行の表示を保ち続けるため、updatePrinted（版照合なし）のまま無条件更新すると、
+     * 画面Aが古い版を見たまま(別画面Bの先行更新を確認せず)トグルした場合でも無条件に版を進めてしまい、
+     * Aがその新しい版を「自分が確認した内容」として削除等に使えてしまう。クライアントが保持する
+     * editVersionと一致する場合のみ更新し、確定した最新版を返す。editVersionがnull・不一致なら
+     * 競合として安全停止し、画面の表示・保持版は一切更新しない（利用者には再読込を案内する）。
+     */
+    @Transactional
+    public int updatePrintedStatusWithVersionCheck(int projectId, boolean isPrinted, Integer editVersion) {
+        if (editVersion == null) {
+            throw new ConcurrentEditConflictException(
+                    "この活動の印刷状態変更に必要な版情報が不足しています。画面を再読み込みしてから変更し直してください。");
+        }
+        int updated = projectMapper.updatePrintedWithVersionCheck(projectId, isPrinted, editVersion);
+        if (updated != 1) {
+            throw new ConcurrentEditConflictException(
+                    "この活動は他の操作によって既に更新されています。画面を再読み込みして最新の内容を確認してから変更し直してください。");
+        }
+        Project updatedProject = projectMapper.findById(projectId);
+        if (updatedProject == null) {
+            throw new ConcurrentEditConflictException(
+                    "この活動は他の操作によって既に削除されています。画面を再読み込みしてください。");
+        }
+        return updatedProject.getEditVersion();
+    }
+
+    /**
      * Dex(P4) Take6 NG-27是正: 利用者が削除確認を表示した時点のedit_versionと一致する行だけを
      * CASCADE削除する。一覧画面Aで確認を表示した後、別画面Bが金額・明細を更新しcommitした場合、
      * Aが古い確認のまま送信しても版不一致でここが競合として拒否し、更新後のデータを守る

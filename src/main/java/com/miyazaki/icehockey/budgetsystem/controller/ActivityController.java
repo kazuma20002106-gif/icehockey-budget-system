@@ -298,24 +298,30 @@ public class ActivityController {
     @PostMapping("/print-status")
     @ResponseBody
     public ResponseEntity<Map<String, Object>> togglePrintStatus(@RequestParam("projectId") int projectId,
-                                                                  @RequestParam("isPrinted") boolean isPrinted) {
+                                                                  @RequestParam("isPrinted") boolean isPrinted,
+                                                                  @RequestParam(value = "editVersion", required = false) Integer editVersion) {
         if (projectId <= 0) {
             return ResponseEntity.badRequest().body(Map.of("error", "invalid_project_id"));
         }
+        // Dex(P4) Take9 NG-35是正: この1件AJAXトグルは画面を再読込せず同じ行の表示を保ち続けるため、
+        // クライアントが保持しているeditVersionと一致する場合のみ更新する（版照合なしの
+        // updatePrintedStatusAtomicは、画面Aが別画面Bの先行更新を見ずにトグルした場合でも
+        // 無条件に版を進め、Aがその新しい版を「自分が確認した内容」として削除等に使えてしまうため
+        // ここでは使わない）。
+        int newEditVersion;
         try {
-            projectService.updatePrintedStatusAtomic(List.of(projectId), isPrinted);
+            newEditVersion = projectService.updatePrintedStatusWithVersionCheck(projectId, isPrinted, editVersion);
+        } catch (com.miyazaki.icehockey.budgetsystem.service.ConcurrentEditConflictException e) {
+            // 競合時はバッジ・削除版を一切更新しない。画面側は表示を変更せず再読込を案内する。
+            return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
+                    .body(Map.of("error", "print_status_conflict"));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", "update_failed"));
         }
-        // Dex(P4) Take7 NG-31是正: updatePrinted自体がedit_versionを1進めるため、画面を再読込せず
-        // この行のチェックボックス・削除ボタンが保持する版を更新できるよう、確定後の最新版を返す。
-        // これを行わないと、印刷状態を切り替えた直後に同じ行を(他者の競合なしでも)単独/一括削除
-        // しようとしただけでdelete_conflictになってしまう。
-        Project updated = projectMapper.findById(projectId);
         Map<String, Object> body = new java.util.HashMap<>();
         body.put("projectId", projectId);
         body.put("isPrinted", isPrinted);
-        body.put("editVersion", updated != null ? updated.getEditVersion() : null);
+        body.put("editVersion", newEditVersion);
         return ResponseEntity.ok(body);
     }
 
