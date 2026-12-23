@@ -20,6 +20,13 @@ public class ActivityForm {
      * （他操作による競合・送信の欠落）」を区別するために使う。新規活動フォームでは空文字のまま届く。
      */
     private String baselineParticipantIds = "";
+    /**
+     * Dex(P4) NG-14: この保存で利用者が画面上で明示的に削除した既存参加者ID（id>0）のカンマ区切り
+     * 一覧（hidden input由来、removeRow()が追記する）。baselineParticipantIdsとの差分だけでは
+     * 「明示削除」と「送信の不正な欠落」を区別できないため、現在のDB行集合＝送信された既存行＋
+     * このリストのIDという等式を保存時に検証する基準として使う。
+     */
+    private String deletedParticipantIds = "";
 
     public Project getProject() { return project; }
     public void setProject(Project project) { this.project = project; }
@@ -38,4 +45,7 @@ public class ActivityForm {
 
     public String getBaselineParticipantIds() { return baselineParticipantIds; }
     public void setBaselineParticipantIds(String baselineParticipantIds) { this.baselineParticipantIds = baselineParticipantIds; }
+
+    public String getDeletedParticipantIds() { return deletedParticipantIds; }
+    public void setDeletedParticipantIds(String deletedParticipantIds) { this.deletedParticipantIds = deletedParticipantIds; }
 }

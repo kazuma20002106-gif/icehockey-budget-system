@@ -1031,10 +1031,15 @@ public class ExcelExportService {
     }
 
     /**
-     * Dex(P4) NG-9: 様式2-6は`hasAnyCost()`（交通費＋宿泊費＋個人雑費の合計）が1円以上の参加者だけを
-     * 対象にする。この基準は有料道路代を一切含まないため、「燃料代0円・宿泊費0円・個人雑費0円だが
-     * 有料道路代は1円以上ありCONFIRMED」という参加者（高速代のみ利用者）が、2-6の対象選定から
-     * 本人に何の案内もなく黙って除外される（領収書台紙に記載されない）。
+     * Dex(P4) NG-9/NG-16是正: 様式2-6(`populate26`)は交通費(`transportCost`、燃料代・公共交通実費)
+     * だけを「旅費」として書き込み、有料道路代は一切含めない。対象選定自体は`hasAnyCost()`
+     * （交通費＋宿泊費＋個人雑費の合計）で行うため、「燃料代0円・有料道路代は1円以上」の参加者は、
+     * 宿泊費や個人雑費が1円でもあれば対象選定には残り（2-6に行として出力され）、交通費欄へ
+     * 確定値として「0」が書き込まれてしまう。これは「全費目0円で2-6から丸ごと除外される」
+     * NG-9のケースとは別に、2-6へ出力されるが旅費だけが未確認のまま0円確定するケースであり、
+     * 宿泊費・個人雑費の有無はこの判定に関係ない（Dex P4 Take3 NG-16: 「宿泊の有無で許可された
+     * 根拠はない」）。したがって判定は`hasAnyCost()`に依らず、交通費が0円で有料道路代が1円以上
+     * ある参加者（宿泊費・個人雑費の値を問わない）を対象とする。
      * 「0円で記載するか、記載自体をしないか」は利用者（Kazumax）の判断待ちで未確定のため、
      * どちらか一方を推測で実装せず、該当者が1人でもいれば様式2-6を含む全出力を生成前に安全停止する。
      * 呼び出し元は、様式2-6（SHEET_26）を実際に書き出す経路（exportForm26・buildCombinedWorkbook・
@@ -1049,7 +1054,7 @@ public class ExcelExportService {
             for (ProjectParticipant part : getLoadedParticipants(id)) {
                 Expense e = part.getExpense();
                 if (e == null) continue;
-                if (!hasAnyCost(part) && e.getTollTotal() > 0) {
+                if (nz(e.getTransportCost()) == 0 && e.getTollTotal() > 0) {
                     affected.add(id);
                     break;
                 }

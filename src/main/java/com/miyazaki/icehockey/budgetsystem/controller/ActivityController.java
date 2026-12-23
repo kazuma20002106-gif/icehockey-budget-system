@@ -209,9 +209,10 @@ public class ActivityController {
         // projectMapper.insert/updateを先に（別トランザクションで）呼ばない
         // （Cycle 21 P4差戻し P1-1対応: 後段の失敗でprojects本体だけが部分保存される事故を防ぐ）
         try {
-            // Dex(P4) NG-11是正: 画面を開いた時点の参加者ID一覧(baselineParticipantIds)も渡し、
-            // 行削除の明示操作と送信の不正な欠落をサーバー側で区別できるようにする。
-            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate(), form.getBaselineParticipantIds());
+            // Dex(P4) NG-14是正: 画面を開いた時点の参加者ID一覧(baselineParticipantIds)と、
+            // この保存で明示的に削除した参加者ID一覧(deletedParticipantIds)の両方を渡し、
+            // サーバー側で「明示削除」と「送信の不正な欠落」を区別できるようにする。
+            projectService.saveProject(project, form.getSummary(), form.getParticipants(), form.getExpenses(), form.getTransportRate(), form.getBaselineParticipantIds(), form.getDeletedParticipantIds());
         } catch (com.miyazaki.icehockey.budgetsystem.service.MultiExpenseGuardException e) {
             return reRenderFormWithError(model, form, editIdForReRender, "この活動は1参加者に複数の経費行が存在するため、この画面からは保存できません。管理者へ連絡してください。");
         } catch (com.miyazaki.icehockey.budgetsystem.service.InvalidTransportRateException e) {

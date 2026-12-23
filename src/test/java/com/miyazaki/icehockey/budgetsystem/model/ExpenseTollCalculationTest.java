@@ -96,6 +96,40 @@ class ExpenseTollCalculationTest {
     }
 
     @Test
+    void isLegacyUnconfirmedToll_true_whenTransportMethodIsNull_insteadOfAssumingPublicTransport() {
+        // Dex(P4) NG-17: 以前は「自家用車」以外すべてfalse（＝公共交通と推定）だったため、
+        // transportMethodがnull（未入力・データ不整合）の場合も見逃していた。null・空文字・
+        // 未知の値は「既知の公共交通手段ではない」として、自家用車と同様に未確認判定の対象に含める。
+        Expense e = new Expense();
+        e.setTransportMethod(null);
+        e.setTransportCost(1000);
+        e.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
+        assertTrue(e.isLegacyUnconfirmedToll());
+    }
+
+    @Test
+    void isLegacyUnconfirmedToll_true_whenTransportMethodIsUnknownValue() {
+        // 想定外の文字列（データ不整合・将来の選択肢追加漏れ等）も安全側（未確認）として扱う。
+        Expense e = new Expense();
+        e.setTransportMethod("不明な手段");
+        e.setTransportCost(1000);
+        e.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
+        assertTrue(e.isLegacyUnconfirmedToll());
+    }
+
+    @Test
+    void isLegacyUnconfirmedToll_false_whenKnownPublicTransportMethods() {
+        // 有料道路代の概念がなく構造的に混入し得ない、既知の公共交通手段は引き続き対象外。
+        for (String method : new String[]{"航空機", "バス", "電車"}) {
+            Expense e = new Expense();
+            e.setTransportMethod(method);
+            e.setTransportCost(1000);
+            e.setTollStatus(Expense.TOLL_STATUS_LEGACY_UNCONFIRMED);
+            assertFalse(e.isLegacyUnconfirmedToll(), method + "は対象外のはず");
+        }
+    }
+
+    @Test
     void hasUnconfirmedTollStatus_looksOnlyAtTollStatus_regardlessOfTransportMethod() {
         // 集約後(aggregate())のExpenseはtransportMethodが先頭要素由来で全体を代表しないため、
         // hasUnconfirmedTollStatus()はtollStatusの値だけで判定する(Dex P4 NG-3)。

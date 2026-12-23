@@ -85,16 +85,25 @@ public class Expense {
         return sum;
     }
 
+    /** 有料道路代の概念がなく構造的に混入し得ない、既知の公共交通手段（Dex P4 NG-17）。 */
+    private static final java.util.Set<String> KNOWN_NO_TOLL_PUBLIC_TRANSPORT_METHODS =
+            java.util.Set.of("航空機", "バス", "電車");
+
     /**
-     * 高速代混入の可能性があり未確認のまま（Dex P2 3.3、P4 NG-1/NG-3）。自家用車の行で
-     * toll_statusがCONFIRMED以外（LEGACY_UNCONFIRMED・null・想定外の値を含む）のときはすべてtrue。
+     * 高速代混入の可能性があり未確認のまま（Dex P2 3.3、P4 NG-1/NG-3/NG-17）。
+     * toll_statusがCONFIRMED以外（LEGACY_UNCONFIRMED・null・想定外の値を含む）で、かつ
+     * transportMethodが既知の公共交通手段（航空機・バス・電車、有料道路代の概念がなく構造的に
+     * 混入し得ない）のいずれでもない場合はすべてtrue。
      * 0円・NULLの交通費も「有料道路代未使用」と推定せず対象に含める（P4 NG-1/NG-3: 0/NULLを
      * 安全側＝未確認として扱う）。自動推定（距離×単価一致など）は行わない。
-     * 自家用車以外は有料道路代の概念がないため対象外（新規保存時は必ずCONFIRMEDで保存されるため、
-     * 公共交通の旧データがここでtrueになることはない）。
+     * 以前は「transportMethod=='自家用車'のときだけ」判定していたが、これはtransportMethodが
+     * null・空文字・想定外の値（未知の交通手段、データ不整合）の場合を暗黙に「公共交通＝対象外」
+     * 扱いしてしまい、実際は自家用車だが手段が壊れている／未入力のデータの混入可能性を見逃す
+     * （P4 Take3 NG-17）。既知の公共交通手段だけを明示的に除外し、それ以外（自家用車・null・
+     * 空文字・未知の値）はすべて未確認判定の対象に含める、安全側のホワイトリスト方式に変更した。
      */
     public boolean isLegacyUnconfirmedToll() {
-        if (!"自家用車".equals(transportMethod)) return false;
+        if (transportMethod != null && KNOWN_NO_TOLL_PUBLIC_TRANSPORT_METHODS.contains(transportMethod)) return false;
         return !TOLL_STATUS_CONFIRMED.equals(tollStatus);
     }
 

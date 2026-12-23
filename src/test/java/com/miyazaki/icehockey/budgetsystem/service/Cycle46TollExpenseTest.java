@@ -108,7 +108,8 @@ class Cycle46TollExpenseTest {
                         expense.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 300))));
                         // tollConfirmedはfalseのまま(チェックなし)
                         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
-                                List.of(participant), List.of(expense), 18);
+                                List.of(participant), List.of(expense), 18,
+                                String.valueOf(participantId), null);
                     }));
 
             // 独立した新しい物理トランザクションで、本当にロールバックされた状態を検証する
@@ -138,7 +139,8 @@ class Cycle46TollExpenseTest {
         expense.setTollConfirmed(true); // トールは追加せず、確認のみ
 
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
-                List.of(participant), List.of(expense), 18);
+                List.of(participant), List.of(expense), 18,
+                String.valueOf(participantId), null);
 
         ProjectParticipant after = participantMapper.findByProjectId(projectId).get(0);
         Expense afterExpense = expenseMapper.findByProjectParticipantId(after.getId()).get(0);
@@ -158,7 +160,8 @@ class Cycle46TollExpenseTest {
         expense.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 400))));
 
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
-                List.of(participant), List.of(expense), 18);
+                List.of(participant), List.of(expense), 18,
+                String.valueOf(participantId), null);
 
         ProjectParticipant after = participantMapper.findByProjectId(projectId).get(0);
         Expense afterExpense = expenseMapper.findByProjectParticipantId(after.getId()).get(0);
@@ -178,7 +181,8 @@ class Cycle46TollExpenseTest {
         expense.setReceiptDate(LocalDate.now());
 
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
-                List.of(participant), List.of(expense), 18);
+                List.of(participant), List.of(expense), 18,
+                String.valueOf(participantId), null);
 
         ProjectParticipant after = participantMapper.findByProjectId(projectId).get(0);
         Expense afterExpense = expenseMapper.findByProjectParticipantId(after.getId()).get(0);
@@ -260,7 +264,8 @@ class Cycle46TollExpenseTest {
         Expense expense2 = newCarExpense(1200);
         expense2.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 600), toll("復路", "B～A", 600))));
         projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
-                List.of(participant2), List.of(expense2), 18);
+                List.of(participant2), List.of(expense2), 18,
+                String.valueOf(firstSaved.getId()), null);
 
         ProjectParticipant secondSaved = participantMapper.findByProjectId(projectId).get(0);
         Expense secondExpense = expenseMapper.findByProjectParticipantId(secondSaved.getId()).get(0);

@@ -85,6 +85,27 @@ class ExcelExportServiceNg9TollOnlyParticipantTest {
     }
 
     @Test
+    void preflightTollOnlyParticipants_detectsEvenWhenAccommodationCostIsPositive() {
+        // Dex(P4) NG-16: 宿泊費が1円以上あれば hasAnyCost()==true になるため、以前の判定条件
+        // (!hasAnyCost(part) && toll>0) はこのケースを見逃していた（Dex指摘: 「宿泊の有無で
+        // 許可された根拠はない」）。交通費0円・有料道路代>0だけで判定する是正後は、宿泊費の
+        // 値を問わず検出できなければならない。
+        int projectId = createProject();
+        ProjectParticipant p = newParticipant("NG16 宿泊あり高速代太郎");
+        Expense e = new Expense();
+        e.setTransportMethod("自家用車");
+        e.setTransportCost(0);
+        e.setAccommodationCost(5000);
+        e.setMiscellaneousCost(0);
+        e.setTolls(new ArrayList<>(List.of(toll("往路", "A～B", 700))));
+        projectService.saveProject(projectById(projectId), new ProjectSummaryExpense(),
+                List.of(p), List.of(e), 18);
+
+        assertThrows(ExcelExportService.TollOnlyParticipantException.class,
+                () -> excelExportService.preflightTollOnlyParticipants(List.of(projectId)));
+    }
+
+    @Test
     void ordinaryParticipantWithFuelCost_doesNotTriggerTollOnlyCheck() {
         int projectId = createProject();
         ProjectParticipant p = newParticipant("NG9 通常太郎");

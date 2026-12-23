@@ -72,18 +72,20 @@ public class ProjectService {
      */
     @Transactional
     public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate) {
-        return saveProject(project, summary, participants, expenses, transportRate, null);
+        return saveProject(project, summary, participants, expenses, transportRate, null, null);
     }
 
     /**
-     * Dex(P4) NG-11是正: baselineParticipantIdsCsv（フォームを開いた時点でDBに存在した参加者IDの
-     * カンマ区切り一覧。活動入力画面のhidden inputから送られ、画面上の行削除(removeRow)では
-     * 書き換わらない）を受け取る版。nullなら従来どおりの検査（1件でも実在IDがあれば通す）のまま
-     * 動く（レガシー呼び出し・直接Service呼び出しテスト向けの後方互換。新しいUI経路は必ず
-     * こちらへ非nullの値を渡す）。
+     * Dex(P4) NG-14是正: baselineParticipantIdsCsv（フォームを開いた時点でDBに存在した参加者IDの
+     * カンマ区切り一覧）と、deletedParticipantIdsCsv（この保存で利用者が画面上で明示的に削除した
+     * 既存参加者IDのカンマ区切り一覧。removeRow()が追記し、baselineとは別のhidden input）の両方を
+     * 受け取る版。既存活動（DBに参加者が1人以上いる活動）では、baselineが現在のDB状態と一致し、
+     * かつ現在の行集合が「送信された既存行」∪「明示削除リスト」に過不足なく一致することまで
+     * 検証する。baselineが渡されない（null）場合、既存活動では安全停止する（後方互換の弱い検査へは
+     * 戻さない。新規活動にはそもそも保護対象がないため、この強い検査自体を行わない）。
      */
     @Transactional
-    public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate, String baselineParticipantIdsCsv) {
+    public int saveProject(Project project, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, Integer transportRate, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv) {
         boolean isNew = (project.getId() == null);
         // Cycle 38: ガソリン単価は1〜999円/kmのみ受け入れる。範囲外・未入力は保存全体を失敗させ、
         // 既存の活動・費用・既定値のいずれも変更しない（projects本体を含めて全件ロールバック）。
@@ -125,7 +127,7 @@ public class ProjectService {
         int projectId = project.getId();
 
         summary.setProjectId(projectId);
-        saveProjectData(projectId, summary, participants, expenses, baselineParticipantIdsCsv);
+        saveProjectData(projectId, summary, participants, expenses, baselineParticipantIdsCsv, deletedParticipantIdsCsv);
 
         // Cycle 38: プロジェクト本体・参加者・経費の保存が成功した場合に限り、同じトランザクションで
         // ガソリン単価の既定値を更新する（次回以降の新規入力の初期値。保存済み交通費は再計算しない）。
@@ -136,11 +138,11 @@ public class ProjectService {
 
     @Transactional
     public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses) {
-        saveProjectData(projectId, summary, participants, expenses, null);
+        saveProjectData(projectId, summary, participants, expenses, null, null);
     }
 
     @Transactional
-    public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv) {
+    public void saveProjectData(int projectId, ProjectSummaryExpense summary, List<ProjectParticipant> participants, List<Expense> expenses, String baselineParticipantIdsCsv, String deletedParticipantIdsCsv) {
         // Update summary expense
         var existingSummary = summaryExpenseMapper.findByProjectId(projectId);
         if (existingSummary != null) {
@@ -176,8 +178,7 @@ public class ProjectService {
 
         // 事前検証: 削除する前に、送信された行IDがこの活動に実在する参加者か確認する。
         // 存在しないID・他活動のID・同一IDの重複使用は改ざんまたは競合とみなし、保存全体を拒否する。
-        java.util.Set<Integer> usedParticipantIds = new java.util.HashSet<>();
-        boolean anyExistingIdSubmitted = false;
+        java.util.Set<Integer> submittedParticipantIds = new java.util.HashSet<>();
         for (ProjectParticipant p : participants) {
             if (p.getMemberName() == null || p.getMemberName().trim().isEmpty()) continue;
             int submittedId = p.getId();
@@ -186,44 +187,55 @@ public class ProjectService {
                     throw new StaleParticipantDataException(
                             "この活動の参加者情報が他の操作で変更されています。画面を再読み込みしてから保存し直してください。");
                 }
-                if (!usedParticipantIds.add(submittedId)) {
+                if (!submittedParticipantIds.add(submittedId)) {
                     throw new StaleParticipantDataException(
                             "同一の参加者行が重複して送信されました。画面を再読み込みしてから保存し直してください。");
                 }
-                anyExistingIdSubmitted = true;
             }
-        }
-        // 現在DBに参加者が1人以上いるのに、送信された行がどれもその参加者IDを参照していない場合は、
-        // 古い画面（安定IDを送らない版）からの保存、または全行入替えの改ざんPOSTの可能性があるため拒否する。
-        if (!currentParticipants.isEmpty() && !anyExistingIdSubmitted) {
-            throw new StaleParticipantDataException(
-                    "この活動の参加者情報が最新ではない可能性があります。画面を再読み込みしてから保存し直してください。");
         }
 
-        // Dex(P4) NG-11是正: 「1件でも実在IDがあれば通す」だけでは、2名中1名のID送信が何らかの理由
-        // （行削除ボタンの明示操作か、送信の欠落かを問わず）で欠けていても検出できず、残りの参加者を
-        // 道連れにdeleteByProjectId()で丸ごと消してしまう。baselineParticipantIdsCsvが渡された場合
-        // （活動入力フォームの新しいhidden inputからの保存）は、フォームを開いた時点の参加者ID集合と
-        // 現在のDB参加者ID集合を突き合わせ、一致しなければ「他操作による競合」として拒否する。
-        // 一致していれば、baseline（=現在値）から今回の送信に含まれないIDだけが今回の明示削除であり、
-        // 不正な欠落と区別できる。
-        if (baselineParticipantIdsCsv != null) {
-            java.util.Set<Integer> baselineIds = new java.util.HashSet<>();
-            for (String token : baselineParticipantIdsCsv.split(",")) {
-                String t = token.trim();
-                if (t.isEmpty()) continue;
-                int parsed;
-                try {
-                    parsed = Integer.parseInt(t);
-                } catch (NumberFormatException ex) {
-                    throw new StaleParticipantDataException(
-                            "この活動の参加者情報の送信内容が不正です。画面を再読み込みしてから保存し直してください。");
-                }
-                if (parsed > 0) baselineIds.add(parsed);
+        // Dex(P4) NG-14是正: 旧NG-11是正（baselineと現在DB状態の集合一致）だけでは、A,Bの2名の
+        // baselineと現在DBが共にA,Bで一致するのに送信行がAだけ、という同一のPOST形状が
+        // 「利用者がBを画面で明示的に削除した場合」と「Bの送信が何らかの理由で欠落した場合」の
+        // 両方で生じてしまい、区別できない（Dex指摘: 「同じPOST形状は両方の場合に生じるため、
+        // P3『区別できる』という記載は成立しない」）。
+        // この区別は、baselineとは別経路のhidden input（removeRow()が追記するdeletedParticipantIds、
+        // 明示削除の証拠）をサーバーが検証して初めて成立する: 現在のDB行集合（＝baseline一致後は
+        // currentParticipantIdsと同値）が「送信された既存行」∪「明示削除リスト」に過不足なく
+        // 一致することを要求し、どちらにも現れないIDを「説明のつかない欠落」として拒否する。
+        // 既存活動（DBに参加者が1人以上いる）でbaselineが渡されない場合は、この強い検査自体が
+        // 行えないため、弱い検査へ後退させず安全停止する（hidden値だけを証拠として無条件に信用
+        // せず、実データの保全を優先する）。新規活動（現在DBに参加者がいない）は保護対象がなく
+        // この検査を行わない。
+        if (!currentParticipants.isEmpty()) {
+            if (baselineParticipantIdsCsv == null) {
+                throw new StaleParticipantDataException(
+                        "この活動の参加者情報を安全に保存するための情報が不足しています。画面を再読み込みしてから保存し直してください。");
             }
+            java.util.Set<Integer> baselineIds = parseIdCsv(baselineParticipantIdsCsv, "参加者情報");
             if (!baselineIds.equals(currentParticipantIds)) {
                 throw new StaleParticipantDataException(
                         "この活動の参加者情報が他の操作で変更されています。画面を再読み込みしてから保存し直してください。");
+            }
+            java.util.Set<Integer> deletedIds = parseIdCsv(
+                    deletedParticipantIdsCsv != null ? deletedParticipantIdsCsv : "", "削除指定");
+            for (int delId : deletedIds) {
+                if (!baselineIds.contains(delId)) {
+                    throw new StaleParticipantDataException(
+                            "削除指定の参加者情報が不正です。画面を再読み込みしてから保存し直してください。");
+                }
+            }
+            for (int delId : deletedIds) {
+                if (submittedParticipantIds.contains(delId)) {
+                    throw new StaleParticipantDataException(
+                            "削除指定された参加者が送信内容にも含まれています。画面を再読み込みしてから保存し直してください。");
+                }
+            }
+            java.util.Set<Integer> accountedFor = new java.util.HashSet<>(submittedParticipantIds);
+            accountedFor.addAll(deletedIds);
+            if (!accountedFor.equals(baselineIds)) {
+                throw new StaleParticipantDataException(
+                        "この活動の参加者情報に説明のつかない変更があります。画面を再読み込みしてから保存し直してください。");
             }
         }
 
@@ -288,6 +300,24 @@ public class ProjectService {
                 expenseTollMapper.insert(t);
             }
         }
+    }
+
+    /** カンマ区切りのID一覧を解析する。空トークンは無視し、正の整数以外は不正として拒否する（Dex P4 NG-14）。 */
+    private java.util.Set<Integer> parseIdCsv(String csv, String label) {
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        for (String token : csv.split(",")) {
+            String t = token.trim();
+            if (t.isEmpty()) continue;
+            int parsed;
+            try {
+                parsed = Integer.parseInt(t);
+            } catch (NumberFormatException ex) {
+                throw new StaleParticipantDataException(
+                        "この活動の" + label + "の送信内容が不正です。画面を再読み込みしてから保存し直してください。");
+            }
+            if (parsed > 0) ids.add(parsed);
+        }
+        return ids;
     }
 
     /**

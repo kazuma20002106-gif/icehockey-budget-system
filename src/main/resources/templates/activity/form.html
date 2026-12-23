@@ -58,6 +58,12 @@
              区別する基準にする。この値自体をJSで書き換えることはない。 -->
         <input type="hidden" id="baselineParticipantIds" name="baselineParticipantIds"
                th:value="${#strings.listJoin(activityForm.participants.![id], ',')}" />
+        <!-- Dex(P4) NG-14: removeRow()が、この保存で利用者が明示的に削除した既存参加者ID(id>0)を
+             カンマ区切りで追記していく。baselineParticipantIdsとは別の値として送ることで、
+             サーバー側は「現在行集合＝送信された既存行＋このリストのID」の一致を検証でき、
+             このリストに載らないまま消えたIDを「不正な欠落」として区別できる。常に空文字で初期化し、
+             removeRow()以外で書き換えることはない。 -->
+        <input type="hidden" id="deletedParticipantIds" name="deletedParticipantIds" value="" />
 
         <!-- ===== 基本情報 ===== -->
         <div class="card card-section border-0 shadow-sm mb-3">
@@ -882,6 +888,19 @@
                 if (!result.isConfirmed) return;
                 const row=btn.closest('tr'); const idx=rowIndex(row);
                 const eRows=expenseBody.querySelectorAll('tr');
+                // Dex(P4) NG-14: この行をhidden inputの削除で消す前に、既存参加者(id>0)なら
+                // 「利用者が画面でこの行を明示的に削除した」証拠としてdeletedParticipantIdsへ
+                // 記録する。サーバー側はbaselineParticipantIds(フォームを開いた時点のID一覧)との
+                // 差分だけでなく、この明示削除リストと送信行の対応が一致することまで検証するため、
+                // 記録を忘れると「説明のつかない欠落」として保存全体が安全停止される。
+                const idInput = row.querySelector('input[name*=".id"]');
+                const pid = idInput ? parseInt(idInput.value, 10) : 0;
+                if (pid > 0) {
+                    const field = document.getElementById('deletedParticipantIds');
+                    const cur = field.value ? field.value.split(',').filter(Boolean) : [];
+                    cur.push(String(pid));
+                    field.value = cur.join(',');
+                }
                 row.remove();
                 if(eRows[idx]) eRows[idx].remove();
                 reindexAll();
