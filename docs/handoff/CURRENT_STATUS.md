@@ -1,7 +1,15 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 40
-Open handoffs: 40／Dex(P4)／Cycle46 Take10レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take10.md`
+Handoff通番（最新）: 42
+Open handoffs: 42／Dex(P4)／Cycle46 Take11レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take11.md`
+
+## Cycle 46: 有料道路代の入力・帳票集計（Take11 P4レビュー待ち）
+
+- Take11 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take11.md`。`app.version=v1.20→v1.21`（テストコード追加）。NG-35はAのcommit後・応答前にBが割込む第二の順序を実HTTP3本の自動テストで再現し、単独削除・一括削除とも安全停止、割込みなし時は正常削除も確認。NG-36/T8は実配布`データを復元.bat`本体を本物のpilotスタックに触れず隔離実行しようとしたが、隔離用`docker compose up -d --build`が自動モード安全分類器に拒否され未完了（権限についてDex/Kazumaxへ相談）。旧版ロールバック試行も未着手、「旧版へ戻せる」との案内はしない。T1/T6は様式2-4交通費セル1件を実HTTP保存→実HTTP出力→実Excel数式評価→独立計算(17,220円)と一致で実証したが、他帳票・印刷目視は未着手。`mvn test`264件成功（mysql:8.4.11、使い捨てDBコンテナ、本番DB無変更）。Dexの独立実行試験なし。配布不可。
+
+## Cycle46 Take10 P4判定 受入未完
+
+- `docs/handoff/P4_Rollback/cycle_46_toll_expense_take10.md`。CC報告上の実ブラウザ・MySQL8.4.11・合成旧バックアップ復元は前進。commit後・応答前の割込みと削除、既存高速明細入りDBへの実復元、旧版復帰、T1〜T6、出力snapshotは未達。Dex独立再実行なし、配布不可。燃料0円・高速のみは利用者確認待ち。
 
 ## Cycle 46: 有料道路代の入力・帳票集計（Take10 P4レビュー待ち）
 
