@@ -1,7 +1,15 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 42
-Open handoffs: 42／Dex(P4)／Cycle46 Take11レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take11.md`
+Handoff通番（最新）: 44
+Open handoffs: 44／Dex(P4)／Cycle46 Take12レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take12.md`
+
+## Cycle 46: 有料道路代の入力・帳票集計（Take12完了・Take12 P4レビュー待ち）
+
+- Take12 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take12.md`。`app.version=v1.21→v1.22`。NG-36/T8は、Take11で拒否された`docker compose up -d --build`を、コピーした`compose.yaml`のnetwork/volume名を明示的に書き換えて真に隔離（`docker compose config`で本番`budget-pilot-*`への参照ゼロを事前確認）した上で再実行し、分類器にも拒否されず完了。実際の高速明細子行入りデータを実HTTPで保存→実際の`db-dump.sh`でバックアップ取得→現状DBを意図的に改ざん・削除・追加項目で乖離→実配布`データを復元.bat`本体を最後まで実プロセス実行→事前安全バックアップ自動作成・追加項目の消失・高速明細2行の正確な復元（ID込み）・アプリ自動再起動・実HTTPでの復元後表示までを確認した。隔離資産は全削除、本番(`budget-system-app-1`/`budget-system-db-1`/`budget-pilot-net`/`budget-pilot-db-data`)は無停止・無変更。T1/T6は様式2-4に加え様式2-2でも実HTTP→実xlsxで17,220円の一致を確認。様式2-6が有料道路代を含めない仕様であることもコードで再確認したが、これは既存の「燃料0円・高速のみ」未確定事項に直結する既知の設計境界であり新規欠陥ではない。旧版ロールバック試行、様式2-2-1/2-3/2-5/2-7の個別セル照合、T2〜T5、NG-28のsnapshot網羅、T7/T9(配布ZIP実物)は未着手。`mvn test`265件成功。Dexの独立実行試験なし。配布不可。
+
+## Cycle46 Take11 P4判定 受入未完
+
+- `docs/handoff/P4_Rollback/cycle_46_toll_expense_take11.md`。ディレクトリ名変更のみでは明示名の既存volume/networkを隔離できないため、その構成での起動・復元は禁止。分類器拒否は迂回せず、隔離設定と正規権限を確認。帳票・復元・snapshot試験は未完。264件成功はCC報告、Dex独立再実行なし。配布不可。
 
 ## Cycle 46: 有料道路代の入力・帳票集計（Take11 P4レビュー待ち）
 

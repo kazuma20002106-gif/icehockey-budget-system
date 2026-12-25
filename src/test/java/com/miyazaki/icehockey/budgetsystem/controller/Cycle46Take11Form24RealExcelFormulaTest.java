@@ -145,6 +145,103 @@ class Cycle46Take11Form24RealExcelFormulaTest {
         }
     }
 
+    /**
+     * Dex(P4) Take11差し戻し T1/T6: 様式2-4だけでなく様式2-2（legacy単独出力、
+     * ExcelExportService#exportForm22Summary→populate22Summary）でも、実HTTP保存→実HTTP出力→
+     * 実際のxlsxの値が独立計算(9720+4000+3500=17220円)と一致することを検証する。
+     * populate22Summaryは数式ではなく合算済み数値を直接writeSafeNumericで書き込むため、
+     * FormulaEvaluatorは不要だが、他テストと同じ実HTTP経路を踏襲するため呼び出しておく。
+     */
+    @Test
+    void realHttpSave_thenRealHttpForm22Export_cellValue_matchesIndependentCalculation() throws Exception {
+        MultiValueMap<String, String> saveForm = new LinkedMultiValueMap<>();
+        saveForm.add("project.name", "強化練習");
+        saveForm.add("project.budgetTypeId", "1");
+        saveForm.add("project.targetCategory", "成年男子");
+        saveForm.add("project.eventDate", LocalDate.now().toString());
+        saveForm.add("project.locationVenue", "T6_2-2検証会場");
+        saveForm.add("project.locationAccommodation", "宿泊なし");
+        saveForm.add("transportRate", "18");
+        saveForm.add("participants[0].memberName", "T6_2-2検証選手");
+        saveForm.add("participants[0].memberRole", "選手");
+        saveForm.add("participants[0].memberAge", "20");
+        saveForm.add("expenses[0].transportMethod", "自家用車");
+        saveForm.add("expenses[0].transportRoute", "宮崎-検証地");
+        saveForm.add("expenses[0].transportDistanceKm", "540");
+        saveForm.add("expenses[0].transportCost", "9720");
+        saveForm.add("expenses[0].accommodationCost", "0");
+        saveForm.add("expenses[0].miscellaneousCost", "0");
+        saveForm.add("expenses[0].tolls[0].directionLabel", "往路");
+        saveForm.add("expenses[0].tolls[0].routeLabel", "宮崎IC～検証IC");
+        saveForm.add("expenses[0].tolls[0].amount", "4000");
+        saveForm.add("expenses[0].tolls[0].sortOrder", "1");
+        saveForm.add("expenses[0].tolls[1].directionLabel", "復路");
+        saveForm.add("expenses[0].tolls[1].routeLabel", "検証IC～宮崎IC");
+        saveForm.add("expenses[0].tolls[1].amount", "3500");
+        saveForm.add("expenses[0].tolls[1].sortOrder", "2");
+        saveForm.add("baselineParticipantIds", "");
+        saveForm.add("deletedParticipantIds", "");
+        saveForm.add("deletedTollIds", "");
+
+        HttpHeaders formHeaders = new HttpHeaders();
+        formHeaders.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        ResponseEntity<String> saveResponse = restTemplate.postForEntity(
+                "http://localhost:" + port + "/activity/save",
+                new HttpEntity<>(saveForm, formHeaders), String.class);
+        assertEquals(HttpStatus.OK, saveResponse.getStatusCode());
+        assertFalse(saveResponse.getBody() != null && saveResponse.getBody().contains("alert-danger"),
+                "実HTTP保存はエラーなく成功しなければならない: " + saveResponse.getBody());
+
+        Integer projectId = runInNewTransaction(() ->
+                projectMapper.findAll().stream()
+                        .filter(p -> "T6_2-2検証会場".equals(p.getLocationVenue()))
+                        .map(p -> p.getId())
+                        .findFirst().orElse(null));
+        assertNotNull(projectId, "保存した活動が実DBに見つからなければならない");
+
+        try {
+            MultiValueMap<String, String> exportForm = new LinkedMultiValueMap<>();
+            exportForm.add("exportType", "2-2");
+            exportForm.add("projectIds", String.valueOf(projectId));
+            HttpHeaders exportHeaders = new HttpHeaders();
+            exportHeaders.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            ResponseEntity<byte[]> exportResponse = restTemplate.exchange(
+                    "http://localhost:" + port + "/export/download",
+                    HttpMethod.POST, new HttpEntity<>(exportForm, exportHeaders), byte[].class);
+
+            assertEquals(HttpStatus.OK, exportResponse.getStatusCode(),
+                    "実HTTPでの様式2-2ダウンロードは成功しなければならない");
+            byte[] xlsxBytes = exportResponse.getBody();
+            assertNotNull(xlsxBytes);
+            assertTrue(xlsxBytes.length > 0);
+
+            try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(xlsxBytes))) {
+                FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+                evaluator.evaluateAll();
+
+                assertEquals(1, workbook.getNumberOfSheets(), "様式2-2単独出力はシート1枚のみでなければならない");
+                Sheet sheet = workbook.getSheetAt(0);
+
+                // ExcelExportService#populate22Summary: writeSafeNumeric(sheet22, 15, 9, totalTransport)
+                // 0-indexed row15/col9 = Excel上の J16セル相当（決算額・旅費）。
+                Row row = sheet.getRow(15);
+                assertNotNull(row, "旅費合計行(J16相当)が存在しなければならない");
+                Cell transportCell = row.getCell(9);
+                assertNotNull(transportCell, "旅費合計セルが存在しなければならない");
+
+                double actual = transportCell.getNumericCellValue();
+                double expected = 9720 + 4000 + 3500; // transportCost + toll(往路) + toll(復路)
+                assertEquals(expected, actual, 0.001,
+                        "様式2-2の旅費合計セル(J16相当)は、独立計算(9720+4000+3500=17220)と一致しなければならない");
+            }
+        } finally {
+            runInNewTransaction(() -> {
+                projectMapper.delete(projectId);
+                return null;
+            });
+        }
+    }
+
     private <T> T runInNewTransaction(java.util.function.Supplier<T> action) {
         TransactionTemplate tt = new TransactionTemplate(transactionManager);
         tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
