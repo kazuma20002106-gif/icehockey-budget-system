@@ -1,7 +1,19 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 46
-Open handoffs: 46／Dex(P4)／Cycle46 Take13レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take13.md`
+Handoff通番（最新）: 50
+Open handoffs:
+- 49／Dex(P2)／復元整合性設計の事前監査待ち／`docs/handoff/P1_Air_Blueprint/cycle_46_restore_integrity.md`
+- 50／Dex(P4)／Take14（安全な範囲の残受入試験）レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance.md`
+
+## Cycle46 Take14: 安全な範囲の残受入試験完了（Dex(P4)レビュー待ち）
+
+- Take14 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance.md`。`app.version=v1.23→v1.24`。復元・DB構造・製品コードの修正は一切行っていない（Air→Dex(P2)の事前監査待ちを維持）。(1)様式2-6通常ケース(燃料>0円+高速>0円)で実HTTP保存→実HTTP出力(`/export/download`,2-6)→実Excelで、個人別旅費セル・合計セルがいずれも交通費のみ(9720円)で有料道路代(7500円)を含まないことを実証。(2)年度末総括「様式２－２」のAE17(='様式２－２－１（ふるさと）'!J16)を、区分3(ふるさと)のデータをMapper直接投入(区分3の新規活動は既存制約で実HTTP保存不可、出力側は実HTTP+実Excel)→実HTTP(`/activity/export/annual`,budgetTypeId=3)出力→実Excel数式評価で検証し、17,220円の一致を確認(Take13のQ17(区分1)に続き区分3も検証)。X17(区分2)は既存の`UnsupportedBudgetTypeFormException`設計により新規活動到達不可のため対象外。T2〜T5・2-2-1他費目・2-3/2-5/2-7個別セル・NG-28 snapshot網羅・T7/T9配布ZIP実物は未着手。`mvn test`268件成功。
+
+## Cycle46 Take13 P4判定 NG（重大な復元不具合）→ Air(P1)復元整合性設計完了
+
+- Air(P1)設計書を作成済み: `docs/handoff/P1_Air_Blueprint/cycle_46_restore_integrity.md`。
+- 設計方針: 案A（隔離ステージングDBでの全量ロード＋完全性/FK/世代/脱出防止検証 → 本番DB全オブジェクトのクリーン置換）を一次防御とし、`LEGACY_UNCONFIRMED`＋子行矛盾・孤児行のアプリ側安全停止を二次防御とする。既存・新規バックアップ形式は壊さない。旧版アプリ復帰は未証明・対象外。
+- 並行作業: 通番48（CCによる独立した残受入試験・根拠整理）は継続中。コード・DB・復元BATの修正はDex(P2)承認まで着手禁止。配布禁止継続。
 
 ## Cycle 46: 有料道路代の入力・帳票集計（Take13完了・Take13 P4レビュー待ち）
 
