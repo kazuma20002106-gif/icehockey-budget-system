@@ -1,5 +1,13 @@
 #!/bin/sh
 # Cycle 29: DB復元。パスワードをコマンド引数へ渡さず、コンテナ内の一時環境変数(MYSQL_PWD)で渡す。
 # 復元対象のSQLは、このスクリプトの標準入力（docker compose execのstdinリダイレクト）から与える。
+#
+# Cycle46 NG-38暫定安全停止（Dex(P2) docs/handoff/P2_Dex_to_CC/cycle_46_restore_integrity.md）:
+# 旧dump復元時に新版の残存子テーブル(expense_tolls等)がID再利用で無関係な活動へ誤結合しうる
+# 重大な復元不具合が実証された。安全な復元設計(隔離ステージング検証＋本番クリーン全置換)の
+# Dex再監査が完了するまで、本スクリプトは標準入力を一切読み込まず・mysqlへ一切渡さずに停止する。
+# データを復元.bat側にも同じ停止を置くが、本スクリプトはそれを経由しない直接呼び出しに対する
+# 最終防衛線であり、ここを通過しない限りどの経路からも実際のDB書込みへは到達しない。
 set -e
-MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --binary-mode=1 -u "$MYSQL_USER" "$MYSQL_DATABASE"
+echo "復元は一時停止中です。現在のデータ・バックアップは変更していません。管理者へ連絡してください。" >&2
+exit 1

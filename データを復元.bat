@@ -99,6 +99,17 @@ echo Type yes (all lowercase) to proceed, or anything else to cancel.
 set /p "CONFIRM=Confirm: "
 if not "%CONFIRM%"=="yes" goto :cancelled
 
+rem ===== 4.5 Cycle46 NG-38 provisional safety stop (restore temporarily disabled) =====
+rem A serious restore defect was found: leftover child-table rows from a newer version
+rem (e.g. toll detail rows) can survive an older backup's restore and get silently
+rem reattached to an unrelated activity through ID reuse. Until a safe restore design
+rem passes Dex re-audit, stop here before stopping the app, taking a backup, or touching
+rem any data. The Japanese explanation is in batch-messages-restore-halt.txt (CP932),
+rem kept out of this file to avoid mixed-encoding breakage in cmd.exe parsing.
+echo.
+if exist "%~dp0batch-messages-restore-halt.txt" type "%~dp0batch-messages-restore-halt.txt"
+goto :restore_disabled
+
 rem ===== 5. Stop the app only (never stop or touch db here) =====
 echo.
 echo Stopping the app before restore...
@@ -190,6 +201,15 @@ echo Cancelled. Nothing was changed.
 popd
 endlocal
 exit /b 0
+
+:restore_disabled
+echo.
+echo Nothing was changed. The app was not stopped. No backup was taken.
+echo Please keep this window open and contact the administrator.
+pause
+popd
+endlocal
+exit /b 1
 
 :fail
 echo.

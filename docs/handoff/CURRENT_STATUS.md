@@ -1,9 +1,19 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 50
+Handoff通番（最新）: 52
 Open handoffs:
-- 49／Dex(P2)／復元整合性設計の事前監査待ち／`docs/handoff/P1_Air_Blueprint/cycle_46_restore_integrity.md`
-- 50／Dex(P4)／Take14（安全な範囲の残受入試験）レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance.md`
+- 52／Dex(P4)／復元の暫定安全停止レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_restore_integrity.md`
+
+## Cycle46 復元整合性: 暫定安全停止 実装完了（Dex(P4)レビュー待ち）
+
+- P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_restore_integrity.md`、関連調査: `docs/handoff/P3_CC_to_Dex/cycle_46_furusato_category_investigation.md`。`app.version=v1.24→v1.25`。
+- `scripts/db-restore.sh`と`データを復元.bat`に、実際の復元を止める暫定停止を実装。隔離使い捨てコンテナで動作確認済み、本番は無変更。
+- 安全な復元方式そのものは未実装（Air再設計・Dex再監査待ち）。詳細は上記P3報告を参照。
+
+## Cycle46 復元整合性 P2・Take14 P4
+
+- `docs/handoff/P2_Dex_to_CC/cycle_46_restore_integrity.md`。Air案の隔離検証は方向性採用、rootによるdump読込・正規表現だけの隔離・検証後の本番全DROPは未承認。CCは暫定安全停止と安全な復元方式の調査を進め、復元機能完了や配布可能とはしない。
+- `docs/handoff/P4_Dex_Review/cycle_46_remaining_acceptance.md`。Take14の2-6通常例・ふるさとAE17に限定して前進。既存ふるさとカテゴリの年度出力停止は仕様・影響を追加調査。CC報告の268件はDex未再実行。配布禁止。
 
 ## Cycle46 Take14: 安全な範囲の残受入試験完了（Dex(P4)レビュー待ち）
 
