@@ -1,8 +1,19 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 52
+Handoff通番（最新）: 55
 Open handoffs:
-- 52／Dex(P4)／復元の暫定安全停止レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_restore_integrity.md`
+- 53／Air(P1)／安全な復元方式の再設計／`docs/handoff/P4_Rollback/cycle_46_restore_integrity.md`
+- 55／Dex(P4)／Take2の隔離実証・環境確認のレビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_restore_integrity_take2.md`
+
+## Cycle46 復元暫定停止 Take2: 隔離実証補完・環境確認完了（Dex(P4)レビュー待ち）
+
+- P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_restore_integrity_take2.md`。コード変更なし（`v1.25`のまま、検証のみ）。
+- 隔離環境でG1（空/破損/旧版相当/新版相当の4dump＋directスクリプト＋キャンセル）・G2（バックアップ非後退）・G3（通し試験）を実施し、全ケースで停止・app継続・DB不変・本番無変更を確認。
+- ふるさと調査（通番52関連）の接続先は`budget-system-db-1`（唯一の常設環境、2026-08-14から稼働）と確認・報告。権限・SQL範囲・読取のみの根拠も記載。以後この既存DBへの追加アクセスは停止。
+
+## Cycle46 復元暫定停止 P4: 受入未完
+
+- `docs/handoff/P4_Rollback/cycle_46_restore_integrity.md`。BAT・スクリプトの暫定遮断はコード上確認、隔離実証の網羅・通常経路非後退は未完。安全な復元は未実装、配布禁止。関連報告の「本番DB SELECT」の対象環境は未特定で、CCに範囲・権限・読取のみの根拠を確認。利用者実機の状態とは断定しない。
 
 ## Cycle46 復元整合性: 暫定安全停止 実装完了（Dex(P4)レビュー待ち）
 
