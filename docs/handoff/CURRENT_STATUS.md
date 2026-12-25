@@ -1,7 +1,15 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 44
-Open handoffs: 44／Dex(P4)／Cycle46 Take12レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take12.md`
+Handoff通番（最新）: 46
+Open handoffs: 46／Dex(P4)／Cycle46 Take13レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take13.md`
+
+## Cycle 46: 有料道路代の入力・帳票集計（Take13完了・Take13 P4レビュー待ち）
+
+- Take13 P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_toll_expense_take13.md`。`app.version=v1.22→v1.23`。**T8最重要ケース（危険を実証）**: 旧commit(`3872158`、toll機能導入直前)から実ソースを取得し隔離環境(network/volume名を明示的に別名化、`docker compose config`で本番参照ゼロを事前確認)で旧版アプリを起動→実HTTPでtollなし活動を保存→実際の`db-dump.sh`で真の旧版バックアップを取得→同一DB volume上でアプリだけ現行版へ差し替え(実アップグレード経路)→実HTTPでtoll付き活動を追加保存→実配布「データを復元.bat」本体で旧版バックアップを復元、という手順を実施した結果、**`expense_tolls`テーブルは旧dumpに存在しないため復元処理の対象外のまま残存し、復元後にAUTO_INCREMENTが旧dump時点の値へ戻ることで、全く無関係な新規活動(toll入力なし)がIDの偶然の再利用により孤立していた旧toll行(9999円)を無断で引き継いで表示される**ことを実データで再現・確認した。既存の未確認高速代の安全停止(LEGACY_UNCONFIRMEDのみ検査)はこの誤結合を検知しない。事前安全バックアップでの復旧、および安全バックアップ失敗時に復元が一切進行しないことは同一シナリオで確認済み。**危険が実証されたため実装は変更せず、Air(P1)設計→Dex(P2)事前監査を経てから是正着手する方針。**T1/T6は、年度末総括「様式２－２」のシート間参照数式(Q17='様式２－２－１(選手強化費)'!J16 等→J17=SUM(Q17:AK18))を実HTTP保存→実HTTP(`/activity/export/annual`)出力→実Excel数式評価で検証し、17,220円の一致を確認(legacy単独2-2との区別を明記)。隔離環境・イメージ・ディレクトリは検証後に完全削除し、本番(`budget-system-app-1`/`-db-1`/`budget-pilot-net`/`budget-pilot-db-data`)は無停止・無変更。T2〜T5、様式2-2-1他費目・2-3・2-5・2-7の個別セル照合、NG-28 snapshot網羅、T7/T9(配布ZIP実物)、燃料ありケースの2-6実Excel検証は未着手。`mvn test`266件成功。Dexの独立実行試験なし。配布不可。
+
+## Cycle46 Take12 P4判定 受入未完
+
+- `docs/handoff/P4_Rollback/cycle_46_toll_expense_take12.md`。報告された復元は新版dump→新版DBであり、既存高速明細入り新版DBへの旧dump復元と子表残存・誤紐付けは未検証。legacy単独2-2の試験は年度総括2-2の参照数式検証ではない。旧版復帰・帳票受入・snapshot・配布実体も未完。265件成功はCC報告、Dex独立再実行なし。配布不可。
 
 ## Cycle 46: 有料道路代の入力・帳票集計（Take12完了・Take12 P4レビュー待ち）
 
