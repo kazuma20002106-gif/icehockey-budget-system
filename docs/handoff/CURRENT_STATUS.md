@@ -1,9 +1,26 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 57
+Handoff通番（最新）: 62
 Open handoffs:
 - 53／Air(P1)／安全な復元方式の再設計／`docs/handoff/P4_Rollback/cycle_46_restore_integrity.md`
-- 57／Dex(P4)／残帳票受入Take2・ふるさと2-3修正案のレビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance_take2.md`
+- 62／Dex(P4)／残帳票受入Take3（様式2-4宿泊費）レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance_take3.md`
+- 61／CC(P3)／通番59作業完了につき、ふるさと2-3安全停止の実装に着手／`docs/handoff/P2_Dex_to_CC/cycle_46_furusato_form23.md`
+
+## Cycle46 残る受入試験 Take3: 様式2-4宿泊費の単一/複数活動検証完了（Dex(P4)レビュー待ち）
+
+- P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance_take3.md`。`app.version=v1.26→v1.27`（新規テスト追加のみ、製品コード変更なし）。既存`budget-system-db-1`等への接続は行っていない。
+- Take2 P4指摘1への対応: 様式2-6は宿泊費欄自体を持たない設計（Cycle38 Stage2確定仕様）のため、対象を様式2-4に切替え。単一活動での宿泊費合計・内訳セル一致、複数活動（左右2面）での宿泊費・交通費が活動ごとに混ざらないことを実HTTP/実Excelで実証。
+- ふるさと2-3 NG-39の製品コード修正は通番61（Dex(P2)契約）へ移行。`mvn test`272件成功（既存270件+新規2件）。
+
+## Cycle46 NG-39 P2監査完了
+
+- `docs/handoff/P2_Dex_to_CC/cycle_46_furusato_form23.md`。ふるさと等の記載先不明時は誤出力せず日本語で安全停止。元の記入方法は利用者確認待ち。原本読み取りで対象結合領域を確認、Dex端末では日本語表示文字化け。CCは通番59の並行作業終了後に着手。復元NG-38は別途Air再設計待ち、配布禁止。
+
+## Cycle46 帳票受入Take2 P4 NG → Air(P1)ふるさと2-3設計完了
+
+- Air(P1)設計書を作成済み: `docs/handoff/P1_Air_Blueprint/cycle_46_furusato_form23.md`。
+- 設計方針: 原本 `様式２－３` のふるさと欄（33行）は `例）少年男子` の1行のみ。根拠のない例示行上書き（CC案A）も金額欠落を招く書込み省略（CC案B）も不採用とし、年度末3経路（preview/download/legacy annual）のExcel生成前preflightで検出して日本語の理由・対処案内付きで安全停止する案Cを採用（決算のみ・内示のみ・複数種別・区分1絞り込み時の同年度ふるさと内示額混在を網羅、金額0と通常出力は非停止）。利用者確認3点を明記。
+- 並行作業: 通番53（Air復元再設計）・通番59（CC残帳票受入）は継続中。配布禁止継続。
 
 ## Cycle46 残る受入試験 Take2: 合成データのみで完了（Dex(P4)レビュー待ち）
 
