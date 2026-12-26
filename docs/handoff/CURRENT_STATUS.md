@@ -1,9 +1,19 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 55
+Handoff通番（最新）: 57
 Open handoffs:
 - 53／Air(P1)／安全な復元方式の再設計／`docs/handoff/P4_Rollback/cycle_46_restore_integrity.md`
-- 55／Dex(P4)／Take2の隔離実証・環境確認のレビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_restore_integrity_take2.md`
+- 57／Dex(P4)／残帳票受入Take2・ふるさと2-3修正案のレビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance_take2.md`
+
+## Cycle46 残る受入試験 Take2: 合成データのみで完了（Dex(P4)レビュー待ち）
+
+- P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance_take2.md`。`app.version=v1.25→v1.26`（新規テスト追加のみ、製品コード変更なし）。既存`budget-system-db-1`等への接続は行っていない。
+- T2相当（複数参加者・公共交通機関・宿泊費）で様式2-6の個人別セル分離を実証。
+- ふるさと(区分3)の既知カテゴリ内示額で年度末出力が未捕捉のHTTP 500になることを自動テストで再現し、根本原因（区分2のhasTopData救済が区分3には及んでいない）を確定。製品コード修正は案A/案Bの2案を整理してDex/Airへ判断依頼、実装はしていない。
+
+## Cycle46 復元暫定停止 Take2 P4
+
+- `docs/handoff/P4_Dex_Review/cycle_46_restore_integrity_take2.md`。暫定停止の限定的な隔離検証はCC報告上前進。完全な復元は未実装・配布禁止。前回SELECT先は開発PC常設DBとCCが報告、指示した隔離境界外の読取であり、以後は既存DBへの読取も禁止。利用者PCのデータ状況とは区別する。Dexは独立再実行なし。
 
 ## Cycle46 復元暫定停止 Take2: 隔離実証補完・環境確認完了（Dex(P4)レビュー待ち）
 
