@@ -1338,6 +1338,8 @@ public class ExcelExportService {
     private static final String SHEET_22_1_TOP = "様式２－２－１　事業別決算書（トップチーム活用)";
     private static final String SHEET_22_1_FURUSATO = "様式２－２－１　事業別決算書（ふるさと）";
     private static final String SHEET_23 = "様式２－３";
+    /** NG-41是正: 種別未設定/空の活動をbyTypeCategoryのキーで区別するための表示用ラベル（原本のどの行とも一致しない）。 */
+    private static final String UNKNOWN_CATEGORY_LABEL = "(未設定)";
 
     // ===== Cycle 42: 新原本で入力用空欄化された競技名・団体名の固定表記 =====
     // Cycle 38の新原本移行で、旧原本が固定印字していた競技名・団体名のセルが入力用の空欄に変わった。
@@ -1902,20 +1904,23 @@ public class ExcelExportService {
             totals.supplies += supplies;
             totals.service += service;
 
-            if (isKnownCategory(p.getTargetCategory())) {
-                String key = bt + "_" + p.getTargetCategory();
-                CostTotals catTotals = byTypeCategory.computeIfAbsent(key, k -> new CostTotals());
-                catTotals.transport += transport;
-                catTotals.accommodation += accommodation;
-                catTotals.travelMisc += travelMisc;
-                catTotals.parking += parking;
-                catTotals.rental += rental;
-                catTotals.compensation += compensation;
-                catTotals.supplies += supplies;
-                catTotals.service += service;
-            }
-            // 種別が未設定/不明な事業は、J列の総額には含まれるが内訳欄・様式2-3には反映できない
-            // （内訳欄・様式2-3の対象行は種別4区分の固定枠のため）。既知の制約。
+            // NG-41是正: 以前はisKnownCategory()で既知4区分以外を黙って除外しており、未設定/空/
+            // 未知種別の決算額が様式2-3の検出対象から漏れ得た（総額には含まれるのに様式2-3側の
+            // 判定からは見えなくなり、preflightForm23Compatibility()が誤って通過させる恐れがあった）。
+            // 既知4区分以外もそのままキーへ含めることで、2-2-1内訳欄（既知4区分のみ参照、他は無視）
+            // には影響を与えず、様式2-3側の判定・preflightの両方が未知種別も正しく検出できるようにする。
+            String rawCategory = p.getTargetCategory();
+            String category = (rawCategory == null || rawCategory.isBlank()) ? UNKNOWN_CATEGORY_LABEL : rawCategory;
+            String key = bt + "_" + category;
+            CostTotals catTotals = byTypeCategory.computeIfAbsent(key, k -> new CostTotals());
+            catTotals.transport += transport;
+            catTotals.accommodation += accommodation;
+            catTotals.travelMisc += travelMisc;
+            catTotals.parking += parking;
+            catTotals.rental += rental;
+            catTotals.compensation += compensation;
+            catTotals.supplies += supplies;
+            catTotals.service += service;
         }
         return new TypeCategoryAggregation(totalsByType, byTypeCategory);
     }
@@ -2087,11 +2092,6 @@ public class ExcelExportService {
         v.setService(t.service);
         v.setTotal(t.total());
         return v;
-    }
-
-    private boolean isKnownCategory(String category) {
-        return "成年男子".equals(category) || "少年男子".equals(category)
-                || "成年女子".equals(category) || "少年女子".equals(category);
     }
 
     /**

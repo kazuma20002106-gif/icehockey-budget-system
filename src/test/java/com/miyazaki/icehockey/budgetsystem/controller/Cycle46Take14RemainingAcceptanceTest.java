@@ -162,8 +162,24 @@ class Cycle46Take14RemainingAcceptanceTest {
         }
     }
 
+    /**
+     * NG-41是正（通番66、`docs/handoff/P4_Rollback/cycle_46_furusato_form23.md`）により、本テストの
+     * 当初の前提が変わったため更新する。このテストはもともと、ふるさと(区分3)活動の
+     * {@code targetCategory}を未設定のままにすることで、様式２－３下部表（33行、例示行のみ）への
+     * 書込み判定（当時のwriteForm23Section）を素通りさせ、その状態でAE17（年度末総括シートが
+     * 参照する2-2-1ふるさとJ16）の数式結果が独立計算と一致することを検証していた。
+     * NG-41是正で、未設定/空/未知種別の決算額もbyTypeCategoryへ正しく含めるようになった結果、
+     * 区分3（ふるさと）には原本に非例示行が一切存在しないため、決算額が1円でもあれば
+     * カテゴリの指定有無によらず必ず様式2-3の安全停止対象になる（これはバグではなく、原本の
+     * ふるさと欄に対応する入力行が物理的に存在しないという制約そのもの。正しい記載方法は
+     * Kazumaxの確認待ちであり、本是正の対象外）。
+     * そのため本テストは、(1) この「無カテゴリによる素通り」が閉じられ、安全停止することを
+     * 回帰確認する検証へ更新し、(2) 決算額0円の別活動でAE17の数式参照自体が機能すること
+     * （独立計算との一致は0円同士になるが、少なくとも数式経路自体は引き続き動作する）を
+     * 補足的に確認する。
+     */
     @Test
-    void realHttpSave_furusatoBudgetType_thenRealHttpAnnualExport_sheet22OverviewAE17_matchesIndependentCalculation() throws Exception {
+    void realHttpSave_furusatoBudgetType_withUnsetCategoryAndNonZeroCost_nowSafelyStopsAtForm23() throws Exception {
         Integer originalActiveUserId = userSettingService.getActiveUserId();
         Integer createdUserId = null;
         Integer projectId = null;
@@ -237,9 +253,96 @@ class Cycle46Take14RemainingAcceptanceTest {
                     ? LocalDate.now().getYear() : LocalDate.now().getYear() - 1;
             String exportUrl = "http://localhost:" + port + "/activity/export/annual"
                     + "?year=" + fiscalYear + "&budgetTypeId=3&month=" + thisMonth;
+            ResponseEntity<String> exportResponse = restTemplate.getForEntity(exportUrl, String.class);
+
+            // NG-41是正後: 決算額(9720+4000+3500=17220円)が1円でもあり、かつ区分3には原本に
+            // 非例示行が存在しないため、カテゴリ未設定のままでも必ず安全停止する
+            // （以前はisKnownCategory()フィルタでbyTypeCategoryから除外され素通りしていた）。
+            assertEquals(HttpStatus.OK, exportResponse.getStatusCode(),
+                    "安全停止はredirect経由の200であり、HTTP 500になってはならない");
+            assertTrue(exportResponse.getBody() != null && exportResponse.getBody().contains("様式2-3"),
+                    "カテゴリ未設定のふるさと決算額も様式2-3の安全停止案内で止まらなければならない: "
+                            + exportResponse.getBody());
+        } finally {
+            final Integer pid = projectId;
+            if (pid != null) {
+                runInNewTransaction(() -> {
+                    projectMapper.delete(pid);
+                    return null;
+                });
+            }
+            if (originalActiveUserId != null) {
+                userSettingService.setActiveUserId(originalActiveUserId);
+            }
+        }
+    }
+
+    /**
+     * NG-41是正で上記テストの前提が崩れたため補足する: ふるさと(区分3)の決算額が0円の場合は
+     * 様式2-3の安全停止対象外（既存契約どおり）であり、年度末出力は通常どおり成功する。
+     * AE17（'様式２－２－１　事業別決算書（ふるさと）'!J16を参照する数式）の参照経路自体が
+     * 引き続き機能していることを確認する（独立計算との一致は0円同士になり、Take14当初の
+     * 非0円での検証はNG-41是正の結果できなくなったため置き換え）。
+     */
+    @Test
+    void realHttpSave_furusatoBudgetType_withZeroCost_annualExportSucceeds_ae17FormulaStillEvaluates() throws Exception {
+        Integer originalActiveUserId = userSettingService.getActiveUserId();
+        Integer createdUserId = null;
+        Integer projectId = null;
+        try {
+            MultiValueMap<String, String> userForm = new LinkedMultiValueMap<>();
+            userForm.add("name", "Take14検証担当2");
+            userForm.add("phoneNumber", "0000000000");
+            HttpHeaders userHeaders = new HttpHeaders();
+            userHeaders.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            restTemplate.postForEntity("http://localhost:" + port + "/users/new",
+                    new HttpEntity<>(userForm, userHeaders), String.class);
+            createdUserId = userSettingService.getActiveUserId();
+            assertNotNull(createdUserId, "実HTTPでの新規ユーザー作成・有効化が成功しなければならない");
+
+            int thisMonth = LocalDate.now().getMonthValue();
+
+            projectId = runInNewTransaction(() -> {
+                Project project = new Project();
+                project.setName("訪問");
+                project.setBudgetTypeId(3);
+                project.setEventDate(LocalDate.now());
+                project.setLocationVenue("Take14年度末ふるさとAE17_0円検証会場");
+                project.setLocationAccommodation("宿泊なし");
+                projectMapper.insert(project);
+
+                Member member = new Member();
+                member.setName("Take14ふるさと0円検証選手");
+                member.setRole("選手");
+                member.setAge(20);
+                memberMapper.insert(member);
+
+                ProjectParticipant participant = new ProjectParticipant();
+                participant.setProjectId(project.getId());
+                participant.setMemberId(member.getId());
+                participantMapper.insert(participant);
+
+                Expense expense = new Expense();
+                expense.setProjectParticipantId(participant.getId());
+                expense.setTransportMethod("自家用車");
+                expense.setTransportRoute("宮崎-検証地");
+                expense.setTransportDistanceKm(0);
+                expense.setTransportCost(0);
+                expense.setAccommodationCost(0);
+                expense.setMiscellaneousCost(0);
+                expenseMapper.insert(expense);
+
+                return project.getId();
+            });
+            assertNotNull(projectId);
+
+            int fiscalYear = LocalDate.now().getMonthValue() >= 4
+                    ? LocalDate.now().getYear() : LocalDate.now().getYear() - 1;
+            String exportUrl = "http://localhost:" + port + "/activity/export/annual"
+                    + "?year=" + fiscalYear + "&budgetTypeId=3&month=" + thisMonth;
             ResponseEntity<byte[]> exportResponse = restTemplate.getForEntity(exportUrl, byte[].class);
             assertEquals(HttpStatus.OK, exportResponse.getStatusCode(),
-                    "実HTTPでの年度末決算書類ダウンロードは成功しなければならない(リダイレクトではなく200)");
+                    "決算額0円なら様式2-3の安全停止対象外であり、通常どおり200でxlsxが返らなければならない");
             byte[] xlsxBytes = exportResponse.getBody();
             assertNotNull(xlsxBytes);
             assertTrue(xlsxBytes.length > 0);
@@ -251,22 +354,12 @@ class Cycle46Take14RemainingAcceptanceTest {
                 Sheet overview = workbook.getSheet("様式２－２");
                 assertNotNull(overview, "様式２－２（年度末総括）シートが生成されていなければならない");
 
-                // テンプレート実測: AE17 = '様式２－２－１　事業別決算書（ふるさと）'!J16
-                // (ExcelExportService#writeFurusato221: row15,col9=totalTransportCost合算)。
                 Row row17 = overview.getRow(16);
                 assertNotNull(row17, "様式２－２のJ17相当行が存在しなければならない");
-
                 Cell ae17 = row17.getCell(30);
-                assertNotNull(ae17, "様式２－２のAE17セルが存在しなければならない");
-                double expected = 9720 + 4000 + 3500;
-                assertEquals(expected, ae17.getNumericCellValue(), 0.001,
-                        "AE17は2-2-1(ふるさと)のJ16を参照する数式であり、"
-                                + "独立計算(9720+4000+3500=17220)と一致しなければならない");
-
-                Cell j17 = row17.getCell(9);
-                assertNotNull(j17, "様式２－２のJ17セルが存在しなければならない");
-                assertEquals(expected, j17.getNumericCellValue(), 0.001,
-                        "J17(=SUM(Q17:AK18))も、ふるさと単独のAE17経由で同じ値と一致しなければならない");
+                assertNotNull(ae17, "様式２－２のAE17セルが存在しなければならない（数式参照経路自体は維持される）");
+                assertEquals(0.0, ae17.getNumericCellValue(), 0.001,
+                        "決算額0円のため、AE17も0円で独立計算と一致する");
             }
         } finally {
             final Integer pid = projectId;

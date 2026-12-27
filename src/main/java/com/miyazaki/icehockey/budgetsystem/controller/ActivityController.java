@@ -628,7 +628,15 @@ public class ActivityController {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition",
                 "attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(fname, "UTF-8").replace("+", "%20"));
-        excelExportService.exportAnnualClosingBook(year, ids, response.getOutputStream());
+        // NG-40是正: 早期preflight通過後、実際の生成呼び出し（exportAnnualClosingBook内部の
+        // Service最終防御）が別トランザクションでの内示・決算額の変化により例外を投げる場合もある。
+        // ここまでヘッダは設定済みだがストリームへは未書込（レスポンス未確定）のため、
+        // 例外時はヘッダを上書きして同じ安全なredirectへ変換できる。
+        try {
+            excelExportService.exportAnnualClosingBook(year, ids, response.getOutputStream());
+        } catch (ExcelExportService.Form23UnsupportedSectionException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "form23_unsupported"));
+        }
     }
 
     // ===== ヘルパー =====

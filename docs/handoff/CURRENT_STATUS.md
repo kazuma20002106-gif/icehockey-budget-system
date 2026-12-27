@@ -1,9 +1,21 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 65
+Handoff通番（最新）: 67
 Open handoffs:
-- 65／Dex(P4)／ふるさと2-3安全停止(NG-39)実装完了レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23.md`
 - 64／CC(P3)／通番61完了後に復元方式の限定PoC・設計／`docs/handoff/P2_Dex_to_CC/cycle_46_restore_integrity_revised.md`
+- 67／Dex(P4)／NG-40〜42是正のレビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23_take2.md`
+
+## Cycle46 NG-39是正Take2: NG-40〜42是正完了（Dex(P4)レビュー待ち）
+
+- P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23_take2.md`。`app.version=v1.28→v1.29`。
+- NG-40: `yearPreview`／`yearDownload`／`exportAnnual`の実際の生成呼び出し（`buildAnnualPreview`／`exportAnnualClosingBook`）自体もtry-catchで包み、早期preflightとの間の競合を同じ安全なredirectへ変換するよう是正。
+- NG-41: `aggregateDecidedCostsByTypeAndCategory`の既知4区分フィルタを撤廃し、未設定・未知種別の決算額も様式2-3判定へ正しく含めるよう是正（副作用で前提が崩れた既存`Cycle46Take14RemainingAcceptanceTest`の1テストを、正しい挙動（区分3は原本に非例示行なし、決算額1円でも必ず安全停止）へ更新）。
+- NG-42: 新規`Cycle46Furusato23ConcurrencyTest.java`でControllerとService呼び出し自体の競合検出・単一トランザクション内snapshot固定をNG-40とは別観点で実証。加えて使い捨て隔離環境2本（検証後削除済み）で実ブラウザから日本語案内・絞り込み条件保持・通常2-4〜2-6出力の非後退を目視確認。
+- `mvn test`281件成功（使い捨て隔離コンテナの合成データのみ、検証後削除済み、既存`budget-system-db-1`等への接続なし）。復元(NG-38)・提出ルール確定は引き続き対象外、配布禁止継続。
+
+## Cycle46 NG-39 P4判定 NG
+
+- `docs/handoff/P4_Rollback/cycle_46_furusato_form23.md`。Controller早期検査後のService例外が未捕捉になる競合（NG-40）、未設定／未知種別の決算額が2-3判定から外れる可能性（NG-41）、snapshot・実ブラウザ実証不足（NG-42）。278件成功はCC報告、Dex未再実行。復元・帳票の受入未完、配布禁止。
 
 ## Cycle46 NG-39是正: ふるさと様式2-3安全停止 実装完了（Dex(P4)レビュー待ち）
 

@@ -524,7 +524,8 @@ public class ExportController {
         }
 
         // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）に書き込める正式な種別行がない
-        // データがあれば、プレビュー生成前に安全停止する。活動名・種別名・金額はURLへ載せない。
+        // データがあれば、プレビュー生成前に早期安全停止する（重いビルドを避けるUX目的）。
+        // 活動名・種別名・金額はURLへ載せない。
         try {
             excelExportService.preflightForm23Compatibility(year, ids);
         } catch (ExcelExportService.Form23UnsupportedSectionException e) {
@@ -535,7 +536,18 @@ public class ExportController {
 
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
                 submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
-        ExcelExportService.AnnualPreviewData preview = excelExportService.buildAnnualPreview(year, ids, info);
+
+        // NG-40是正: 早期preflight通過後、実際の生成呼び出し（buildAnnualPreview内部の
+        // Service最終防御）が別トランザクションでの内示・決算額の変化により例外を投げる場合もある。
+        // モデルへの表示前（レスポンス未確定）のため、ここでも同じ安全なredirectへ変換する。
+        ExcelExportService.AnnualPreviewData preview;
+        try {
+            preview = excelExportService.buildAnnualPreview(year, ids, info);
+        } catch (ExcelExportService.Form23UnsupportedSectionException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "form23_unsupported");
+        }
 
         model.addAttribute("preview", preview);
         model.addAttribute("year", year);
@@ -661,7 +673,17 @@ public class ExportController {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition",
                 "attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(fname, "UTF-8").replace("+", "%20"));
-        excelExportService.exportAnnualClosingBook(year, ids, info, response.getOutputStream());
+        // NG-40是正: 早期preflight通過後、実際の生成呼び出し（exportAnnualClosingBook内部の
+        // Service最終防御）が別トランザクションでの内示・決算額の変化により例外を投げる場合もある。
+        // ここまでヘッダは設定済みだがストリームへは未書込（レスポンス未確定）のため、
+        // 例外時はヘッダを上書きして同じ安全なredirectへ変換できる。
+        try {
+            excelExportService.exportAnnualClosingBook(year, ids, info, response.getOutputStream());
+        } catch (ExcelExportService.Form23UnsupportedSectionException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "form23_unsupported"));
+        }
     }
 
     /**
