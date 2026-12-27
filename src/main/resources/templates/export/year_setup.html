@@ -59,6 +59,16 @@
         <strong>交通費（燃料代・公共交通実費）が0円で有料道路代だけが入力されている参加者を含む活動があるため、出力を中止しました（記載方法が未確定のため）。</strong>
         <p class="mb-0"><strong>金額は変更されていません。</strong>対象の活動を開き、参加者ごとの交通費と有料道路代の内訳を確認してください。</p>
     </div>
+    <div th:if="${error == 'form23_unsupported'}" class="alert alert-danger">
+        <strong>様式2-3（変更実績報告書）に書き込める正式な種別行がないデータがあるため、年度末出力を中止しました。</strong>
+        <ul th:if="${form23Unsupported != null and !form23Unsupported.isEmpty()}" class="mb-2">
+            <li th:each="item : ${form23Unsupported}">
+                <span th:text="${item.budgetTypeLabel}">補助金区分</span>「<span th:text="${item.targetCategory}">種別</span>」
+                （<span th:if="${item.hasAllocated}">内示額あり</span><span th:if="${item.hasAllocated and item.hasDecided}">・</span><span th:if="${item.hasDecided}">決算額あり</span>）
+            </li>
+        </ul>
+        <p class="mb-0"><strong>金額・登録データは変更されていません。</strong>原本の様式2-3は例示行のみのため、誤った欄への自動記載を防ぐ目的で停止しています。区分を絞り込んだ場合でも、同じ年度に登録されているふるさと選手活動支援の内示額が対象に含まれることがあります。提出先の記載ルール（例示行の書換え可否・複数種別の扱い）を確認のうえ、管理者へ連絡してください。</p>
+    </div>
 
     <div th:if="${scope == 'all_year'}" class="alert alert-warning d-flex justify-content-between align-items-center">
         <div><strong>この年度の全活動を対象にしています。</strong> 未印刷・印刷済みの状態は関係ありません。</div>

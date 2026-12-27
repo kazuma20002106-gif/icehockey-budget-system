@@ -615,6 +615,15 @@ public class ActivityController {
             return;
         }
 
+        // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）に書き込める正式な種別行がない
+        // データがあれば、年度末決算書類の生成前に安全停止する。
+        try {
+            excelExportService.preflightForm23Compatibility(year, ids);
+        } catch (ExcelExportService.Form23UnsupportedSectionException e) {
+            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "form23_unsupported"));
+            return;
+        }
+
         String fname = year + "年度_年度末決算書類.xlsx";
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition",

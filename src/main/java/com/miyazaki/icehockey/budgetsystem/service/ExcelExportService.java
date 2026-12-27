@@ -1525,7 +1525,12 @@ public class ExcelExportService {
     /**
      * Cycle 12C: 年度末出力のプレビュー用データを構築する。Excel出力（buildAnnualClosingWorkbook）と
      * 完全に同じビルド処理を通すため、プレビューと実際の出力で数値が食い違うことはない。
+     * NG-39是正(F4): このpublicメソッド自身を@Transactional(readOnly=true)化し、Controller側の
+     * preflightForm23Compatibility呼び出しとは別トランザクションになる点は既存の他preflight群と
+     * 同じ許容された窓だが、本メソッド内部（preflight相当の判定〜Excel生成）は単一スナップショットで
+     * 実行されるようにする（従来はダウンロード経路のexportAnnualClosingBookのみ@Transactionalだった）。
      */
+    @Transactional(readOnly = true)
     public AnnualPreviewData buildAnnualPreview(int year, List<Integer> projectIds, AnnualSubmissionInfo submissionInfo) throws Exception {
         AnnualBuildResult result = buildAnnualClosingWorkbook(year, projectIds, submissionInfo);
         result.workbook.close();
@@ -1554,6 +1559,10 @@ public class ExcelExportService {
         // Dex(P4) NG-9: 年度末ブックも様式2-6(SHEET_26)を含むため、高速代のみの参加者がいれば
         // 黙って2-6から除外されないよう、ここでも安全停止する。
         preflightTollOnlyParticipants(projectIds);
+        // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）も、他のpreflightと同じ位置・同じ
+        // 最終防御として検査する。Controller側のpreflightForm23Compatibility()より後に必ず通るため、
+        // legacy経路や直接Service呼び出し時でも未捕捉の例外ではなく専用例外で安全停止する。
+        preflightForm23Compatibility(year, projectIds);
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         Workbook workbook;
         try (InputStream is = resource.getInputStream()) {
@@ -1825,6 +1834,92 @@ public class ExcelExportService {
         public List<String> getWarnings() { return warnings; }
     }
 
+    /** budgetTypeごとの合計と、budgetTypeId_targetCategory単位の決算額集計をまとめて返す。 */
+    private static class TypeCategoryAggregation {
+        final Map<Integer, CostTotals> totalsByType;
+        final Map<String, CostTotals> byTypeCategory;
+        TypeCategoryAggregation(Map<Integer, CostTotals> totalsByType, Map<String, CostTotals> byTypeCategory) {
+            this.totalsByType = totalsByType;
+            this.byTypeCategory = byTypeCategory;
+        }
+    }
+
+    /**
+     * NG-39是正: budgetTypeId(1=選手強化費/2=トップチーム/3=ふるさと)・種別ごとの決算額集計を行う。
+     * populateAnnual221（2-2-1書込）とpreflightForm23Compatibility（様式2-3の書込可否の事前検査）が
+     * 完全に同一の集計結果を参照するよう、ここで一度だけ計算する（二重定義禁止）。
+     * 費目適合性（annualFormExcessCostLabels）もここで検査し、不適合があれば既存どおり
+     * AnnualFormCompatibilityExceptionで安全停止する（抽出前の挙動を変えない）。
+     */
+    private TypeCategoryAggregation aggregateDecidedCostsByTypeAndCategory(List<Project> allProjects) {
+        Map<Integer, CostTotals> totalsByType = new LinkedHashMap<>();
+        // budgetTypeId_targetCategory 単位の集計。2-2-1内訳欄（選手強化費のみ）と様式2-3（選手強化費・ふるさと）で共用する。
+        Map<String, CostTotals> byTypeCategory = new LinkedHashMap<>();
+
+        for (Project p : allProjects) {
+            Integer bt = p.getBudgetTypeId();
+            if (bt == null || bt < 1 || bt > 3) continue;
+
+            ProjectSummaryExpense summary = summaryMapper.findByProjectId(p.getId());
+            List<ProjectParticipant> participants = getLoadedParticipants(p.getId());
+
+            long transport = 0, accommodation = 0;
+            for (ProjectParticipant part : participants) {
+                if (part.getExpense() != null) {
+                    // Cycle 46: 年度末2-2-1/2-2/2-3も燃料代＋有料道路代を1回だけ合算する。
+                    transport += totalTransportCost(part.getExpense());
+                    accommodation += nz(part.getExpense().getAccommodationCost());
+                }
+            }
+            long travelMisc = 0, parking = 0, rental = 0, compensation = 0, supplies = 0, service = 0;
+            if (summary != null) {
+                travelMisc = (long) nz(summary.getTravelMiscCost()) * participants.size() * nz(summary.getTravelMiscDays());
+                parking = nz(summary.getParkingCost());
+                rental = nz(summary.getRentalCost());
+                compensation = nz(summary.getCompensationCost());
+                supplies = nz(summary.getSuppliesCost());
+                service = nz(summary.getServiceCost());
+            }
+
+            // Cycle 37 F-3: ここでの適合性判定はannualFormExcessCostLabels()に一本化し、
+            // preflightAnnualFormCompatibility()と同じルールを共有する。広い IllegalStateException
+            // ではなく、Controller側が識別してExcel生成前の安全なredirectへ変換できる専用例外を使う。
+            // 通常はController側のpreflightAnnualFormCompatibility()が先に検査を通しているため、
+            // ここに到達するのはlegacy経路や直接Service呼び出し時の最終防御としてのみ。
+            List<String> excess = annualFormExcessCostLabels(bt, summary, participants.size());
+            if (!excess.isEmpty()) {
+                throw new AnnualFormCompatibilityException(
+                        List.of(new AnnualFormIncompatibility(p.getName(), budgetTypeLabel(bt), excess)));
+            }
+
+            CostTotals totals = totalsByType.computeIfAbsent(bt, k -> new CostTotals());
+            totals.transport += transport;
+            totals.accommodation += accommodation;
+            totals.travelMisc += travelMisc;
+            totals.parking += parking;
+            totals.rental += rental;
+            totals.compensation += compensation;
+            totals.supplies += supplies;
+            totals.service += service;
+
+            if (isKnownCategory(p.getTargetCategory())) {
+                String key = bt + "_" + p.getTargetCategory();
+                CostTotals catTotals = byTypeCategory.computeIfAbsent(key, k -> new CostTotals());
+                catTotals.transport += transport;
+                catTotals.accommodation += accommodation;
+                catTotals.travelMisc += travelMisc;
+                catTotals.parking += parking;
+                catTotals.rental += rental;
+                catTotals.compensation += compensation;
+                catTotals.supplies += supplies;
+                catTotals.service += service;
+            }
+            // 種別が未設定/不明な事業は、J列の総額には含まれるが内訳欄・様式2-3には反映できない
+            // （内訳欄・様式2-3の対象行は種別4区分の固定枠のため）。既知の制約。
+        }
+        return new TypeCategoryAggregation(totalsByType, byTypeCategory);
+    }
+
     /**
      * budgetTypeId(1=選手強化費/2=トップチーム/3=ふるさと)ごとに費目を集計し、
      * 各2-2-1シートへ書き込む。各区分が対応していない費目（例:トップチームの旅行雑費・駐車料、
@@ -1928,71 +2023,12 @@ public class ExcelExportService {
         writeSafeNumeric(workbook.getSheet(SHEET_22), 1, 7, rYear); // 選手強化費: H2 (0-indexed r=1, c=7)
         writeSafeNumeric(workbook.getSheet(SHEET_22_1_TOP), 2, 7, rYear); // トップチーム: H3 (0-indexed r=2, c=7)
         writeSafeNumeric(workbook.getSheet(SHEET_22_1_FURUSATO), 2, 7, rYear); // ふるさと: H3 (0-indexed r=2, c=7)
-        Map<Integer, CostTotals> totalsByType = new LinkedHashMap<>();
-        // budgetTypeId_targetCategory 単位の集計。2-2-1内訳欄（選手強化費のみ）と様式2-3（選手強化費・ふるさと）で共用する。
-        Map<String, CostTotals> byTypeCategory = new LinkedHashMap<>();
 
-        for (Project p : allProjects) {
-            Integer bt = p.getBudgetTypeId();
-            if (bt == null || bt < 1 || bt > 3) continue;
-
-            ProjectSummaryExpense summary = summaryMapper.findByProjectId(p.getId());
-            List<ProjectParticipant> participants = getLoadedParticipants(p.getId());
-
-            long transport = 0, accommodation = 0;
-            for (ProjectParticipant part : participants) {
-                if (part.getExpense() != null) {
-                    // Cycle 46: 年度末2-2-1/2-2/2-3も燃料代＋有料道路代を1回だけ合算する。
-                    transport += totalTransportCost(part.getExpense());
-                    accommodation += nz(part.getExpense().getAccommodationCost());
-                }
-            }
-            long travelMisc = 0, parking = 0, rental = 0, compensation = 0, supplies = 0, service = 0;
-            if (summary != null) {
-                travelMisc = (long) nz(summary.getTravelMiscCost()) * participants.size() * nz(summary.getTravelMiscDays());
-                parking = nz(summary.getParkingCost());
-                rental = nz(summary.getRentalCost());
-                compensation = nz(summary.getCompensationCost());
-                supplies = nz(summary.getSuppliesCost());
-                service = nz(summary.getServiceCost());
-            }
-
-            // Cycle 37 F-3: ここでの適合性判定はannualFormExcessCostLabels()に一本化し、
-            // preflightAnnualFormCompatibility()と同じルールを共有する。広い IllegalStateException
-            // ではなく、Controller側が識別してExcel生成前の安全なredirectへ変換できる専用例外を使う。
-            // 通常はController側のpreflightAnnualFormCompatibility()が先に検査を通しているため、
-            // ここに到達するのはlegacy経路や直接Service呼び出し時の最終防御としてのみ。
-            List<String> excess = annualFormExcessCostLabels(bt, summary, participants.size());
-            if (!excess.isEmpty()) {
-                throw new AnnualFormCompatibilityException(
-                        List.of(new AnnualFormIncompatibility(p.getName(), budgetTypeLabel(bt), excess)));
-            }
-
-            CostTotals totals = totalsByType.computeIfAbsent(bt, k -> new CostTotals());
-            totals.transport += transport;
-            totals.accommodation += accommodation;
-            totals.travelMisc += travelMisc;
-            totals.parking += parking;
-            totals.rental += rental;
-            totals.compensation += compensation;
-            totals.supplies += supplies;
-            totals.service += service;
-
-            if (isKnownCategory(p.getTargetCategory())) {
-                String key = bt + "_" + p.getTargetCategory();
-                CostTotals catTotals = byTypeCategory.computeIfAbsent(key, k -> new CostTotals());
-                catTotals.transport += transport;
-                catTotals.accommodation += accommodation;
-                catTotals.travelMisc += travelMisc;
-                catTotals.parking += parking;
-                catTotals.rental += rental;
-                catTotals.compensation += compensation;
-                catTotals.supplies += supplies;
-                catTotals.service += service;
-            }
-            // 種別が未設定/不明な事業は、J列の総額には含まれるが内訳欄・様式2-3には反映できない
-            // （内訳欄・様式2-3の対象行は種別4区分の固定枠のため）。既知の制約。
-        }
+        // NG-39是正: budgetTypeId_targetCategory単位の集計は、preflightForm23Compatibility()とも
+        // 完全に同一のロジックを共有するため、aggregateDecidedCostsByTypeAndCategory()へ抽出した（二重定義禁止）。
+        TypeCategoryAggregation agg = aggregateDecidedCostsByTypeAndCategory(allProjects);
+        Map<Integer, CostTotals> totalsByType = agg.totalsByType;
+        Map<String, CostTotals> byTypeCategory = agg.byTypeCategory;
 
         Map<String, CostTotals> trainingByCategory = new LinkedHashMap<>();
         for (Map.Entry<String, CostTotals> e : byTypeCategory.entrySet()) {
@@ -2155,12 +2191,8 @@ public class ExcelExportService {
         // 下記の不可侵エリア・クリア処理とは無関係の独立したセルへの書込みであり、既存の順序に影響しない。
         writeSafe(sheet, 0, 21, IDENTITY_SPORT_NAME);
 
-        List<BudgetAllocation> allocations = budgetAllocationMapper.findByFiscalYear(fiscalYear);
-        Map<String, Long> allocatedByKey = new LinkedHashMap<>();
-        for (BudgetAllocation a : allocations) {
-            long amount = a.getAllocatedAmount() == null ? 0L : a.getAllocatedAmount();
-            allocatedByKey.put(a.getBudgetTypeId() + "_" + a.getTargetCategory(), amount);
-        }
+        // NG-39是正: preflightForm23Compatibility()と同一のallocatedByKey構築ロジックを共有する（二重定義禁止）。
+        Map<String, Long> allocatedByKey = buildAllocatedByKey(fiscalYear);
 
         // Cycle 28 Take2: 上部（1〜23行）のうち、実測で確認した残存実データ8セルのみクリアする。
         // B17(種別/補助金名), K17(内示額), T17(移動額), AC17(移動先), AM17/AO17/AM18/AO18(内訳補助セル)。
@@ -2234,14 +2266,125 @@ public class ExcelExportService {
 
             int row1idx = findCategoryRow(sheet, rowStart, rowEnd, category);
             if (row1idx == -1) {
-                throw new IllegalStateException(budgetTypeLabel(budgetTypeId) + "「" + category
-                        + "」に内示額または決算額のデータがありますが、様式２－３（" + rowStart + "〜" + rowEnd + "行）に該当する種別の行が見つかりません。"
-                        + "年度末出力を中止しました。原本テンプレートまたは種別名を確認してください。");
+                // NG-39是正: 通常はpreflightForm23Compatibility()がController側で先に検出し安全な
+                // redirectへ変換するため、ここに到達するのはlegacy経路や直接Service呼び出し時の
+                // 最終防御としてのみ。広いIllegalStateExceptionではなく専用例外を投げる。
+                throw new Form23UnsupportedSectionException(List.of(
+                        new Form23Unsupported(budgetTypeLabel(budgetTypeId), category, allocated > 0, decided > 0)));
             }
             writeSafeNumeric(sheet, row1idx - 1, 10, allocated); // K列: 内示額
             writeSafeNumeric(sheet, row1idx - 1, 19, decided);   // T列: 移動後の総額（決算額）
         }
         return sectionTotal;
+    }
+
+    /** NG-39是正: 1件の区分・種別について、様式2-3に書き込める正式な種別行がないことを表す。金額は含めない。 */
+    public static class Form23Unsupported {
+        private final String budgetTypeLabel;
+        private final String targetCategory;
+        private final boolean hasAllocated;
+        private final boolean hasDecided;
+
+        public Form23Unsupported(String budgetTypeLabel, String targetCategory, boolean hasAllocated, boolean hasDecided) {
+            this.budgetTypeLabel = budgetTypeLabel;
+            this.targetCategory = targetCategory;
+            this.hasAllocated = hasAllocated;
+            this.hasDecided = hasDecided;
+        }
+
+        public String getBudgetTypeLabel() { return budgetTypeLabel; }
+        public String getTargetCategory() { return targetCategory; }
+        public boolean isHasAllocated() { return hasAllocated; }
+        public boolean isHasDecided() { return hasDecided; }
+    }
+
+    /**
+     * NG-39是正: 様式2-3の該当区分・行範囲に、内示額または決算額のデータがあるのに書き込める
+     * 正式な種別行（非例示行）が見つからない場合に、Excel生成前に安全停止するための専用例外。
+     * 原本の例示行への無断上書き・金額欠落・未捕捉の広いIllegalStateExceptionを防ぐ。
+     */
+    public static class Form23UnsupportedSectionException extends RuntimeException {
+        private final List<Form23Unsupported> items;
+
+        public Form23UnsupportedSectionException(List<Form23Unsupported> items) {
+            super("様式２－３に書き込める正式な種別行がないデータがあります");
+            this.items = items;
+        }
+
+        public List<Form23Unsupported> getItems() { return items; }
+    }
+
+    /** NG-39是正: populateForm23()とpreflightForm23Compatibility()が共有する内示額マップ構築（二重定義禁止）。 */
+    private Map<String, Long> buildAllocatedByKey(int fiscalYear) {
+        List<BudgetAllocation> allocations = budgetAllocationMapper.findByFiscalYear(fiscalYear);
+        Map<String, Long> allocatedByKey = new LinkedHashMap<>();
+        for (BudgetAllocation a : allocations) {
+            long amount = a.getAllocatedAmount() == null ? 0L : a.getAllocatedAmount();
+            allocatedByKey.put(a.getBudgetTypeId() + "_" + a.getTargetCategory(), amount);
+        }
+        return allocatedByKey;
+    }
+
+    /**
+     * NG-39是正: 年度末出力（様式2-3を含む出力）のExcel生成前に、読み取り専用で安全停止対象を検出する。
+     * populateForm23()・writeForm23Section()・findCategoryRow()と完全に同一の判定ロジックを共有し、
+     * 二重定義しない。区分1（選手強化費, 25〜28行）・区分3（ふるさと, 33行。原本は例示行のみ）の
+     * 両方を検査し、該当する不適合をすべて集めてから一括で例外化する（1件見つけて即停止ではなく、
+     * 利用者が一度で全体像を把握できるようにする）。DB更新・Excel作成・金額の変更は一切行わない。
+     * 区分3の内示額は年度全体（projectIdsの絞り込みとは無関係）で判定する既存のpopulateForm23の
+     * 仕様と一致させるため、allocatedByKeyはfiscalYearのみから構築する。
+     */
+    public void preflightForm23Compatibility(int fiscalYear, List<Integer> projectIds) {
+        List<Project> allProjects = new ArrayList<>();
+        if (projectIds != null) {
+            for (int id : projectIds) {
+                Project p = projectMapper.findById(id);
+                if (p != null) allProjects.add(p);
+            }
+        }
+        TypeCategoryAggregation agg = aggregateDecidedCostsByTypeAndCategory(allProjects);
+        Map<String, Long> allocatedByKey = buildAllocatedByKey(fiscalYear);
+
+        List<Form23Unsupported> problems = new ArrayList<>();
+        ClassPathResource resource = new ClassPathResource("書類.xlsx");
+        try (InputStream is = resource.getInputStream();
+             Workbook workbook = WorkbookFactory.create(is)) {
+            Sheet sheet23 = workbook.getSheet(SHEET_23);
+            if (sheet23 != null) {
+                collectForm23Unsupported(sheet23, 1, FORM23_TRAINING_ROW_START, FORM23_TRAINING_ROW_END,
+                        agg.byTypeCategory, allocatedByKey, problems);
+                collectForm23Unsupported(sheet23, 3, FORM23_FURUSATO_ROW_START, FORM23_FURUSATO_ROW_END,
+                        agg.byTypeCategory, allocatedByKey, problems);
+            }
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("様式２－３テンプレートの読み込みに失敗しました", e);
+        }
+        if (!problems.isEmpty()) {
+            throw new Form23UnsupportedSectionException(problems);
+        }
+    }
+
+    /**
+     * writeForm23Section()と同じ対象（内示額または決算額がある区分・種別）を読み取り専用で走査し、
+     * findCategoryRow()で一致する非例示行が見つからないものをすべてproblemsへ集める。
+     */
+    private void collectForm23Unsupported(Sheet sheet, int budgetTypeId, int rowStart, int rowEnd,
+            Map<String, CostTotals> byTypeCategory, Map<String, Long> allocatedByKey, List<Form23Unsupported> problems) {
+        java.util.LinkedHashSet<String> categories = new java.util.LinkedHashSet<>();
+        String prefix = budgetTypeId + "_";
+        for (String k : byTypeCategory.keySet()) if (k.startsWith(prefix)) categories.add(k.substring(prefix.length()));
+        for (String k : allocatedByKey.keySet()) if (k.startsWith(prefix)) categories.add(k.substring(prefix.length()));
+
+        for (String category : categories) {
+            long allocated = allocatedByKey.getOrDefault(prefix + category, 0L);
+            CostTotals t = byTypeCategory.getOrDefault(prefix + category, new CostTotals());
+            long decided = t.total();
+            if (allocated == 0 && decided == 0) continue; // 内示額も決算額も0円なら対象外（既存契約どおり）
+
+            if (findCategoryRow(sheet, rowStart, rowEnd, category) == -1) {
+                problems.add(new Form23Unsupported(budgetTypeLabel(budgetTypeId), category, allocated > 0, decided > 0));
+            }
+        }
     }
 
     /**

@@ -75,6 +75,9 @@
     <div th:if="${error == 'toll_validation'}" class="alert alert-danger">
         有料道路代の入力内容に誤りがあるため、保存を中止しました（変更は反映されていません）。区間・金額・交通手段を確認してください。
     </div>
+    <div th:if="${error == 'form23_unsupported'}" class="alert alert-danger">
+        様式2-3（変更実績報告書）に書き込める正式な種別行がないデータがあるため、年度末出力を中止しました（金額・登録データは変更されていません）。原本の様式2-3は例示行のみのため、誤った欄への自動記載を防ぐ目的で停止しています。提出先の記載ルールを確認のうえ、管理者へ連絡してください。
+    </div>
 
     <!-- 絞り込み -->
     <form method="get" action="/activity" class="card border-0 shadow-sm p-2 mb-3">

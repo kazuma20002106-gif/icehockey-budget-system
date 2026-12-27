@@ -165,8 +165,14 @@ class Cycle46Take2RemainingAcceptanceTest {
         }
     }
 
+    /**
+     * NG-39是正（通番61、Dex(P2)契約 docs/handoff/P2_Dex_to_CC/cycle_46_furusato_form23.md）により、
+     * この再現シナリオは安全なredirect（302→既存一覧へ日本語案内）へ是正済み。本テストは旧Take2時点の
+     * 「未捕捉のHTTP 500になる」という欠陥の再現ではなく、是正後の回帰確認として残す
+     * （HTTP 500にならないこと・最終的に安全な案内画面が表示されることを検証する）。
+     */
     @Test
-    void furusatoKnownCategoryAllocation_annualExport_throwsUncaughtIllegalStateException_notSafeRedirect() throws Exception {
+    void furusatoKnownCategoryAllocation_annualExport_nowSafelyRedirectsNotHttp500() throws Exception {
         Integer originalActiveUserId = userSettingService.getActiveUserId();
         Integer createdUserId = null;
         Integer projectId = null;
@@ -237,14 +243,16 @@ class Cycle46Take2RemainingAcceptanceTest {
 
             String exportUrl = "http://localhost:" + port + "/activity/export/annual"
                     + "?year=" + fiscalYear + "&budgetTypeId=3&month=" + thisMonth;
-            ResponseEntity<byte[]> exportResponse = restTemplate.getForEntity(exportUrl, byte[].class);
+            ResponseEntity<String> exportResponse = restTemplate.getForEntity(exportUrl, String.class);
 
-            // 現状の実証: 他の非互換ケース（AnnualFormCompatibilityException等）と異なり、
-            // この経路にはpreflightの安全なredirectがなく、IllegalStateExceptionが
-            // 未捕捉のままControllerへ伝播し、HTTP 500で終わる。
-            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, exportResponse.getStatusCode(),
-                    "現状、ふるさとの既知カテゴリ内示額は安全なredirectではなく未捕捉の500で終わる"
-                            + "（cycle_46_furusato_category_investigation.mdの根本原因の再実証）");
+            // NG-39是正後: preflightForm23Compatibility()がExcel生成前に検出し、/activityへ
+            // 安全にredirectされる（TestRestTemplateはGETのリダイレクトを既定で追従するため、
+            // 最終応答は/activity一覧ページの200になる）。もはやHTTP 500にはならない。
+            assertEquals(HttpStatus.OK, exportResponse.getStatusCode(),
+                    "NG-39是正後は安全なredirectとなり、HTTP 500にならない");
+            assertTrue(exportResponse.getBody() != null
+                            && exportResponse.getBody().contains("様式2-3"),
+                    "最終的に様式2-3の安全停止案内が表示されなければならない: " + exportResponse.getBody());
         } finally {
             final Integer pid = projectId;
             if (pid != null) {

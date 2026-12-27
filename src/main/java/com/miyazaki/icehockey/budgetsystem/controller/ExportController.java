@@ -424,6 +424,21 @@ public class ExportController {
                 model.addAttribute("annualFormIncompatibilities", e.getIncompatibilities());
             }
         }
+
+        // NG-39是正: 様式2-3の安全停止で戻ってきた場合も、同様に活動名・金額はURLへ載せず、
+        // 同じ絞り込み条件から読み取り専用で再取得して対象区分・種別を表示する（DB更新は行わない）。
+        if ("form23_unsupported".equals(error)) {
+            boolean allYear = "all_year".equals(normalizedScope);
+            List<Project> projects = allYear
+                    ? projectMapper.findFiltered(year, null, null, null, null, null)
+                    : projectMapper.findFiltered(year, budgetTypeId, month, targetCategory, projectName, null);
+            List<Integer> ids = projects.stream().map(Project::getId).collect(Collectors.toList());
+            try {
+                excelExportService.preflightForm23Compatibility(year, ids);
+            } catch (ExcelExportService.Form23UnsupportedSectionException e) {
+                model.addAttribute("form23Unsupported", e.getItems());
+            }
+        }
         return "export/year_setup";
     }
 
@@ -506,6 +521,16 @@ public class ExportController {
             return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     "toll_only_participant");
+        }
+
+        // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）に書き込める正式な種別行がない
+        // データがあれば、プレビュー生成前に安全停止する。活動名・種別名・金額はURLへ載せない。
+        try {
+            excelExportService.preflightForm23Compatibility(year, ids);
+        } catch (ExcelExportService.Form23UnsupportedSectionException e) {
+            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "form23_unsupported");
         }
 
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
@@ -615,6 +640,17 @@ public class ExportController {
             response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
                     submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
                     "toll_only_participant"));
+            return;
+        }
+
+        // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）に書き込める正式な種別行がない
+        // データがあれば、ダウンロード生成前(Content-Type/header設定より前)に安全停止する。
+        try {
+            excelExportService.preflightForm23Compatibility(year, ids);
+        } catch (ExcelExportService.Form23UnsupportedSectionException e) {
+            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
+                    "form23_unsupported"));
             return;
         }
 

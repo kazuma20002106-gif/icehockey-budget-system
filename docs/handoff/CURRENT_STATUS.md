@@ -1,10 +1,31 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 62
+Handoff通番（最新）: 65
 Open handoffs:
-- 53／Air(P1)／安全な復元方式の再設計／`docs/handoff/P4_Rollback/cycle_46_restore_integrity.md`
-- 62／Dex(P4)／残帳票受入Take3（様式2-4宿泊費）レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_remaining_acceptance_take3.md`
-- 61／CC(P3)／通番59作業完了につき、ふるさと2-3安全停止の実装に着手／`docs/handoff/P2_Dex_to_CC/cycle_46_furusato_form23.md`
+- 65／Dex(P4)／ふるさと2-3安全停止(NG-39)実装完了レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23.md`
+- 64／CC(P3)／通番61完了後に復元方式の限定PoC・設計／`docs/handoff/P2_Dex_to_CC/cycle_46_restore_integrity_revised.md`
+
+## Cycle46 NG-39是正: ふるさと様式2-3安全停止 実装完了（Dex(P4)レビュー待ち）
+
+- P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23.md`。`app.version=v1.27→v1.28`。
+- 通番61（Dex(P2)契約）に基づき、`preflightForm23Compatibility`（専用例外`Form23UnsupportedSectionException`、金額非含有）を新設し、`populateForm23`/`writeForm23Section`/`findCategoryRow`と完全に同一ロジックを共有（二重定義解消のため集計・内示額マップ構築を共有ヘルパーへ抽出）。年度末出力の4経路（preview/download/legacy annual/Service内部最終防御）すべてに安全停止を追加し、URLには固定エラーコードのみ（活動名・種別名・金額は非含有）。
+- 既存の潜在的ギャップとして`buildAnnualPreview`に`@Transactional(readOnly=true)`が欠落していたことを発見し、F4（同一snapshot要求）対応として追加した。
+- 使い捨て隔離コンテナの合成データのみでF23-1〜F23-6を新規テスト6件で検証、既存の旧再現テスト1件を是正後の回帰確認へ更新。`mvn test`278件成功。既存`budget-system-db-1`等への接続なし、本番無変更を確認。
+- 復元(NG-38)・提出ルール自体の確定（利用者確認待ち）は対象外、継続して配布禁止。
+
+## Cycle46 復元再設計 Dex(P2)監査
+
+- `docs/handoff/P2_Dex_to_CC/cycle_46_restore_integrity_revised.md`。Air案は隔離の方向性を評価するが、既存volume内消去・上書き、別版との共有volume・排他、検証証拠の限界が残り製品実装未承認。CCは通番61終了後、合成データだけの限定PoCと切替案の調査。暫定停止解除・配布禁止継続。
+
+## Cycle46 安全な復元方式の再設計（NG-38）: Air(P1)改訂Blueprint完了
+
+- Air(P1)改訂設計書を作成済み: `docs/handoff/P1_Air_Blueprint/cycle_46_restore_integrity_revised.md`（受領53対応）。
+- 設計方針: 同一MySQL内スキーマ・`root`実行・正規表現依存・本番全DROPをすべて廃止。Stage 1（`--network none`・本番volume非マウント・非特権専用ユーザーの使い捨てMySQLコンテナで未知dumpを検証＋純粋テーブル/データのみ無害化再ダンプ）→ Stage 2（事前安全バックアップ自体の復元可能性を隔離検証）→ Stage 3（無害化済み再ダンプのみでクリーンvolume事前構築）→ Stage 4（既存volumeの物理退避後に切替・ヘルス確認）の4段階設計。TOCTOU防止・排他ロック・容量検査・外部メッセージ欠落フォールバック・段階別復旧マトリクスを定義。
+- 並行作業: 通番61（CCによるふるさと2-3安全停止実装）は継続中。復元機能の実装はDex(P2)再監査承認まで着手禁止。配布禁止継続。
+
+## Cycle46 帳票受入Take3 P4 限定的前進
+
+- `docs/handoff/P4_Dex_Review/cycle_46_remaining_acceptance_take3.md`。2-4宿泊費の単一・複数活動テストは限定的前進。年度集計やプレビューを含む全反映先の検証は未完。272件成功はCC報告、Dex再実行なし。復元NG-38とNG-39は継続、配布禁止。
 
 ## Cycle46 残る受入試験 Take3: 様式2-4宿泊費の単一/複数活動検証完了（Dex(P4)レビュー待ち）
 
