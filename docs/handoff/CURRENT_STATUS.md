@@ -1,9 +1,21 @@
 # CURRENT STATUS
 
-Handoff通番（最新）: 67
+Handoff通番（最新）: 69
 Open handoffs:
 - 64／CC(P3)／通番61完了後に復元方式の限定PoC・設計／`docs/handoff/P2_Dex_to_CC/cycle_46_restore_integrity_revised.md`
-- 67／Dex(P4)／NG-40〜42是正のレビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23_take2.md`
+- 69／Dex(P4)／Take3レビュー待ち／`docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23_take3.md`
+
+## Cycle46 NG-39是正Take3: NG-43〜45是正完了（Dex(P4)レビュー待ち）
+
+- P3報告: `docs/handoff/P3_CC_to_Dex/cycle_46_furusato_form23_take3.md`。`app.version=v1.29→v1.30`。
+- NG-43: `findCategoryRow`の部分一致フォールバックを、検索対象(category)自体が既知4区分(`KNOWN_TARGET_CATEGORIES`)のいずれかである場合のみ許可するよう是正。未知種別（「男子」等の部分文字列一致含む）は常に完全一致のみを試み、既存の正式行へ誤って寄せられないことを新規テスト4件で確認。
+- NG-44: `setupRedirectUrl`/`activityRedirectUrl`（他の多数のエラーコードが共用する既存helper）は変更せず、form23_unsupported専用の最小URLビルダーを新設して業務値（targetCategory・projectName・団体名・代表者名）をURLから除去し、Spring標準FlashMap機構へ移動。実装中に「手動`response.sendRedirect()`経路ではFlashMapが自動保存されない」というSpringの挙動を発見し、`FlashMapManager.saveOutputFlashMap()`を明示呼び出しする方式へ修正。ダウンロード2経路の遅延例外catchに`response.reset()`を追加しxlsxヘッダを確実に取り消し。実HTTP・実302レスポンス・セッションCookie追跡・flash復元による入力保持を新規テスト2件で確認。
+- NG-45: `ExcelExportService`にテスト専用同期フック`NG_45_TEST_HOOK`／`NG_40_TEST_HOOK`（本番は常にno-op）を新設し、CountDownLatch+ExecutorServiceで公開入口`buildAnnualPreview`/`exportAnnualClosingBook`自身の内部でのsnapshot一貫性（検査直後・生成前の競合コミットが生成結果に反映されないこと）を実スレッド並行実行・sleepなしで実証。
+- `mvn test`289件成功（使い捨て隔離コンテナ`cc-ng4345-mysql`の合成データのみ、検証後削除済み、既存`budget-system-db-1`等への接続なし）。復元(NG-38)・提出ルール確定は引き続き対象外、配布禁止継続。
+
+## Cycle46 NG-39 Take2 P4判定 NG
+
+- `docs/handoff/P4_Rollback/cycle_46_furusato_form23_take2.md`。未知種別の部分一致による誤分類の可能性、Service例外時のxlsxヘッダとURLへの業務情報、実Service内部snapshotの実証を是正・検証。281件成功はCC報告、Dex独立再実行なし。復元NG-38も未完、配布禁止。
 
 ## Cycle46 NG-39是正Take2: NG-40〜42是正完了（Dex(P4)レビュー待ち）
 

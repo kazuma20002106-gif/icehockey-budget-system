@@ -388,6 +388,20 @@ public class ExportController {
         // 明示的に引き継ぐことでall_yearを維持する。
         String normalizedScope = "all_year".equals(scope) ? "all_year" : "filtered";
 
+        // NG-44是正: form23_unsupportedの安全停止からの戻り時は、targetCategory・projectName・
+        // 提出情報をURLへ載せず、Spring標準のflash属性（セッション側のみ、1回限り）で受け取る。
+        // ここでリクエストパラメータ（通常はURLに載る他のエラーコードの場合は非null）を優先しつつ、
+        // null（form23_unsupportedの場合）であればflash由来のModel値へフォールバックすることで、
+        // 以降の表示・再検査ロジックを変更せずに済ませる。
+        targetCategory = resolveFlashString(model, "targetCategory", targetCategory);
+        projectName = resolveFlashString(model, "projectName", projectName);
+        submitYear = resolveFlashInteger(model, "submitYear", submitYear);
+        submitMonth = resolveFlashInteger(model, "submitMonth", submitMonth);
+        submitDay = resolveFlashInteger(model, "submitDay", submitDay);
+        organizationNamePart1 = resolveFlashString(model, "organizationNamePart1", organizationNamePart1);
+        organizationNamePart2 = resolveFlashString(model, "organizationNamePart2", organizationNamePart2);
+        representativeTitleAndName = resolveFlashString(model, "representativeTitleAndName", representativeTitleAndName);
+
         model.addAttribute("year", year);
         model.addAttribute("years", availableFiscalYears());
         model.addAttribute("budgetTypeId", budgetTypeId);
@@ -455,7 +469,8 @@ public class ExportController {
                               @RequestParam("organizationNamePart1") String organizationNamePart1,
                               @RequestParam("organizationNamePart2") String organizationNamePart2,
                               @RequestParam("representativeTitleAndName") String representativeTitleAndName,
-                              Model model) throws Exception {
+                              Model model,
+                              org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) throws Exception {
         // Cycle 28 Take1: "all_year"は年度以外の4条件(補助金区分・月・種別・事業名)を無視して年度内全活動を対象にする。
         // 通常の"filtered"（既定値）は従来どおり現在の絞り込み条件を維持する。印刷状態はどちらも対象外（既存どおりnull）。
         boolean allYear = "all_year".equals(scope);
@@ -525,13 +540,16 @@ public class ExportController {
 
         // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）に書き込める正式な種別行がない
         // データがあれば、プレビュー生成前に早期安全停止する（重いビルドを避けるUX目的）。
-        // 活動名・種別名・金額はURLへ載せない。
+        // NG-44是正: 活動名・種別名・団体名・代表者名はURLへ載せず、Spring標準のflash属性
+        // （SessionFlashMapManager。サーバー側のみに保持され、1回の消費後またはタイムアウトで
+        // 自動的に消える）へ保持して入力を保持する。setupRedirectUrl()は他のエラーコードでも
+        // 共用される既存helperであり、form23_unsupported以外の挙動は変更しない。
         try {
             excelExportService.preflightForm23Compatibility(year, ids);
         } catch (ExcelExportService.Form23UnsupportedSectionException e) {
-            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
-                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
-                    "form23_unsupported");
+            putForm23FlashAttributes(redirectAttributes, targetCategory, projectName,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
+            return "redirect:" + form23UnsupportedRedirectUrl(year, budgetTypeId, month, scope);
         }
 
         ExcelExportService.AnnualSubmissionInfo info = buildSubmissionInfo(
@@ -544,9 +562,9 @@ public class ExportController {
         try {
             preview = excelExportService.buildAnnualPreview(year, ids, info);
         } catch (ExcelExportService.Form23UnsupportedSectionException e) {
-            return "redirect:" + setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
-                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
-                    "form23_unsupported");
+            putForm23FlashAttributes(redirectAttributes, targetCategory, projectName,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
+            return "redirect:" + form23UnsupportedRedirectUrl(year, budgetTypeId, month, scope);
         }
 
         model.addAttribute("preview", preview);
@@ -581,6 +599,7 @@ public class ExportController {
                              @RequestParam("organizationNamePart1") String organizationNamePart1,
                              @RequestParam("organizationNamePart2") String organizationNamePart2,
                              @RequestParam("representativeTitleAndName") String representativeTitleAndName,
+                             jakarta.servlet.http.HttpServletRequest request,
                              HttpServletResponse response) throws Exception {
         boolean allYear = "all_year".equals(scope);
         List<Project> projects = allYear
@@ -657,12 +676,13 @@ public class ExportController {
 
         // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）に書き込める正式な種別行がない
         // データがあれば、ダウンロード生成前(Content-Type/header設定より前)に安全停止する。
+        // NG-44是正: 活動名・種別名・団体名・代表者名はURLへ載せず、flash属性へ保持する。
         try {
             excelExportService.preflightForm23Compatibility(year, ids);
         } catch (ExcelExportService.Form23UnsupportedSectionException e) {
-            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
-                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
-                    "form23_unsupported"));
+            putForm23FlashAttributes(request, response, targetCategory, projectName,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
+            response.sendRedirect(form23UnsupportedRedirectUrl(year, budgetTypeId, month, scope));
             return;
         }
 
@@ -675,14 +695,98 @@ public class ExportController {
                 "attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(fname, "UTF-8").replace("+", "%20"));
         // NG-40是正: 早期preflight通過後、実際の生成呼び出し（exportAnnualClosingBook内部の
         // Service最終防御）が別トランザクションでの内示・決算額の変化により例外を投げる場合もある。
-        // ここまでヘッダは設定済みだがストリームへは未書込（レスポンス未確定）のため、
-        // 例外時はヘッダを上書きして同じ安全なredirectへ変換できる。
+        // ここまでヘッダは設定済みだがストリームへは未書込（レスポンス未確定）のため安全に取り消せる。
+        // NG-44是正: response.reset()でxlsx用に設定済みのContent-Type/Content-Dispositionを確実に
+        // 消してから（レスポンス未コミットのため可能）、同じ安全なredirectへ変換する。
         try {
             excelExportService.exportAnnualClosingBook(year, ids, info, response.getOutputStream());
         } catch (ExcelExportService.Form23UnsupportedSectionException e) {
-            response.sendRedirect(setupRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, scope,
-                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName,
-                    "form23_unsupported"));
+            response.reset();
+            putForm23FlashAttributes(request, response, targetCategory, projectName,
+                    submitYear, submitMonth, submitDay, organizationNamePart1, organizationNamePart2, representativeTitleAndName);
+            response.sendRedirect(form23UnsupportedRedirectUrl(year, budgetTypeId, month, scope));
+        }
+    }
+
+    /** NG-44是正: リクエストパラメータがnull（URLに載っていない）な場合のみ、flash由来のModel値を使う。 */
+    private String resolveFlashString(Model model, String key, String requestValue) {
+        if (requestValue != null) return requestValue;
+        Object v = model.asMap().get(key);
+        return (v instanceof String) ? (String) v : null;
+    }
+
+    /** NG-44是正: resolveFlashString()のInteger版。 */
+    private Integer resolveFlashInteger(Model model, String key, Integer requestValue) {
+        if (requestValue != null) return requestValue;
+        Object v = model.asMap().get(key);
+        return (v instanceof Integer) ? (Integer) v : null;
+    }
+
+    /**
+     * NG-44是正: form23_unsupported専用の最小リダイレクトURL。既存のsetupRedirectUrl()は他の多数の
+     * エラーコードと共用されているため変更せず、この機能だけ専用のURLビルダーを新設する。
+     * year/budgetTypeId/month/scopeは絞り込み条件の再現に必要な非業務値のため維持し、
+     * targetCategory・projectName・団体名・代表者名はURLへ一切含めない（flash属性側で保持する）。
+     */
+    private String form23UnsupportedRedirectUrl(int year, Integer budgetTypeId, Integer month, String scope) {
+        return org.springframework.web.util.UriComponentsBuilder.fromPath("/export/year/setup")
+                .queryParam("year", year)
+                .queryParamIfPresent("budgetTypeId", java.util.Optional.ofNullable(budgetTypeId))
+                .queryParamIfPresent("month", java.util.Optional.ofNullable(month))
+                .queryParamIfPresent("scope", java.util.Optional.ofNullable(scope))
+                .queryParam("error", "form23_unsupported")
+                .encode(java.nio.charset.StandardCharsets.UTF_8)
+                .build()
+                .toUriString();
+    }
+
+    /**
+     * NG-44是正: Spring標準のRedirectAttributes経由（"redirect:"を返すハンドラ用）でflash属性へ保持する。
+     * Spring既定のSessionFlashMapManagerはサーバー側（セッション）のみに保持し、次の1回の取得後または
+     * 既定のタイムアウト（約180秒）で自動的に消える。URL・ログには一切出ない。
+     */
+    private void putForm23FlashAttributes(org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes,
+            String targetCategory, String projectName, int submitYear, int submitMonth, int submitDay,
+            String organizationNamePart1, String organizationNamePart2, String representativeTitleAndName) {
+        redirectAttributes.addFlashAttribute("targetCategory", targetCategory);
+        redirectAttributes.addFlashAttribute("projectName", projectName);
+        redirectAttributes.addFlashAttribute("submitYear", submitYear);
+        redirectAttributes.addFlashAttribute("submitMonth", submitMonth);
+        redirectAttributes.addFlashAttribute("submitDay", submitDay);
+        redirectAttributes.addFlashAttribute("organizationNamePart1", organizationNamePart1);
+        redirectAttributes.addFlashAttribute("organizationNamePart2", organizationNamePart2);
+        redirectAttributes.addFlashAttribute("representativeTitleAndName", representativeTitleAndName);
+    }
+
+    /**
+     * NG-44是正: response.sendRedirect()を直接呼ぶvoidハンドラ用（"redirect:"の戻り値を使わないため
+     * RedirectAttributesが自動適用されない）。DispatcherServletはハンドラ完了後に必ず
+     * RequestContextUtils.getOutputFlashMap()の内容をFlashMapManagerへ保存するため、ここで直接
+     * FlashMapへ値を積めば同じSessionFlashMapManager機構に乗る。
+     */
+    private void putForm23FlashAttributes(jakarta.servlet.http.HttpServletRequest request,
+            jakarta.servlet.http.HttpServletResponse response,
+            String targetCategory, String projectName, int submitYear, int submitMonth, int submitDay,
+            String organizationNamePart1, String organizationNamePart2, String representativeTitleAndName) {
+        org.springframework.web.servlet.FlashMap flashMap =
+                org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        flashMap.setTargetRequestPath("/export/year/setup");
+        flashMap.put("targetCategory", targetCategory);
+        flashMap.put("projectName", projectName);
+        flashMap.put("submitYear", submitYear);
+        flashMap.put("submitMonth", submitMonth);
+        flashMap.put("submitDay", submitDay);
+        flashMap.put("organizationNamePart1", organizationNamePart1);
+        flashMap.put("organizationNamePart2", organizationNamePart2);
+        flashMap.put("representativeTitleAndName", representativeTitleAndName);
+        // NG-44是正: response.sendRedirect()を直接呼ぶ経路ではSpring標準のRedirectView描画を
+        // 経由しないため、DispatcherServletはFlashMapを自動保存しない。ここで明示的に
+        // FlashMapManagerへ保存することで、通常の"redirect:"戻り値と同じSessionFlashMapManager
+        // 機構（セッションCookie発行含む）に乗せる。
+        org.springframework.web.servlet.FlashMapManager flashMapManager =
+                org.springframework.web.servlet.support.RequestContextUtils.getFlashMapManager(request);
+        if (flashMapManager != null) {
+            flashMapManager.saveOutputFlashMap(flashMap, request, response);
         }
     }
 

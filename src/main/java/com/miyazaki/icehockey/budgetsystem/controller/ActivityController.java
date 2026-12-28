@@ -48,6 +48,11 @@ public class ActivityController {
                        Model model) {
         // 年度未指定なら現在の会計年度
         if (year == null) year = currentFiscalYear();
+        // NG-44是正: 様式2-3安全停止(form23_unsupported)からの戻り時はtargetCategory・projectNameを
+        // URLへ載せず、flash属性（セッション側のみ、1回限り）で受け取る。他のエラーコードでは
+        // 通常どおりURLのリクエストパラメータが非nullのため、ここでは何も変わらない。
+        targetCategory = resolveFlashString(model, "targetCategory", targetCategory);
+        projectName = resolveFlashString(model, "projectName", projectName);
         // printedStatus未指定（初回アクセス）は「すべて」を既定表示にする（Cycle 19）。ユーザーが明示的に選んだ値はそのまま維持する
         boolean printedStatusDefaulted = (printedStatus == null || printedStatus.isBlank());
         String effectivePrintedStatus = printedStatusDefaulted ? "all" : printedStatus;
@@ -557,6 +562,7 @@ public class ActivityController {
                              @RequestParam(value = "month", required = false) Integer month,
                              @RequestParam(value = "targetCategory", required = false) String targetCategory,
                              @RequestParam(value = "projectName", required = false) String projectName,
+                             jakarta.servlet.http.HttpServletRequest request,
                              HttpServletResponse response) throws Exception {
         if (year == null) year = currentFiscalYear();
 
@@ -617,10 +623,12 @@ public class ActivityController {
 
         // NG-39是正: 様式2-3（区分1の未知種別・区分3の例示行のみ）に書き込める正式な種別行がない
         // データがあれば、年度末決算書類の生成前に安全停止する。
+        // NG-44是正: targetCategory・projectNameはURLへ載せず、flash属性へ保持する。
         try {
             excelExportService.preflightForm23Compatibility(year, ids);
         } catch (ExcelExportService.Form23UnsupportedSectionException e) {
-            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "form23_unsupported"));
+            putForm23FlashAttributes(request, response, targetCategory, projectName);
+            response.sendRedirect(form23UnsupportedActivityRedirectUrl(year, budgetTypeId, month));
             return;
         }
 
@@ -630,13 +638,54 @@ public class ActivityController {
                 "attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(fname, "UTF-8").replace("+", "%20"));
         // NG-40是正: 早期preflight通過後、実際の生成呼び出し（exportAnnualClosingBook内部の
         // Service最終防御）が別トランザクションでの内示・決算額の変化により例外を投げる場合もある。
-        // ここまでヘッダは設定済みだがストリームへは未書込（レスポンス未確定）のため、
-        // 例外時はヘッダを上書きして同じ安全なredirectへ変換できる。
+        // ここまでヘッダは設定済みだがストリームへは未書込（レスポンス未確定）のため安全に取り消せる。
+        // NG-44是正: response.reset()でxlsx用に設定済みのヘッダを確実に消してから安全なredirectへ変換する。
         try {
             excelExportService.exportAnnualClosingBook(year, ids, response.getOutputStream());
         } catch (ExcelExportService.Form23UnsupportedSectionException e) {
-            response.sendRedirect(activityRedirectUrl(year, budgetTypeId, month, targetCategory, projectName, null, "form23_unsupported"));
+            response.reset();
+            putForm23FlashAttributes(request, response, targetCategory, projectName);
+            response.sendRedirect(form23UnsupportedActivityRedirectUrl(year, budgetTypeId, month));
         }
+    }
+
+    /** NG-44是正: form23_unsupported専用の最小リダイレクトURL（targetCategory・projectNameを含まない）。 */
+    private String form23UnsupportedActivityRedirectUrl(Integer year, Integer budgetTypeId, Integer month) {
+        return org.springframework.web.util.UriComponentsBuilder.fromPath("/activity")
+                .queryParamIfPresent("year", Optional.ofNullable(year))
+                .queryParamIfPresent("budgetTypeId", Optional.ofNullable(budgetTypeId))
+                .queryParamIfPresent("month", Optional.ofNullable(month))
+                .queryParam("error", "form23_unsupported")
+                .encode(java.nio.charset.StandardCharsets.UTF_8)
+                .build()
+                .toUriString();
+    }
+
+    /**
+     * NG-44是正: response.sendRedirect()を直接呼ぶvoidハンドラ用にflash属性へ保持する。
+     * Spring標準の"redirect:"戻り値と異なり、RedirectView描画を経由しないためDispatcherServletは
+     * FlashMapを自動保存しない。ここで明示的にFlashMapManagerへ保存することで、同じ
+     * SessionFlashMapManager機構（セッションCookie発行含む）に乗せる。
+     */
+    private void putForm23FlashAttributes(jakarta.servlet.http.HttpServletRequest request,
+            jakarta.servlet.http.HttpServletResponse response, String targetCategory, String projectName) {
+        org.springframework.web.servlet.FlashMap flashMap =
+                org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
+        flashMap.setTargetRequestPath("/activity");
+        flashMap.put("targetCategory", targetCategory);
+        flashMap.put("projectName", projectName);
+        org.springframework.web.servlet.FlashMapManager flashMapManager =
+                org.springframework.web.servlet.support.RequestContextUtils.getFlashMapManager(request);
+        if (flashMapManager != null) {
+            flashMapManager.saveOutputFlashMap(flashMap, request, response);
+        }
+    }
+
+    /** NG-44是正: リクエストパラメータがnull（URLに載っていない）な場合のみ、flash由来のModel値を使う。 */
+    private String resolveFlashString(Model model, String key, String requestValue) {
+        if (requestValue != null) return requestValue;
+        Object v = model.asMap().get(key);
+        return (v instanceof String) ? (String) v : null;
     }
 
     // ===== ヘルパー =====

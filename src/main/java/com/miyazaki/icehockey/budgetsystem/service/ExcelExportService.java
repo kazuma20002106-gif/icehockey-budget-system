@@ -1340,6 +1340,32 @@ public class ExcelExportService {
     private static final String SHEET_23 = "様式２－３";
     /** NG-41是正: 種別未設定/空の活動をbyTypeCategoryのキーで区別するための表示用ラベル（原本のどの行とも一致しない）。 */
     private static final String UNKNOWN_CATEGORY_LABEL = "(未設定)";
+    /**
+     * NG-43是正: findCategoryRow()の部分一致フォールバックは、原本セルにふりがな等の表記ゆれが
+     * 付与されている既知4区分のみを救済する目的であり、未知種別（null/空/未設定/表記違いの入力ミス等）を
+     * 既存の正式行へ部分一致で寄せてはならない（例: 未知種別「男子」が「成年男子」行へ誤って書き込まれる）。
+     * 検索対象（category）がこの既知4区分のいずれでもない場合は、常に完全一致のみを試みる。
+     */
+    private static final Set<String> KNOWN_TARGET_CATEGORIES = Set.of("成年男子", "成年女子", "少年男子", "少年女子");
+
+    /**
+     * NG-45是正: buildAnnualClosingWorkbook()内で、preflightForm23Compatibility()直後・
+     * populateForm23()が内示額を再読み取りする直前にのみ呼ばれるテスト専用の同期フック。
+     * 本番コードパスでは常にデフォルトのno-opのまま変更しない。
+     * テストのみが差し替え、別物理トランザクションでの競合コミットをsleepなしで
+     * 決定的にこの一点へ挟み込むために使う（Dex(P4) NG-45要求のsnapshot実測）。
+     * publicなのはcontroller/serviceパッケージ双方のテストから差し替えるためで、本番コードからの
+     * 呼び出しは常にデフォルトのno-opのままであり、この可変性そのものを製品機能として使わない。
+     */
+    public static Runnable NG_45_TEST_HOOK = () -> { };
+
+    /**
+     * NG-44是正（Take3実HTTP検証用）: buildAnnualClosingWorkbook()の冒頭（Service内部の
+     * 最終防御preflight群を呼ぶ直前）にのみ呼ばれるテスト専用の同期フック。本番では常にno-op。
+     * Controller側の早期preflight（既に完了済み）とService内部の最終防御（これから実行される）の
+     * 間に、別物理トランザクションの競合コミットをsleepなしで決定的に挟み込むために使う。
+     */
+    public static Runnable NG_40_TEST_HOOK = () -> { };
 
     // ===== Cycle 42: 新原本で入力用空欄化された競技名・団体名の固定表記 =====
     // Cycle 38の新原本移行で、旧原本が固定印字していた競技名・団体名のセルが入力用の空欄に変わった。
@@ -1549,6 +1575,9 @@ public class ExcelExportService {
     }
 
     private AnnualBuildResult buildAnnualClosingWorkbook(int year, List<Integer> projectIds, AnnualSubmissionInfo submissionInfo) throws Exception {
+        // NG-44是正（Take3実HTTP検証用）: Controller側の早期preflightが完了した直後・Service内部の
+        // 最終防御群が始まる直前の一点。本番では常にno-op。
+        NG_40_TEST_HOOK.run();
         // F-5: 年度末ブックは必ず様式2-4を含むため、buildAnnualPreview/exportAnnualClosingBookの
         // どちらの呼び出し経路でも、ここで最終防御する。
         preflightOfficialProjectNames(projectIds);
@@ -1565,6 +1594,12 @@ public class ExcelExportService {
         // 最終防御として検査する。Controller側のpreflightForm23Compatibility()より後に必ず通るため、
         // legacy経路や直接Service呼び出し時でも未捕捉の例外ではなく専用例外で安全停止する。
         preflightForm23Compatibility(year, projectIds);
+        // NG-45是正: ここから先（populateForm23が内示額をbuildAllocatedByKey()で再度読み取る箇所）までは
+        // 本メソッド1回の呼び出し内で、上のpreflightと同じ@Transactional(readOnly=true)トランザクション内に
+        // とどまる。この一点にのみ、公開入口(buildAnnualPreview/exportAnnualClosingBook)の「検査直後・
+        // 2回目の読み取り（生成）前」のタイミングを、sleepなしで決定的に同期するためのテスト専用フックを置く。
+        // 本番では常にno-op（NG_45_TEST_HOOKはデフォルトで何もしない）。
+        NG_45_TEST_HOOK.run();
         ClassPathResource resource = new ClassPathResource("書類.xlsx");
         Workbook workbook;
         try (InputStream is = resource.getInputStream()) {
@@ -2392,10 +2427,15 @@ public class ExcelExportService {
      * 「例）」「例)」で始まる行（原本のサンプル行）は対象外とする。
      * 完全一致を最優先し、完全一致が無い場合のみ部分一致（前方/後方にふりがな等が付与された表記ゆれ想定）に
      * フォールバックする。完全一致が取れるならそちらを使うことで、部分一致による誤った行の混同を避ける。
+     * NG-43是正: 部分一致フォールバックは、category自体が既知4区分（KNOWN_TARGET_CATEGORIES）の
+     * いずれかである場合のみ試みる。未知種別（null/空/未設定/入力ミス等）は、既知区分の行名に
+     * 部分一致してしまう恐れがある（例: 「男子」が「成年男子」に部分一致）ため、常に完全一致のみとし、
+     * 一致しなければ安全に-1（未対応）を返す。
      * 見つからない場合は -1 を返す。
      */
     private int findCategoryRow(Sheet sheet, int rowStart, int rowEnd, String category) {
         String target = normalizeForMatch(category);
+        boolean allowContainsFallback = KNOWN_TARGET_CATEGORIES.contains(category);
         Integer containsMatchRow = null;
         for (int r = rowStart; r <= rowEnd; r++) {
             Row row = sheet.getRow(r - 1);
@@ -2407,8 +2447,8 @@ public class ExcelExportService {
             String normalized = normalizeForMatch(raw);
             if (normalized.startsWith("例）") || normalized.startsWith("例)")) continue;
             if (normalized.equals(target)) return r; // 完全一致は即確定
-            if (containsMatchRow == null && normalized.contains(target)) {
-                containsMatchRow = r; // 完全一致が見つからなかった場合のフォールバック候補
+            if (allowContainsFallback && containsMatchRow == null && normalized.contains(target)) {
+                containsMatchRow = r; // 完全一致が見つからなかった場合のフォールバック候補（既知区分のみ）
             }
         }
         return containsMatchRow != null ? containsMatchRow : -1;

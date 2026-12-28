@@ -19,9 +19,22 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.miyazaki.icehockey.budgetsystem.model.Project;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -174,6 +187,201 @@ class Cycle46Furusato23ConcurrencyTest {
                 return null;
             });
         }
+    }
+
+    /**
+     * NG-45是正（Take3、`docs/handoff/P4_Rollback/cycle_46_furusato_form23_take2.md`）:
+     * 上記2テストは「Service呼出し前に別コミットした場合」と「mapperを直接用いた単一tx内の
+     * REPEATABLE READ確認」に留まり、公開入口`buildAnnualPreview`/`exportAnnualClosingBook`自身の
+     * 内部（検査直後・生成（2回目の読み取り）前）で、実際に別物理トランザクションがコミットした場合の
+     * 実プロキシ・生成結果そのものは未実証だった、というDex(P4)差し戻しに対応する。
+     * ExcelExportService#NG_45_TEST_HOOK（preflightForm23Compatibility()直後、populateForm23()が
+     * 内示額を再読取する直前にのみ呼ばれるテスト専用フック、本番では常にno-op）を使い、sleepを使わず
+     * CountDownLatchで実際のスレッド並行実行を決定的に同期する。分離レベルはMySQL既定の
+     * REPEATABLE READ（アプリ側では変更していない）。
+     */
+    @Test
+    void buildAnnualPreview_usesSameSnapshotForPreflightAndGeneration_evenWhenConcurrentCommitHappensBetween() throws Exception {
+        int year = fiscalYear();
+        Integer projectId = null;
+        try {
+            // 既知カテゴリ(区分1・成年男子)で様式2-3の訓練セクションに非例示行がある正常ケース。
+            projectId = insertTrainingProject("成年男子", 3000);
+            upsertAllocationAmount(year, 1, "成年男子", 10000L);
+
+            List<Integer> ids = List.of(projectId);
+            ExcelExportService.AnnualSubmissionInfo info = new ExcelExportService.AnnualSubmissionInfo();
+
+            CountDownLatch hookReached = new CountDownLatch(1);
+            CountDownLatch releaseHook = new CountDownLatch(1);
+            ExcelExportService.NG_45_TEST_HOOK = () -> {
+                hookReached.countDown();
+                try {
+                    releaseHook.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            try {
+                Future<ExcelExportService.AnnualPreviewData> future =
+                        executor.submit(() -> excelExportService.buildAnnualPreview(year, ids, info));
+
+                assertTrue(hookReached.await(5, TimeUnit.SECONDS),
+                        "preflightForm23Compatibility()直後のテストフックが呼ばれなければならない");
+
+                // 別の独立した物理トランザクション（画面B相当）が、preflight直後・populateForm23の
+                // 2回目の読み取り前に割り込んで、既知カテゴリの内示額を別の値へ変更する。
+                runInNewTransaction(() -> {
+                    upsertAllocationAmount(year, 1, "成年男子", 88888L);
+                    return null;
+                });
+
+                releaseHook.countDown();
+                ExcelExportService.AnnualPreviewData preview = future.get(10, TimeUnit.SECONDS);
+
+                ExcelExportService.Form23Row row = preview.getForm23().getRows().stream()
+                        .filter(r -> "成年男子".equals(r.getTargetCategory()) && "選手強化費".equals(r.getBudgetTypeLabel()))
+                        .findFirst().orElseThrow(() -> new AssertionError("成年男子行が見つからない"));
+                assertEquals(10000L, row.getAllocated(),
+                        "buildAnnualPreview自身の呼び出し内（検査〜生成）は同一snapshotのはずであり、"
+                                + "検査直後に別トランザクションがコミットした新しい内示額(88888)を反映してはならない");
+            } finally {
+                executor.shutdownNow();
+                ExcelExportService.NG_45_TEST_HOOK = () -> { };
+            }
+        } finally {
+            deleteProjectById(projectId);
+            upsertAllocationAmount(year, 1, "成年男子", 0L);
+        }
+    }
+
+    /** 上と同じ観点を、もう一方の公開入口exportAnnualClosingBook（実xlsx生成）で実証する。 */
+    @Test
+    void exportAnnualClosingBook_usesSameSnapshotForPreflightAndGeneration_evenWhenConcurrentCommitHappensBetween() throws Exception {
+        int year = fiscalYear();
+        Integer projectId = null;
+        try {
+            projectId = insertTrainingProject("少年男子", 4000);
+            upsertAllocationAmount(year, 1, "少年男子", 20000L);
+
+            List<Integer> ids = List.of(projectId);
+            ExcelExportService.AnnualSubmissionInfo info = new ExcelExportService.AnnualSubmissionInfo();
+
+            CountDownLatch hookReached = new CountDownLatch(1);
+            CountDownLatch releaseHook = new CountDownLatch(1);
+            ExcelExportService.NG_45_TEST_HOOK = () -> {
+                hookReached.countDown();
+                try {
+                    releaseHook.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            byte[] xlsxBytes;
+            try {
+                Future<byte[]> future = executor.submit(() -> {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    excelExportService.exportAnnualClosingBook(year, ids, info, out);
+                    return out.toByteArray();
+                });
+
+                assertTrue(hookReached.await(5, TimeUnit.SECONDS),
+                        "preflightForm23Compatibility()直後のテストフックが呼ばれなければならない");
+
+                runInNewTransaction(() -> {
+                    upsertAllocationAmount(year, 1, "少年男子", 77777L);
+                    return null;
+                });
+
+                releaseHook.countDown();
+                xlsxBytes = future.get(10, TimeUnit.SECONDS);
+            } finally {
+                executor.shutdownNow();
+                ExcelExportService.NG_45_TEST_HOOK = () -> { };
+            }
+
+            long allocatedInXlsx;
+            try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(xlsxBytes))) {
+                Sheet sheet = workbook.getSheet("様式２－３");
+                allocatedInXlsx = -1;
+                for (int r = 24; r <= 27; r++) { // 0-indexed 24〜27行（25〜28行目）
+                    Row row = sheet.getRow(r);
+                    if (row == null) continue;
+                    Cell bCell = row.getCell(1);
+                    if (bCell == null || bCell.getCellType() != org.apache.poi.ss.usermodel.CellType.STRING) continue;
+                    if (!"少年男子".equals(bCell.getStringCellValue().replaceAll("[\\s　]", ""))) continue;
+                    Cell kCell = row.getCell(10);
+                    allocatedInXlsx = (kCell == null) ? 0 : (long) kCell.getNumericCellValue();
+                    break;
+                }
+            }
+            assertEquals(20000L, allocatedInXlsx,
+                    "exportAnnualClosingBook自身の呼び出し内（検査〜生成）は同一snapshotのはずであり、"
+                            + "実際に書き込まれたxlsxのK列(内示額)も、検査直後に別トランザクションがコミットした"
+                            + "新しい内示額(77777)ではなく、検査時点の値(20000)のままでなければならない");
+        } finally {
+            deleteProjectById(projectId);
+            upsertAllocationAmount(year, 1, "少年男子", 0L);
+        }
+    }
+
+    private Integer insertTrainingProject(String category, int transportCost) {
+        return runInNewTransaction(() -> {
+            Project project = new Project();
+            project.setName("強化練習");
+            project.setBudgetTypeId(1);
+            project.setTargetCategory(category);
+            project.setEventDate(LocalDate.now());
+            project.setLocationVenue("NG45検証会場_" + category);
+            project.setLocationAccommodation("宿泊なし");
+            projectMapper.insert(project);
+
+            Member member = new Member();
+            member.setName("NG45検証選手_" + category);
+            member.setRole("選手");
+            member.setAge(20);
+            memberMapper.insert(member);
+
+            ProjectParticipant participant = new ProjectParticipant();
+            participant.setProjectId(project.getId());
+            participant.setMemberId(member.getId());
+            participantMapper.insert(participant);
+
+            Expense expense = new Expense();
+            expense.setProjectParticipantId(participant.getId());
+            expense.setTransportMethod("自家用車");
+            expense.setTransportRoute("宮崎-検証地");
+            expense.setTransportDistanceKm(100);
+            expense.setTransportCost(transportCost);
+            expense.setAccommodationCost(0);
+            expense.setMiscellaneousCost(0);
+            expenseMapper.insert(expense);
+            return project.getId();
+        });
+    }
+
+    private void upsertAllocationAmount(int year, int budgetTypeId, String category, long amount) {
+        runInNewTransaction(() -> {
+            BudgetAllocation allocation = new BudgetAllocation();
+            allocation.setFiscalYear(year);
+            allocation.setBudgetTypeId(budgetTypeId);
+            allocation.setTargetCategory(category);
+            allocation.setAllocatedAmount(amount);
+            budgetAllocationMapper.upsert(allocation);
+            return null;
+        });
+    }
+
+    private void deleteProjectById(Integer projectId) {
+        if (projectId == null) return;
+        runInNewTransaction(() -> {
+            projectMapper.delete(projectId);
+            return null;
+        });
     }
 
     private <T> T runInNewTransaction(java.util.function.Supplier<T> action) {
